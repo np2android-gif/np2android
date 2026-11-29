@@ -98,6 +98,15 @@ void np2bridge_startupcd(void);
  */
 BOOL np2bridge_resume(const char *path);
 
+/**
+ * ANDROID-HALT: ゲストが止まった (割り込みを止めた HLT が 2 秒続いた) かを確かめ、止まったら Kotlin に
+ * 確認の画面を出してもらう (Q18)。エミュレータのループから 1 こまに 1 回呼ぶ
+ */
+void np2bridge_haltcheck(void);
+
+/** ANDROID-HALT: ゲストが止まったと見分けているとき TRUE。このときレジュームは書かない (Q18) */
+BOOL np2bridge_halted(void);
+
 /** taskmng_exit() (メニューの終了) で止めたとき TRUE */
 extern BOOL taskmng_userexit;
 

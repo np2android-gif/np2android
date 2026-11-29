@@ -46,6 +46,9 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
     /** 表示中のレジュームの確認 (二重に出さない) */
     private var resumeDialog: AlertDialog? = null
 
+    /** 表示中の「ゲストが停止しました」(二重に出さない。ゲストが動き出したら閉じる) */
+    private var haltDialog: AlertDialog? = null
+
     /** 起動時のダイアログで「今は開けない」と知らせた履歴の ID (同じことを HDD の失敗で重ねて出さない) */
     var startupUnavailableIds: Set<String> = emptySet()
 
@@ -501,6 +504,27 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
 
         override fun onLockSync() {
             host.onStateRestored()
+        }
+
+        override fun onGuestHalted(halted: Boolean) {
+            if (!halted) {
+                haltDialog?.dismiss()
+                haltDialog = null
+                return
+            }
+            if (haltDialog?.isShowing == true) return
+            // 答えたら (閉じるも含めて) もう出し直さない。閉じた後は、メニューの「リセット」「終了」で同じことができる
+            val answer = { action: () -> Unit -> haltDialog = null; Np2Native.pendingHalt = false; action() }
+            haltDialog = builder()
+                .setTitle("ゲストが停止しました")
+                .setMessage("ゲストが停止しました（Windows のシャットダウン後など）。" +
+                    "アプリを終了するか、リセットして起動し直せます。" +
+                    "アプリを終了すると、次は電源を入れたところから始まります（レジュームしません）。")
+                .setPositiveButton("アプリを終了") { _, _ -> answer { Np2Native.exit() } }
+                .setNegativeButton("リセット") { _, _ -> answer { Np2Native.reset() } }
+                .setNeutralButton("閉じる") { _, _ -> answer {} }
+                .setOnCancelListener { answer {} }
+                .show()
         }
 
         override fun onStateConflict(slot: Int, info: String) {

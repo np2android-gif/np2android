@@ -159,6 +159,13 @@ object Np2Native {
     var pendingResume: String? = null
         private set
 
+    /**
+     * ゲストが止まった (Windows のシャットダウンの後など) と知らせが来て、まだ確認の画面で答えていない。
+     * Activity が作り直されたときに出し直す (Q18)
+     */
+    @Volatile
+    var pendingHalt = false
+
     /** エミュレータを終了する (終了後 SDLActivity が Activity を閉じる) */
     @JvmStatic external fun exit()
 
@@ -189,6 +196,11 @@ object Np2Native {
         fun onCpuReset()
         /** 起動処理 (レジュームの読み込みを含む) が終わった。CAPS・カナの表示をエミュレータに合わせる */
         fun onLockSync()
+        /**
+         * ゲストが止まった ([halted] = true。確認の画面を出す)、または動き出した (false。画面を閉じる)。
+         * 止まっている間、エミュレータはレジュームを書かない (Q18)
+         */
+        fun onGuestHalted(halted: Boolean)
     }
 
     const val CD_INSERTED = 0
@@ -227,6 +239,7 @@ object Np2Native {
             return
         }
         if (type == 9 && b == 0) pendingResume = text ?: ""
+        if (type == 12) pendingHalt = a == 1
         mainHandler.post {
             val l = listener ?: return@post
             when (type) {
@@ -240,6 +253,7 @@ object Np2Native {
                 9 -> if (b == 0) l.onResumeConflict(text ?: "") else l.onResumeFailed()
                 10 -> l.onCpuReset()
                 11 -> l.onLockSync()
+                12 -> l.onGuestHalted(a == 1)
             }
         }
     }

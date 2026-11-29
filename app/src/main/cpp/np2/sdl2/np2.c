@@ -65,9 +65,17 @@ static int flagsave(const char *ext) {
  * Android: バックグラウンドへ移るとき (port/taskmng.c から) 呼ぶ。
  * Android はバックグラウンドのアプリを予告なく止めることがあり、終了時の保存は当てにできない。
  */
+static void flagdelete(const char *ext);
+
 void np2_saveresume(void) {
 
 	if (np2oscfg.resume) {
+#if defined(__ANDROID__)	/* ANDROID-HALT: ゲストが止まっている間はレジュームを書かずに消す (Q18) */
+		if (np2bridge_halted()) {
+			flagdelete(str_sav);
+			return;
+		}
+#endif
 		flagsave(str_sav);
 	}
 }
@@ -79,6 +87,17 @@ static void flagdelete(const char *ext) {
 	getstatfilename(path, ext, sizeof(path));
 	file_delete(path);
 }
+
+#if defined(__ANDROID__)
+/*
+ * ANDROID-HALT: ゲストが止まった (port/np2bridge.c)。止まる前に書いたレジュームはディスクの中身より古く、
+ * 読むと食い違うので消す (次は電源を入れたところから始まる)。スロット (np2sdl2.s00〜) には触らない (Q18)
+ */
+void np2_deleteresume(void) {
+
+	flagdelete(str_sav);
+}
+#endif
 
 static int flagload(const char *ext, const char *title, BOOL force) {
 
@@ -198,6 +217,9 @@ int np2_main(int argc, char *argv[]) {
 
 	while(taskmng_isavail()) {
 		taskmng_rol();
+#if defined(__ANDROID__)	/* ANDROID-HALT: ゲストが止まったかを確かめる (Q18) */
+		np2bridge_haltcheck();
+#endif
 		if (np2oscfg.NOWAIT) {
 			pccore_exec(framecnt == 0);
 			if (np2oscfg.DRAW_SKIP) {			// nowait frame skip
@@ -255,7 +277,11 @@ int np2_main(int argc, char *argv[]) {
 	}
 
 	pccore_cfgupdate();
+#if defined(__ANDROID__)	/* ANDROID-HALT: ゲストが止まっているときは、レジュームを書かずに消す (Q18) */
+	if ((np2oscfg.resume) && (!np2bridge_halted())) {
+#else
 	if (np2oscfg.resume) {
+#endif
 		flagsave(str_sav);
 	}
 	else {

@@ -20,6 +20,8 @@
 #include "taskmng.h"
 #include "android_safio.h"
 #include "sysmng.h"
+#include "cpucore.h"
+#include "np2.h"
 
 #include "fdd/fddfile.h"
 #include "fdd/sxsi.h"
@@ -50,7 +52,8 @@ enum {
 	EV_CD_SET			= 8,	/* b = 0:挿入 / 1:失敗 / 2:ドライブ無し (IDE 無効) / 3:取り出し, text = パス */
 	EV_RESUME			= 9,	/* b = 0:ディスクが違う (text = 差分。answerResume で答える) / 1:読めない */
 	EV_CPU_RESET		= 10,	/* ANDROID-CPU: ia32_panic (トリプルフォルトなど) でリセットした */
-	EV_LOCK_SYNC		= 11	/* ANDROID-KBD: 起動処理 (レジュームの読み込みを含む) が終わった。ソフトキーの CAPS・カナの表示を合わせ直す */
+	EV_LOCK_SYNC		= 11,	/* ANDROID-KBD: 起動処理 (レジュームの読み込みを含む) が終わった。ソフトキーの CAPS・カナの表示を合わせ直す */
+	EV_HALT				= 12	/* ANDROID-HALT: a = 1:ゲストが止まった (確認の画面を出す) / 0:動き出した (画面を閉じる) (Q18) */
 };
 
 static jclass		s_nativeClass;
@@ -934,6 +937,77 @@ static void syncdisks(void)
 	}
 }
 
+/* ---- ANDROID-HALT: ゲストが止まったことを見分ける (Q18) ------------------- */
+
+/*
+ * Windows 2000 はシャットダウンの後 (「電源を切ることができます」)、割り込みを止めたまま (IF=0) HLT し続ける。
+ * 電源を切るための I/O ポートには書かない。IF=0 の HLT から抜けられるのはリセットと NMI だけなので、
+ * これが実際の時間で HALT_TIME 続いたら「止まった」とする。DOS のキー待ち (NP2IDLE の STI・HLT) や
+ * W2K の何もしていないときの HLT は IF=1 で、区別できる (Q18 の調査)。
+ * 数えるのはエミュレータが動いている間だけ。内蔵メニューを開いている間と、裏に回って止められていた間
+ * (前に確かめてから HALT_GAP より空いたとき) は数えない。内蔵メニューを開いている間に止まったと
+ * 見分けたら、確認の画面はメニューを閉じてから出す。
+ * 「止まった」は、HLT を抜けたとき (リセット・NMI など、理由を問わず) とステートのロードで解く。
+ * 止まっている間はレジュームを書かず、np2sdl2.sav を消す (np2.c)
+ */
+#define HALT_TIME	2000	/* ms */
+#define HALT_GAP	500		/* ms */
+
+static BOOL		s_halted;		/* 止まったと見分けている */
+static BOOL		s_haltnotify;	/* 確認の画面をまだ出していない (内蔵メニューを閉じるのを待っている) */
+static UINT32	s_haltcount;	/* 条件がそろってから数えた時間 (ms) */
+static UINT32	s_haltlast;		/* 前に確かめた時刻 */
+
+static void haltclear(void)
+{
+	if (s_halted) {
+		s_halted = FALSE;
+		__android_log_print(ANDROID_LOG_INFO, LOG_TAG, "halt: cleared");
+		notify(EV_HALT, 0, 0, NULL);
+	}
+	s_haltnotify = FALSE;
+	s_haltcount = 0;
+}
+
+void np2bridge_haltcheck(void)
+{
+#if defined(CPUCORE_IA32)
+	UINT32 now;
+	UINT32 gap;
+
+	now = GETTICK();
+	gap = now - s_haltlast;
+	s_haltlast = now;
+	if ((!CPU_STAT_HLT) || (CPU_isEI)) {
+		haltclear();
+		return;
+	}
+	if (!s_halted) {
+		if ((menuvram != NULL) || (gap > HALT_GAP)) {
+			return;
+		}
+		s_haltcount += gap;
+		if (s_haltcount < HALT_TIME) {
+			return;
+		}
+		s_halted = TRUE;
+		s_haltnotify = TRUE;
+		__android_log_print(ANDROID_LOG_INFO, LOG_TAG, "halt: guest halted (HLT with IF=0, eip %08x)", (unsigned)CPU_EIP);
+		/* 強制終了などで終了の処理が走らなくても、止まる前の古いレジュームを読まないよう、ここで消す */
+		np2_deleteresume();
+	}
+	if ((s_haltnotify) && (menuvram == NULL)) {
+		s_haltnotify = FALSE;
+		notify(EV_HALT, 1, 0, NULL);
+	}
+#endif
+}
+
+BOOL np2bridge_halted(void)
+{
+	return s_halted;
+}
+
 static void statefilename(char *path, int size, int slot)
 {
 	char name[32];
@@ -990,6 +1064,7 @@ static void stateload(int slot, BOOL force)
 	}
 	statsave_load(path);
 	syncdisks();
+	haltclear();
 	__android_log_print(ANDROID_LOG_INFO, LOG_TAG, "state load slot %d: ok", slot);
 	notify(EV_STATE_LOADED, slot, 0, NULL);
 }
@@ -1205,6 +1280,7 @@ BOOL np2bridge_handle(const SDL_Event *e)
 		case NP2CMD_RESET:
 			pccore_cfgupdate();
 			pccore_reset();
+			haltclear();
 			break;
 
 		case NP2CMD_STATESAVE:
