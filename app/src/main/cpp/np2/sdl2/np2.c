@@ -138,6 +138,11 @@ static int flagload(const char *ext, const char *title, BOOL force) {
 
 #define	framereset(cnt)		framecnt = 0
 
+#if defined(__ANDROID__)
+/* ANDROID-WAIT: 1 回の待ちの上限 (ms)。この間隔で、少なくとも 1 回は入力・再描画・タップの判定を見る (Q19b) */
+#define	PROCESSWAIT_MAXMS	20
+#endif
+
 static void processwait(UINT cnt) {
 
 	if (timing_getcount() >= cnt) {
@@ -145,7 +150,15 @@ static void processwait(UINT cnt) {
 		framereset(cnt);
 	}
 	else {
+#if defined(__ANDROID__)	/* ANDROID-WAIT: 1ms ずつではなく、次のこまの時刻まで 1 回で眠る。入力が来たら起きる (Q19b) */
+		UINT ms = timing_getremain(cnt);
+		if (ms > PROCESSWAIT_MAXMS) {
+			ms = PROCESSWAIT_MAXMS;
+		}
+		taskmng_wait((ms != 0) ? ms : 1);
+#else
 		taskmng_sleep(1);
+#endif
 	}
 }
 

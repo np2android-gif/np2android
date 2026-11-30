@@ -496,3 +496,46 @@ BOOL taskmng_sleep(UINT32 tick) {
 	}
 	return(task_avail);
 }
+
+/*
+ * ANDROID-WAIT: ゲストが時間より先に進んだときの待ち (Q19b)。
+ * 前は 1ms 眠っては入力を見るのを繰り返していた (何もしていないとき 1 秒に約 700 回起きる)。
+ * 今は、入力を見た後、次のこまの時刻まで (呼び出し側が ms で渡す) 1 回で眠る。
+ * SDL の Android 版には入力が来るまで眠る仕組みが無いので、SDL のイベントの見張り
+ * (SDL_AddEventWatch。イベントが積まれるたびに、積んだスレッドで呼ばれる) でセマフォを上げ、
+ * キー・タッチ・マウス・np2bridge のイベントが来たらすぐ起きる。
+ */
+static SDL_sem	*s_wakesem;
+
+static int SDLCALL wake_watch(void *userdata, SDL_Event *e) {
+
+	if (s_wakesem != NULL) {
+		SDL_SemPost(s_wakesem);
+	}
+	(void)userdata;
+	(void)e;
+	return(1);
+}
+
+BOOL taskmng_wait(UINT32 ms) {
+
+	if (s_wakesem == NULL) {
+		s_wakesem = SDL_CreateSemaphore(0);
+		if (s_wakesem != NULL) {
+			SDL_AddEventWatch(wake_watch, NULL);
+		}
+	}
+	taskmng_rol();
+	if ((task_avail) && (ms != 0)) {
+		if (s_wakesem != NULL) {
+			SDL_SemWaitTimeout(s_wakesem, ms);
+			while (SDL_SemTryWait(s_wakesem) == 0) {
+				/* 溜まった分を捨てる (次の待ちがすぐ返らないように) */
+			}
+		}
+		else {
+			SDL_Delay(ms);
+		}
+	}
+	return(task_avail);
+}

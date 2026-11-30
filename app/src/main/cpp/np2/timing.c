@@ -56,3 +56,20 @@ UINT timing_getcount(void) {
 	return(timing.cnt);
 }
 
+#if defined(__ANDROID__)
+/* ANDROID-WAIT: こまの数が cnt になるまでの残りの時間 (ms、切り上げ)。もう cnt 以上なら 0 (Q19b)。
+   processwait が、次のこままで 1 回で眠るのに使う */
+UINT timing_getremain(UINT cnt) {
+
+	UINT	now;
+	UINT32	need;
+
+	now = timing_getcount();
+	if ((now >= cnt) || (timing.msstep == 0)) {
+		return(0);
+	}
+	need = ((UINT32)(cnt - now) << MSSHIFT) - timing.fraction;
+	return((need + timing.msstep - 1) / timing.msstep);
+}
+#endif
+
