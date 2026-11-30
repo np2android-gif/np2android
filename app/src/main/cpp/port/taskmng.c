@@ -509,11 +509,20 @@ static SDL_sem	*s_wakesem;
 
 static int SDLCALL wake_watch(void *userdata, SDL_Event *e) {
 
-	if (s_wakesem != NULL) {
-		SDL_SemPost(s_wakesem);
+	Uint32	t;
+
+	/* 起こすのは、入力・アプリの状態・np2bridge のイベントだけ。SDL_PollEvent は呼ぶたびに
+	   SDL_POLLSENTINEL を積むので、それで起こすと待ちがすぐ終わって空回りする (Q19b のテストで確認) */
+	t = e->type;
+	if ((t >= SDL_QUIT && t <= 0x1ff) ||					/* 終了・アプリの状態 */
+		(t >= SDL_WINDOWEVENT && t <= 0x7ff && t != SDL_POLLSENTINEL &&
+		 (t < 0x600 || t >= SDL_FINGERDOWN)) ||			/* 窓・キー・マウス・タッチ (ジョイスティックなどは除く) */
+		(t >= SDL_USEREVENT)) {								/* np2bridge */
+		if (s_wakesem != NULL) {
+			SDL_SemPost(s_wakesem);
+		}
 	}
 	(void)userdata;
-	(void)e;
 	return(1);
 }
 
