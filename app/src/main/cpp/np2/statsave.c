@@ -1577,6 +1577,12 @@ const SFENTRY	*tblterm;
 #if defined(CPUCORE_IA32) && defined(USE_FPU) && defined(SUPPORT_FPU_SOFTFLOAT3)	/* ANDROID-FPU: restore SoftFloat rounding/flags (as NP2kai) */
 	fpu_statesave_load();
 #endif
+#if defined(CPUCORE_IA32)
+	/* ANDROID-CPU: TLB を空にする (Q19b)。TLB はステートに入っていないので、ロードの前に動いていたときの
+	   アドレス変換が残り、次に CR3 が書き換わるまで、ロードした状態に合わない変換が使われうる。
+	   リセット (ia32_initreg) と同じく tlb_init で全部を消す。ステートの形式は変えない */
+	tlb_init();
+#endif
 	fddmtr_reset();
 	soundmng_play();
 
