@@ -70,3 +70,23 @@ Kotlin の Np2Activity.kt にも同じ印がある)。
     設定のときに終了時に行う flagdelete と同じで、新しい印やファイルは足さない。スロット
     (np2sdl2.s00〜s04) には触らない。次の起動は電源を入れたところから始まる。
   - IA-32 のコア (CPUCORE_IA32) のときだけ見分ける。ステートセーブの形式は変えていない。
+
+ゲストが時間より先に進んだときの待ち (Q19b、印は /* ANDROID-WAIT */)
+  - np2.c の processwait は、ゲストが時間より先に進んだとき (Windows 2000 が何もしていないときなど) に
+    呼ばれる。前は taskmng_sleep(1) で「入力を見る → 1ms 眠る」を 1 回して戻り、ループがそれを次のこまの
+    時刻まで繰り返していた (1 秒に約 700 回起きる)。
+  - 今は timing_getremain() (timing.c) で次のこまの時刻までの残りを ms で出し、taskmng_wait()
+    (port/taskmng.c) で 1 回で眠る。1 回の上限は PROCESSWAIT_MAXMS (20ms)。
+  - SDL の Android 版には、入力が来るまで眠る仕組みが無い (SDL_WaitEventTimeout も中で 1ms ごとに
+    見に行くだけ)。そこで SDL_AddEventWatch でイベントの見張りを付け、セマフォを上げて起こす。
+    起こすのは、終了・アプリの状態・窓・キー・マウス・タッチ・np2bridge (SDL_USEREVENT) のイベントだけ。
+    SDL_PollEvent は呼ぶたびに SDL_POLLSENTINEL を積むので、どのイベントでも起こすと、待ちがすぐ終わって
+    空回りした (XZ3 で、何もしていないときのアプリの CPU が約 100% になった)。
+  - 効き目は小さい。XZ3 の 32 倍で、何もしていないときのアプリの CPU は 28% から 27% になった
+    (simpleperf では、ループの待ちの割合が 22% から 8% に下がった)。残りのほとんどは、ゲストが HLT して
+    いない間の命令の実行 (メモリの読み書きとページング) である。
+  - ノーウェイトのときは processwait を呼ばないので、変わらない。
+
+ステートのロードの後の TLB (Q19b、statsave.c の /* ANDROID-CPU */)
+  - IA-32 の TLB はステートに入っていない。ロードの後に前の変換が残っていたので、リセット
+    (ia32_initreg) と同じく tlb_init() で空にする。ステートの形式は変えていない。
