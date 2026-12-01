@@ -27,5 +27,5 @@ extern int np2_main(int argc, char *argv[]);
 /** Android: レジューム有効ならレジュームファイルを保存する (バックグラウンドへ移るとき用) */
 extern void np2_saveresume(void);
 
-/** Android: レジュームのファイル (np2sdl2.sav) を消す。ゲストが止まったとき用 (Q18) */
+/** Android: レジュームのファイル (np2sdl2.sav) を消す。ゲストが止まったとき用 */
 extern void np2_deleteresume(void);

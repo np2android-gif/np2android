@@ -69,11 +69,11 @@
     <string name="cancel">キャンセル</string>
     <string name="ok">OK</string>
 
-    <!-- タップのクリック (Q17) -->
+    <!-- タップのクリック -->
     <string name="tap_drag">ダブルタップ＆ドラッグ</string>
     <string name="tap_drag_note">オンのときは、タップのクリックを少し (0.3 秒) 待ってから送ります。その間に再度タップし押しっぱなしにするとドラッグできます。オフにすると待ち時間は無くなりますが、ダブルタップしたまま押しっぱなしにしてもダブルクリックとなります。</string>
 
-    <!-- 拡張メモリ・CPU 倍率 (np2.cfg の ExMemory・clk_mult。Q17) -->
+    <!-- 拡張メモリ・CPU 倍率 (np2.cfg の ExMemory・clk_mult) -->
     <string name="machine_title">拡張メモリと CPU 倍率</string>
     <string name="machine_extmem">拡張メモリ</string>
     <string name="machine_extmem_value">%1$dMB</string>

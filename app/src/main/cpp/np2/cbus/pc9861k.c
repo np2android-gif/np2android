@@ -90,7 +90,7 @@ static UINT32 pc9861k_getspeed(REG8 dip) {
 
 static void pc9861_makeclk(PC9861CH m, UINT32 mul2) {
 
-	/* ANDROID-CLOCK: realclock ~ mul2 (Å‘å 22) ‚Í UINT32 ‚Å‚Í 80 ”{‚©‚ç‚ ‚Ó‚ê‚é‚Ì‚Å 64 ƒrƒbƒg‚ÅŒvZ‚·‚é (Q17) */
+	/* ANDROID-CLOCK: realclock ~ mul2 (Å‘å 22) ‚Í UINT32 ‚Å‚Í 80 ”{‚©‚ç‚ ‚Ó‚ê‚é‚Ì‚Å 64 ƒrƒbƒg‚ÅŒvZ‚·‚é */
 	m->clk = (SINT32)((UINT64)pccore.realclock * mul2 / ((m->speed) * 2));
 }
 

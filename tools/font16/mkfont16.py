@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-ANDROID-FONT (Q15): font.tmp (漢字 ROM の代わり) に使う 16 ドットの字を、東雲フォントと
+ANDROID-FONT: font.tmp (漢字 ROM の代わり) に使う 16 ドットの字を、東雲フォントと
 JFドットJISKan16s から 1 つのファイル (app/src/main/assets/font16.bin) にまとめる。
-Q15b: 字ごとに差し替えられるようにした (override/ の PNG と CSV。README.md を参照)。
+字ごとに差し替えられるようにした (override/ の PNG と CSV。README.md を参照)。
 
 使い方 (README.md を参照):
     python mkfont16.py build <shinonome-0.9.11 を展開したフォルダ> <JF-Dot-jiskan16s.ttf> <出力ファイル>

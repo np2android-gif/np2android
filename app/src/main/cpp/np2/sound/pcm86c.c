@@ -108,7 +108,7 @@ void pcm86_setnextintr(void) {
 
 	PCM86 pcm86 = &g_pcm86;
 	SINT32	cnt;
-	SINT64	clk;	/* ANDROID-CLOCK: SINT32 ‚Å‚Í 111 ”{‚©‚ç‚ ‚Ó‚ê‚é‚Ì‚Å 64 ƒrƒbƒg‚ÅŒvŽZ‚·‚é (Q17) */
+	SINT64	clk;	/* ANDROID-CLOCK: SINT32 ‚Å‚Í 111 ”{‚©‚ç‚ ‚Ó‚ê‚é‚Ì‚Å 64 ƒrƒbƒg‚ÅŒvŽZ‚·‚é */
 
 	if (pcm86->fifo & 0x80)
 	{

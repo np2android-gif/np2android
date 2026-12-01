@@ -66,7 +66,7 @@ static BRESULT writehddipl(FILEH fh, UINT ssize, UINT32 tsize) {
 		return(FAILURE);
 	}
 	if (tsize > sizeof(work)) {
-		/* ANDROID-HDD: 4GB まで作るので、0 を 64KB ずつ書く (1KB ずつでは遅い。Q17) */
+		/* ANDROID-HDD: 4GB まで作るので、0 を 64KB ずつ書く (1KB ずつでは遅い) */
 		static const UINT8 zero[0x10000];
 		tsize -= sizeof(work);
 		while(tsize) {
@@ -115,7 +115,7 @@ void newdisk_nhd(const OEMCHAR *fname, UINT hddsize) {
 	UINT	size;
 	BRESULT	r;
 
-	/* ANDROID-HDD: 512MB から 4096MB に上げる (Q17)。シリンダは hddsize * 15 で 61440 まで、
+	/* ANDROID-HDD: 512MB から 4096MB に上げる。シリンダは hddsize * 15 で 61440 まで、
 	   ファイルは 4,278,190,592 バイトまでで、どちらも 32 ビットに収まる */
 	if ((fname == NULL) || (hddsize < 5) || (hddsize > 4096)) {
 		goto ndnhd_err;

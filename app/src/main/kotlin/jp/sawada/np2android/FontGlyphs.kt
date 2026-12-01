@@ -18,7 +18,7 @@ import java.nio.charset.CodingErrorAction
 import java.util.Locale
 
 /**
- * ANDROID-FONT (Q15): font.tmp (漢字 ROM の代わり) に使う字の形。
+ * ANDROID-FONT: font.tmp (漢字 ROM の代わり) に使う字の形。
  *
  * font.tmp を作るのはネイティブの makepc98bmp (np2/font/fontmake.c) で、字の形だけを
  * [Np2Native.renderFontGlyphs] → [render] でここからもらう (port/androidfont.c)。PC-98 に無い文字の除外、

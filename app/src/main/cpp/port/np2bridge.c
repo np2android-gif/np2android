@@ -36,7 +36,7 @@
 #define LOG_TAG "np2"
 
 float np2bridge_mousespeed = 1.0f;
-volatile int np2bridge_tapdrag = 1;		/* ANDROID-MOUSE: タップして押し直すドラッグ (Q17) */
+volatile int np2bridge_tapdrag = 1;		/* ANDROID-MOUSE: タップして押し直すドラッグ */
 
 /* ---- Kotlin へのコールバック (エミュレータスレッドから呼ぶ) ---------------- */
 
@@ -53,7 +53,7 @@ enum {
 	EV_RESUME			= 9,	/* b = 0:ディスクが違う (text = 差分。answerResume で答える) / 1:読めない */
 	EV_CPU_RESET		= 10,	/* ANDROID-CPU: ia32_panic (トリプルフォルトなど) でリセットした */
 	EV_LOCK_SYNC		= 11,	/* ANDROID-KBD: 起動処理 (レジュームの読み込みを含む) が終わった。ソフトキーの CAPS・カナの表示を合わせ直す */
-	EV_HALT				= 12	/* ANDROID-HALT: a = 1:ゲストが止まった (確認の画面を出す) / 0:動き出した (画面を閉じる) (Q18) */
+	EV_HALT				= 12	/* ANDROID-HALT: a = 1:ゲストが止まった (確認の画面を出す) / 0:動き出した (画面を閉じる) */
 };
 
 static jclass		s_nativeClass;
@@ -289,7 +289,7 @@ NP2JNI(setMouseSpeed)(JNIEnv *env, jclass cls, jfloat speed)
 	np2bridge_mousespeed = speed;
 }
 
-/* ANDROID-MOUSE: 「ダブルタップ＆ドラッグ」を使うか (Q17)。int 1 個の書き込みなので、移動倍率と同じく
+/* ANDROID-MOUSE: 「ダブルタップ＆ドラッグ」を使うか。int 1 個の書き込みなので、移動倍率と同じく
    エミュレータのスレッドへは送らず直接書く。待っているタップのクリックは、オフにしても touch_update が送る */
 NP2JNI(setTapDrag)(JNIEnv *env, jclass cls, jboolean enabled)
 {
@@ -380,7 +380,7 @@ NP2JNI(setSysIoMask)(JNIEnv *env, jclass cls, jboolean port16)
 }
 
 /*
- * ANDROID-CFG: アプリの「設定」の拡張メモリと CPU 倍率 (Q17)。設定の正は np2.cfg (np2cfg.EXTMEM・multiple) で、
+ * ANDROID-CFG: アプリの「設定」の拡張メモリと CPU 倍率。設定の正は np2.cfg (np2cfg.EXTMEM・multiple) で、
  * 内蔵メニューと同じ値を読み書きする。Kotlin の Settings には持たない。
  * 戻り値は {設定の拡張メモリ (MB), 設定の倍率, ベースクロック (Hz), 今動いている拡張メモリ, 今動いている倍率,
  * 拡張メモリの上限, 倍率の上限}。どれも int 1 個ずつの読み出しなので、UI スレッドから直接読む
@@ -790,7 +790,7 @@ static BOOL ishdd(REG8 drv)
 /*
  * ANDROID-SAF: info に 1 行足す。"名前\t種類\tセーブ時の名前\t今の名前\tセーブ時の ID\t今の ID\n"。
  * ID は仮想パス (saf:/<id>/…) の <id> で、仮想パスでなければ空。Kotlin は ID で照らし合わせ、
- * 無ければ名前で照らす (同じ名前の別のイメージと取り違えないため。Q9 課題 B)。
+ * 無ければ名前で照らす (同じ名前の別のイメージと取り違えないため)。
  * 1 行は名前 2 つ (MAX_PATH まで) と ID 2 つが入る大きさ。info に収まらない行は丸ごと落とす
  * (途中で切ると Kotlin が列を読み違える)
  */
@@ -937,13 +937,13 @@ static void syncdisks(void)
 	}
 }
 
-/* ---- ANDROID-HALT: ゲストが止まったことを見分ける (Q18) ------------------- */
+/* ---- ANDROID-HALT: ゲストが止まったことを見分ける ------------------------ */
 
 /*
  * Windows 2000 はシャットダウンの後 (「電源を切ることができます」)、割り込みを止めたまま (IF=0) HLT し続ける。
  * 電源を切るための I/O ポートには書かない。IF=0 の HLT から抜けられるのはリセットと NMI だけなので、
  * これが実際の時間で HALT_TIME 続いたら「止まった」とする。DOS のキー待ち (NP2IDLE の STI・HLT) や
- * W2K の何もしていないときの HLT は IF=1 で、区別できる (Q18 の調査)。
+ * W2K の何もしていないときの HLT は IF=1 で、区別できる (調べて確かめた)。
  * 数えるのはエミュレータが動いている間だけ。内蔵メニューを開いている間と、裏に回って止められていた間
  * (前に確かめてから HALT_GAP より空いたとき) は数えない。内蔵メニューを開いている間に止まったと
  * 見分けたら、確認の画面はメニューを閉じてから出す。
@@ -1245,7 +1245,7 @@ BOOL np2bridge_handle(const SDL_Event *e)
 			break;
 
 		case NP2CMD_MOUSEBUTTON:
-			/* ANDROID-MOUSE: ソフトキー・物理キーボードの L・R (Q14) */
+			/* ANDROID-MOUSE: ソフトキー・物理キーボードの L・R */
 			mousemng_hold((int)(intptr_t)u->data1, MOUSEMNG_BYKEY, (intptr_t)u->data2 != 0);
 			break;
 

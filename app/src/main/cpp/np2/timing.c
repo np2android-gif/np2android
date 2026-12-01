@@ -57,7 +57,7 @@ UINT timing_getcount(void) {
 }
 
 #if defined(__ANDROID__)
-/* ANDROID-WAIT: こまの数が cnt になるまでの残りの時間 (ms、切り上げ)。もう cnt 以上なら 0 (Q19b)。
+/* ANDROID-WAIT: こまの数が cnt になるまでの残りの時間 (ms、切り上げ)。もう cnt 以上なら 0。
    processwait が、次のこままで 1 回で眠るのに使う */
 UINT timing_getremain(UINT cnt) {
 

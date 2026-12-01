@@ -7,7 +7,7 @@
  *   - 1 本指タップ          : 左クリック (DOUBLETAP_GAP だけ待ってから送る)
  *   - タップ直後に押して保持 : 左ボタンを押したままドラッグ (ダブルタップ＝ダブルクリック)
  *   - 設定で「ダブルタップ＆ドラッグ」をオフにすると (np2bridge_tapdrag = 0)、タップのクリックを
- *     待たずに送る。タップ直後に押して保持すると Q14 より前と同じく左ボタンを押す (ゲストにはダブルクリック)
+ *     待たずに送る。タップ直後に押して保持すると、タップのクリックを待つようにする前と同じく左ボタンを押す (ゲストにはダブルクリック)
  *   - 2 本指タップ          : 右クリック
  *   - ソフトキーの L・R を押している間は、指はカーソルを動かすだけ (タップ・2 本指タップ・
  *     タップして押し直すドラッグは出さない)
@@ -60,7 +60,7 @@ typedef struct {
 	UINT32			lasttap;				/* 直近のタップ時刻 (0 = 送っていないクリックは無い) */
 	BOOL			secondtap;				/* このドラッグはタップの直後に押し直したもの */
 	BOOL			bykey;					/* このジェスチャ中にソフトキーの L・R が押されていた */
-	UINT32			lastclick;				/* ANDROID-MOUSE: 待たずに送ったタップのクリックの時刻 (0 = 無し。Q17) */
+	UINT32			lastclick;				/* ANDROID-MOUSE: 待たずに送ったタップのクリックの時刻 (0 = 無し) */
 } TOUCHPAD;
 
 static	TOUCHPAD	s_touch;
@@ -198,7 +198,7 @@ static void touch_reset(void) {
 }
 
 /*
- * ANDROID-MOUSE: 1 本指のタップは、クリックをすぐには送らず DOUBLETAP_GAP 待つ (Q14)。前は離したときに
+ * ANDROID-MOUSE: 1 本指のタップは、クリックをすぐには送らず DOUBLETAP_GAP 待つ。前は離したときに
  * すぐクリックを送ったので、押し直してドラッグしようとすると、ゲストには「押す・離す・押す」と見え、
  * ダブルクリックと判定された。待つ間に押し直されなければ、ここでクリックを送る。
  * 待つ間にソフトキー・外部マウスのボタンが押されたら、待っていたクリックは捨てる。
@@ -249,7 +249,7 @@ static void touch_down(const SDL_TouchFingerEvent *f) {
 			TOUCHLOG("drag start (left down)");
 		}
 		else if ((!s_touch.bykey) && (s_touch.lastclick != 0) && ((now - s_touch.lastclick) < DOUBLETAP_GAP)) {
-			/* ANDROID-MOUSE: タップのクリックを待たずに送ったすぐ後に押した (Q17、Q14 より前と同じ動き)。
+			/* ANDROID-MOUSE: タップのクリックを待たずに送ったすぐ後に押した (タップのクリックを待つようにする前と同じ動き)。
 			   ボタンを押すので、ゲストにはダブルクリックの 2 回目に見える。離すときにクリックは足さない */
 			s_touch.dragging = TRUE;
 			mousemng_hold(MOUSEMNG_LEFT, MOUSEMNG_BYTOUCH, TRUE);
@@ -321,7 +321,7 @@ static void touch_up(const SDL_TouchFingerEvent *f) {
 		}
 	}
 	else if (quick && (s_touch.maxcount == 1) && (!np2bridge_tapdrag)) {
-		/* ANDROID-MOUSE: 「ダブルタップ＆ドラッグ」がオフ。クリックを待たずに送る (Q17) */
+		/* ANDROID-MOUSE: 「ダブルタップ＆ドラッグ」がオフ。クリックを待たずに送る */
 		mousemng_click(MOUSEMNG_LEFT);
 		s_touch.lastclick = (now != 0) ? now : 1;
 		TOUCHLOG("tap -> left click (no wait)");
@@ -498,7 +498,7 @@ BOOL taskmng_sleep(UINT32 tick) {
 }
 
 /*
- * ANDROID-WAIT: ゲストが時間より先に進んだときの待ち (Q19b)。
+ * ANDROID-WAIT: ゲストが時間より先に進んだときの待ち。
  * 前は 1ms 眠っては入力を見るのを繰り返していた (何もしていないとき 1 秒に約 700 回起きる)。
  * 今は、入力を見た後、次のこまの時刻まで (呼び出し側が ms で渡す) 1 回で眠る。
  * SDL の Android 版には入力が来るまで眠る仕組みが無いので、SDL のイベントの見張り
@@ -512,7 +512,7 @@ static int SDLCALL wake_watch(void *userdata, SDL_Event *e) {
 	Uint32	t;
 
 	/* 起こすのは、入力・アプリの状態・np2bridge のイベントだけ。SDL_PollEvent は呼ぶたびに
-	   SDL_POLLSENTINEL を積むので、それで起こすと待ちがすぐ終わって空回りする (Q19b のテストで確認) */
+	   SDL_POLLSENTINEL を積むので、それで起こすと待ちがすぐ終わって空回りする (テストで確認) */
 	t = e->type;
 	if ((t >= SDL_QUIT && t <= 0x1ff) ||					/* 終了・アプリの状態 */
 		(t >= SDL_WINDOWEVENT && t <= 0x7ff && t != SDL_POLLSENTINEL &&

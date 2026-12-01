@@ -79,7 +79,7 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
         settings.applyHostDrv()
         // I/O ポートの見分け方 (np2.cfg には保存しない)。最初のリセットより前に反映される
         settings.applySysIoMask()
-        // a22 までの「?」の font.tmp は消して、端末の日本語フォントで作り直させる (Q15)
+        // a22 までの「?」の font.tmp は消して、端末の日本語フォントで作り直させる
         FontGlyphs.prepare(this, DiskImages.dataDir(this), settings)
         FontGlyphs.progress = { show -> runOnUiThread { showFontProgress(show) } }
         if (startup.lost.isNotEmpty()) {
@@ -102,7 +102,7 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
         Np2Native.listener = menu.listener
         // レジュームの確認の答えをエミュレータが待っている (Activity が作り直された) なら出し直す
         Np2Native.pendingResume?.let { menu.listener.onResumeConflict(it) }
-        // ゲストが止まったことの確認に、まだ答えていない (Activity が作り直された) なら出し直す (Q18)
+        // ゲストが止まったことの確認に、まだ答えていない (Activity が作り直された) なら出し直す
         if (Np2Native.pendingHalt) menu.listener.onGuestHalted(true)
         KeyMapper.custom = CustomKeymap.load(this)
         mLayout?.let { setupOverlay(it) }
@@ -561,7 +561,7 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
         // エミュレータの起動処理 (レジュームの読み込みを含む) が終わったときに知らせが来るので、そこで
         // 合わせ直す (Np2Native の onLockSync)。それまでは getLockState() が 0 を返す
         controller.syncLocks()
-        // ANDROID-KBD: パネルは SDL の描画面と同じ root (mLayout) に直接置く (Q14)。前は画面全体を覆う
+        // ANDROID-KBD: パネルは SDL の描画面と同じ root (mLayout) に直接置く。前は画面全体を覆う
         // FrameLayout に入れていたので、L を押した指がその FrameLayout をタッチの相手にすると、2 本目の指を
         // PC-98 画面に置いても root はその指も同じ FrameLayout に渡し、さらに L のパネルに回されて捨てられた
         // (L を押したまま画面をなぞるドラッグができなかった)。root に直接置けば、root が 2 本目の指の下にある
@@ -882,7 +882,7 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
     private var holdStart = false
 
     /**
-     * 起動時に今は開けなかったイメージを知らせ、答えが出るまでエミュレータのスレッドを始めない (Q8)。
+     * 起動時に今は開けなかったイメージを知らせ、答えが出るまでエミュレータのスレッドを始めない。
      * スレッドは SDL が「フォーカスがある」と知ったときに始まるので ([SDLActivity.handleNativeState])、
      * その印を下ろしておく。「終了」なら C のコードを一度も動かさずに閉じるので、レジューム (np2sdl2.sav)
      * も np2.cfg も書かれない (空のドライブで良いレジュームを上書きしない)。

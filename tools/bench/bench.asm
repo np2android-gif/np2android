@@ -1,4 +1,4 @@
-; BENCH.COM  -- small benchmark for PC-98 MS-DOS (np2android, written from scratch for Q19). See README.md.
+; BENCH.COM  -- small benchmark for PC-98 MS-DOS (np2android, written from scratch). See README.md.
 ; nasm -f bin -o BENCH.COM bench.asm
 ; Guest time = VSYNC interrupts (IRQ2 / INT 0Ah) counted by our own handler; DOS time (INT 21h 2Ch) is shown beside it.
 ; Each test also writes a marker to I/O port 0F9Eh (start = id*2, end = id*2+1). The emulator ignores it; a test build
@@ -457,7 +457,7 @@ fh		dw	0
 vplanes		dw	0A800h, 0B000h, 0B800h, 0E000h
 vplanes_end:
 fname		db	'BENCH.TMP', 0
-msg_title	db	'BENCH (Q19 test) scale=$'
+msg_title	db	'BENCH (np2 test) scale=$'
 msg_clock	db	'clock check (2 s of VSYNC): DOS $'
 msg_arrow	db	' -> $'
 msg_dosdiff	db	'  DOS diff $'

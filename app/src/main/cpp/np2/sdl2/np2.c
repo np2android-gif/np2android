@@ -70,7 +70,7 @@ static void flagdelete(const char *ext);
 void np2_saveresume(void) {
 
 	if (np2oscfg.resume) {
-#if defined(__ANDROID__)	/* ANDROID-HALT: ゲストが止まっている間はレジュームを書かずに消す (Q18) */
+#if defined(__ANDROID__)	/* ANDROID-HALT: ゲストが止まっている間はレジュームを書かずに消す */
 		if (np2bridge_halted()) {
 			flagdelete(str_sav);
 			return;
@@ -91,7 +91,7 @@ static void flagdelete(const char *ext) {
 #if defined(__ANDROID__)
 /*
  * ANDROID-HALT: ゲストが止まった (port/np2bridge.c)。止まる前に書いたレジュームはディスクの中身より古く、
- * 読むと食い違うので消す (次は電源を入れたところから始まる)。スロット (np2sdl2.s00〜) には触らない (Q18)
+ * 読むと食い違うので消す (次は電源を入れたところから始まる)。スロット (np2sdl2.s00〜) には触らない
  */
 void np2_deleteresume(void) {
 
@@ -139,7 +139,7 @@ static int flagload(const char *ext, const char *title, BOOL force) {
 #define	framereset(cnt)		framecnt = 0
 
 #if defined(__ANDROID__)
-/* ANDROID-WAIT: 1 回の待ちの上限 (ms)。この間隔で、少なくとも 1 回は入力・再描画・タップの判定を見る (Q19b) */
+/* ANDROID-WAIT: 1 回の待ちの上限 (ms)。この間隔で、少なくとも 1 回は入力・再描画・タップの判定を見る */
 #define	PROCESSWAIT_MAXMS	20
 #endif
 
@@ -150,7 +150,7 @@ static void processwait(UINT cnt) {
 		framereset(cnt);
 	}
 	else {
-#if defined(__ANDROID__)	/* ANDROID-WAIT: 1ms ずつではなく、次のこまの時刻まで 1 回で眠る。入力が来たら起きる (Q19b) */
+#if defined(__ANDROID__)	/* ANDROID-WAIT: 1ms ずつではなく、次のこまの時刻まで 1 回で眠る。入力が来たら起きる */
 		UINT ms = timing_getremain(cnt);
 		if (ms > PROCESSWAIT_MAXMS) {
 			ms = PROCESSWAIT_MAXMS;
@@ -230,7 +230,7 @@ int np2_main(int argc, char *argv[]) {
 
 	while(taskmng_isavail()) {
 		taskmng_rol();
-#if defined(__ANDROID__)	/* ANDROID-HALT: ゲストが止まったかを確かめる (Q18) */
+#if defined(__ANDROID__)	/* ANDROID-HALT: ゲストが止まったかを確かめる */
 		np2bridge_haltcheck();
 #endif
 		if (np2oscfg.NOWAIT) {
@@ -290,7 +290,7 @@ int np2_main(int argc, char *argv[]) {
 	}
 
 	pccore_cfgupdate();
-#if defined(__ANDROID__)	/* ANDROID-HALT: ゲストが止まっているときは、レジュームを書かずに消す (Q18) */
+#if defined(__ANDROID__)	/* ANDROID-HALT: ゲストが止まっているときは、レジュームを書かずに消す */
 	if ((np2oscfg.resume) && (!np2bridge_halted())) {
 #else
 	if (np2oscfg.resume) {

@@ -9,7 +9,7 @@ I/O ポートを 16 ビットで見分ける (np2cfg.sysiomsk)
     例えば 9100h は 00h (PIC)、0140h は 40h (プリンタ) に届く。古い PC-98 の実機の動き。
   - Windows 2000 の GUI セットアップは、ネットワークカードを探すときに ISA のポートを広く読み書きする。
     9100h に 55h を書くと xnp2 では PIC の初期化 (ICW1) になり、STOP 0xD1 から自動の再起動になって
-    セットアップが頭からやり直しになっていた (Q5 指示書 9章)。
+    セットアップが頭からやり直しになっていた。
   - NP21/W rev37 で足された SYSIOMSK (NP2kai の iocore.c にもある) と同じく、np2cfg.sysiomsk を
     足した。iocore_build で !(i & (0x0c | (np2cfg.sysiomsk >> 8))) の上位バイトだけを本体の機器の表にする。
       0xff00: 本体の機器は上位バイト 0 のポートだけ (PC-9821、NP21/W の既定)。この版の既定
@@ -33,7 +33,7 @@ FDC (fdc.c・fdc.h) と DMA の番地の上位 (dmac.c)
 
 Windows NT/2000 の FD ドライバは、FDC と DMA を直接動かす (DOS は互換 BIOS の INT 1Bh を通るので、
 FDC のポートも DMA も使わない)。xnp2 のままでは次の 3 つのために、Windows 2000 から FD が読めず、
-セットアップのブートディスクからも STOP 0x7B で起動できなかった (Q11 指示書 5章)。
+セットアップのブートディスクからも STOP 0x7B で起動できなかった。
   1. DMA の番地の 24〜31 ビット (0E05h〜0E0Bh) が無い。Windows 2000 は FD のバッファを 16MB より上に
      置くので、16MB より下の別の場所に転送していた (読めないうえ、そこにあるメモリを上書きしていた)。
   2. FDC を 94h でリセットしても割り込みを上げない (ドライバは待ちきれずに「準備ができていません」にする)。
@@ -72,10 +72,10 @@ dmac.c (印 ANDROID-FDC、IA-32 構成だけ)
   - NP21/W の dmac.c のほかの違い (1Dh、11h を読んだら TC を落とす、など) は取り込んでいない。
 
 
-CPU 倍率の上限と桁あふれ (印 ANDROID-CLOCK、Q17)
+CPU 倍率の上限と桁あふれ (印 ANDROID-CLOCK)
 ================================================
 
-xnp2 は CPU 倍率 (np2cfg.multiple・pccore.multiple) を 32 で切っていた。Q17 で上限を 128 に上げ、
+xnp2 は CPU 倍率 (np2cfg.multiple・pccore.multiple) を 32 で切っていた。上限を 128 に上げ、
 アプリの「設定」から選べるようにした。倍率は realclock (= baseclock × 倍率) を通して、いろいろな所の
 クロック数の計算に入る。128 倍 (約 315MHz) で 32 ビットからあふれる所を直した。
   - pccore.h: 上限を PCCORE_MULTIPLE_MAX (128) にまとめた。pccore.c の pccore_set、内蔵メニューの
@@ -91,7 +91,7 @@ xnp2 は CPU 倍率 (np2cfg.multiple・pccore.multiple) を 32 で切ってい�
   - cbus/pc9861k.c pc9861_makeclk: realclock × mul2 (最大 22) を UINT64 で計算する (80 倍からあふれていた)。
   - io/gdc_sub.c calc_gdcslavewait: 点の数 × 27648 × 倍率 を SINT64 で計算する。32 倍でも、線が 2,428 点より
     長いとあふれ、GDC の描画の待ちが短くなっていた (今までもあった問題)。
-  - 他の所 (pit・pic・nevent_setbyms・mpu98ii など) は 128 倍ではあふれない (Q17 指示書 5.2 の表)。
+  - 他の所 (pit・pic・nevent_setbyms・mpu98ii など) は 128 倍ではあふれない (1 つずつ計算して確かめた)。
   - NP21/W (上限 2048 倍) も cs4231 を UINT64 にしているが、コードは取り込んでいない (同じ考えで書いた)。
     NP21/W は pc9861k・pcm86_setnextintr・gdc_sub をそのままにしている。
   - 倍率と拡張メモリは今までどおり pccore (ステートに入る) と np2.cfg にあり、ステートの形は変わらない。

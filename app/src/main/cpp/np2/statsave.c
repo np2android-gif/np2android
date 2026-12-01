@@ -1578,7 +1578,7 @@ const SFENTRY	*tblterm;
 	fpu_statesave_load();
 #endif
 #if defined(CPUCORE_IA32)
-	/* ANDROID-CPU: TLB を空にする (Q19b)。TLB はステートに入っていないので、ロードの前に動いていたときの
+	/* ANDROID-CPU: TLB を空にする。TLB はステートに入っていないので、ロードの前に動いていたときの
 	   アドレス変換が残り、次に CR3 が書き換わるまで、ロードした状態に合わない変換が使われうる。
 	   リセット (ia32_initreg) と同じく tlb_init で全部を消す。ステートの形式は変えない */
 	tlb_init();

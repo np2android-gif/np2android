@@ -55,7 +55,7 @@ object DiskImageSource {
         /**
          * 最後に開けたときに、実体があったボリューム (fd の実体のパスから決めた UUID の大文字。内部は "")。
          * 分からなかった (クラウドなど) か、a16 以前の履歴でまだ開いていなければ null。
-         * 開けなかったときに「今は開けない」と「削除された」を分けるのに使う (Q9 課題 A)
+         * 開けなかったときに「今は開けない」と「削除された」を分けるのに使う
          */
         val vol: String? = null,
     ) {
@@ -277,7 +277,7 @@ object DiskImageSource {
 
     /**
      * [f] に書かれた仮想パス "saf:/<ID>/" の ID を [ids] に足す。ステートは 68MB になることがあり、1 バイトずつ
-     * 調べると XZ3 で 1 ファイル 10 秒以上かかって起動が止まっていた (Q8)。1MB ずつ読み、Latin-1 の文字列にして
+     * 調べると XZ3 で 1 ファイル 10 秒以上かかって起動が止まっていた。1MB ずつ読み、Latin-1 の文字列にして
      * indexOf で探す。塊の境目をまたぐ仮想パスを取りこぼさないよう、各塊は「接頭辞 + ID の最大の長さ + '/'」の
      * 分だけ余分に読み、その手前で始まるものだけをその塊で数える。探し方 (見つけたら ID の終わりから
      * 続きを探す) は前の 1 バイトずつの実装と同じ。
@@ -360,7 +360,7 @@ object DiskImageSource {
         }
         val real = realPathOf((rw ?: probe).fd)
         if (real != null && isTrashed(real)) {
-            // 端末のごみ箱に移ったもの。開かずに、削除されたものとして履歴から外す (Q9)
+            // 端末のごみ箱に移ったもの。開かずに、削除されたものとして履歴から外す
             rw?.close()
             probe.close()
             Log.i(TAG, "open failed: $name -> in the trash, not found")
@@ -496,12 +496,12 @@ object DiskImageSource {
         saveCdPath(context, current)
     }
 
-    // ---- 同じファイルの二重の挿入 (Q9) --------------------------------------
+    // ---- 同じファイルの二重の挿入 -------------------------------------------
 
     /**
      * このプロセスで登録した ID ごとの、fd の実体のパス ([normalizeRealPath] 済み)。
      * 同じファイルでも、選ぶ入口によって URI (つまり履歴の ID) が違うことがある (ダウンロードの msf: と
-     * externalstorage など。Q9 手順0) ので、二重の挿入は実体のパスでも調べる。
+     * externalstorage など) ので、二重の挿入は実体のパスでも調べる。
      */
     private val realPaths = mutableMapOf<String, String>()
 
@@ -520,7 +520,7 @@ object DiskImageSource {
      * 同じファイルの別の見え方を「/storage/…」の形に 1 つにそろえる (内部は /storage/emulated/<ユーザー>/…)。
      * - Android 10 (XZ3)：externalstorage の fd が /mnt/media_rw/<UUID>/…、ダウンロードの fd が /storage/<UUID>/…
      * - Android 11 以降 (Pixel 9a)：ダウンロードの msf: の fd が /mnt/user/<ユーザー>/emulated/<ユーザー>/…、
-     *   externalstorage の fd が /storage/emulated/<ユーザー>/… (Q9 8章)。同じ形の /mnt/pass_through・
+     *   externalstorage の fd が /storage/emulated/<ユーザー>/…。同じ形の /mnt/pass_through・
      *   /mnt/installer・/mnt/androidwritable も同じに扱う (新しい Android のストレージの見せ方)
      */
     private fun normalizeRealPath(path: String): String {
@@ -547,12 +547,12 @@ object DiskImageSource {
 
     /**
      * 実体がごみ箱の中にある (Android 11 以降、削除したファイルは .trash-storage の「.trashed-…」に移り、
-     * msf: の URI ではしばらく開けてしまう。Q9 8章)。書いても後で端末が消すので、削除されたものとして扱う
+     * msf: の URI ではしばらく開けてしまう)。書いても後で端末が消すので、削除されたものとして扱う
      */
     private fun isTrashed(real: String): Boolean =
         real.contains("/.trash-storage/") || real.substringAfterLast('/').startsWith(".trashed-")
 
-    // ---- 今は開けないもの (Q8) -----------------------------------------------
+    // ---- 今は開けないもの ---------------------------------------------------
 
     /** このプロセスで、開こうとして「今は開けない」と分かった履歴の ID。開けたら外す。保存はしない */
     private val unavailableIds = mutableSetOf<String>()
@@ -567,7 +567,7 @@ object DiskImageSource {
 
     /**
      * レジュームの確認の 1 行のイメージを、このプロセスで「今は開けない」と分かっている。
-     * 差分の行に ID (port/np2bridge.c の addline) があれば ID で照らす (Q9 課題 B)。
+     * 差分の行に ID (port/np2bridge.c の addline) があれば ID で照らす。
      * 無ければ (仮想パスでない) 表示名 [name] で照らす。照らし合わせる先は、開こうとして開けなかったものだけ
      */
     @Synchronized
@@ -587,7 +587,7 @@ object DiskImageSource {
      */
     fun isEntryUnavailable(context: Context, entry: Entry): Boolean {
         if (synchronized(this) { entry.id in unavailableIds }) return true
-        // URI から分からないもの (msf: など) は、最後に開けたときに記録したボリュームで見る (Q9 課題 A)
+        // URI から分からないもの (msf: など) は、最後に開けたときに記録したボリュームで見る
         return runCatching { (volumeOf(entry.uri) ?: entry.vol)?.let { !isVolumeMounted(context, it) } ?: false }
             .getOrDefault(false)
     }
@@ -616,12 +616,12 @@ object DiskImageSource {
 
     /**
      * 開けなかった [uri] が「今は開けないだけ」か。例外の種類や問い合わせの結果では削除と見分けられない
-     * (どちらも FileNotFoundException で、問い合わせも null。Q8 手順0) ので、ファイルのあるボリュームが
+     * (どちらも FileNotFoundException で、問い合わせも null) ので、ファイルのあるボリュームが
      * 今つながっているかで見分ける。
      * - 端末のストレージ (externalstorage) とダウンロードの raw: は、ドキュメント ID からボリュームを決め、
      *   つながっていなければ「今は開けない」、つながっていれば「削除された」
      * - ID からボリュームが分からないもの (ダウンロードの msf: など、メディア、ID の形が読めないもの) は、
-     *   最後に開けたときに記録したボリューム [recordedVol] で同じように決める (Q9 課題 A。SD カードを
+     *   最後に開けたときに記録したボリューム [recordedVol] で同じように決める (SD カードを
      *   抜くとボリュームが一覧から消えるので、記録が無いと「取り外せるボリュームが外れている」が分からない)
      * - 記録も無いもの (a16 以前の履歴で、まだ開けていない) は、取り外せるボリュームが 1 つでも
      *   つながっていなければ「今は開けない」

@@ -28,7 +28,7 @@ BOOL safio_isvirtual(const char *path);
 /**
  * 仮想パス "saf:/<id>/<表示名>" の <id> を取り出す (登録されているかどうかは見ない)。
  * 仮想パスでないか、形が合わないか、id に収まらなければ "" にする。
- * レジュームの確認で、同じ名前の別のイメージと取り違えないために使う (Q9)
+ * レジュームの確認で、同じ名前の別のイメージと取り違えないために使う
  */
 void safio_getid(const char *path, char *id, int size);
 

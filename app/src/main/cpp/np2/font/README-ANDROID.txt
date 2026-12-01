@@ -2,7 +2,7 @@ font/ (漢字 ROM の代わりのフォント)
 ====================================
 
 xnp2 の font/ をもとにしている。ここでは、font.tmp の字を東雲フォントなどから作るために Android 向けに
-変えたところを書く (Q15)。変更箇所には /* ANDROID-FONT */ の印を付けている (port/androidfont.c、
+変えたところを書く。変更箇所には /* ANDROID-FONT */ の印を付けている (port/androidfont.c、
 port/np2bridge.c、Kotlin の FontGlyphs.kt・Np2Native.kt・Np2Activity.kt にも同じ印か説明がある)。
 
 フォントを読む順番 (font.c の font_load。変えていない)

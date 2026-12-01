@@ -149,7 +149,7 @@ static void pccore_set(const NP2CFG *pConfig)
 	{
 		multiple = 1;
 	}
-	else if (multiple > PCCORE_MULTIPLE_MAX)		/* ANDROID-CLOCK: 32 Ç©ÇÁè„Ç∞ÇÈ (Q17) */
+	else if (multiple > PCCORE_MULTIPLE_MAX)		/* ANDROID-CLOCK: 32 Ç©ÇÁè„Ç∞ÇÈ */
 	{
 		multiple = PCCORE_MULTIPLE_MAX;
 	}

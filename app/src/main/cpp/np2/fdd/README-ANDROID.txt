@@ -70,7 +70,7 @@ CD-ROM (sxsicd)
     CD-ROM (ATAPI) に来たときは今までどおりアボート。
   cbus/ideio.c の FLUSH CACHE E7h (/* ANDROID-IDE */ の印あり): xnp2 はすぐに完了の割り込みを上げていた。
     Windows 2000 の GUI セットアップでは、ESENT (\WINNT\security の edb*.log) がログをほぼ空のまま切り替え続け、
-    区画が埋まっていた (Q5 指示書 15章: すぐ完了だとログ 165〜533 個、遅らせると 3 個)。NP21/W rev107 と同じく
+    区画が埋まっていた (すぐ完了だとログ 165〜533 個、遅らせると 3 個)。NP21/W rev107 と同じく
     BSY を立て、20,000 クロック後 (約 78MHz で 0.25 ミリ秒) に nevent の NEVENT_SASIIO で ideioint() が BSY を解いて
     割り込む。NP21/W rev107 の setdintr2・ideioint2 の考え方を取り込み、次の点は xnp2 の形で書き直した。
     ・イベントが来たら 4 台のうち BSY のドライブを解く (BSY を立てるのは FLUSH だけ)。NP21/W は今選んでいる
@@ -86,10 +86,10 @@ CD-ROM (sxsicd)
     版を "4.09" から "1.0 " にした。":251" のままだと Windows 2000 の IDE ドライバが NEC の CD チェンジャー
     (ATAPI 2.5) と見なし、デバイスの開始に失敗して (コード 10) ドライブ文字が付かなかった。直したのはこちら。
     cbus/ideio.c の IDENTIFY の型名 (cdrom_model): "NEC CD-ROM DRIVE" を "NEC CD-ROM DRIVE:98" にした。
-    こちらは合わせただけで、これだけでは直らない (Q6 指示書 14章の試験 A)。
+    こちらは合わせただけで、これだけでは直らない (テストで確かめた)。
     どちらも NP21/W rev107 と np2kai (wx_alpha 5939e0c6) の cbus/atapicmd.c・cbus/ideio.c と同じ値。
     MODE SENSE のページ 2Ah は変えていない。DOS の NECCDD・PATACD でも読めることを確かめた。
-  CD の入れ替え (/* ANDROID-IDE */ の印あり。Q7 指示書 5〜9章):
+  CD の入れ替え (/* ANDROID-IDE */ の印あり):
     xnp2 はメニューで CD を入れ替えると、その場で閉じて開き直す。Windows 2000 は約 4 秒ごとに
     TEST UNIT READY で CD を確かめ、「媒体が無い」と答えられると 0.2 秒ほどの間にもう 2 回確かめて、
     3 回とも空のときだけ入れ替えに気づく。その場の入れ替えでは空の時が無く、前の CD の中身を見せ続けた。
@@ -108,7 +108,7 @@ CD-ROM (sxsicd)
     センスキーは np2kai と同じ 02h (NOT READY)。
     Windows 2000 の問い合わせ方に合わせたもので、他の保護モードの OS (Windows 95/98、NT 4.0) は未確認。
     入れ替えた直後に一度「準備ができていない」と出ることがあっても、実機でも起こる動きの範囲とみている。
-  CD を入れずに起動したとき (/* ANDROID-IDE */ の印あり。Q7 指示書 10章):
+  CD を入れずに起動したとき (/* ANDROID-IDE */ の印あり):
     cbus/ideio.c の setidentify は、ファイルが開いていない (SXSIFLAG_READY でない) と失敗を返していたので、
     CD-ROM に CD が入っていないと IDENTIFY PACKET DEVICE が中止になり、Windows 2000 の IDE ドライバが
     CD-ROM ドライブを見つけなかった (ドライブ文字が無く、後から CD を入れても使えない。a14 まで)。
@@ -204,7 +204,7 @@ SD カードなどが今は開けないとき (Kotlin の DiskImageSource・Np2A
   マウントの見え方で値が変わるかを確かめていないので使っていない。CD-ROM は読むだけなので、今までどおり
   仮想パスが同じときだけ止める。FDD と HDD は拡張子が重ならないので、同じファイルが両方に入ることはない。
 
-新しいディスクイメージ (newdisk.c、印 ANDROID-HDD、Q17)
+新しいディスクイメージ (newdisk.c、印 ANDROID-HDD)
   newdisk.c は xnp2 のもの (np2kai から取り込んだものではない)。
   - newdisk_nhd: 作れる大きさを 512MB から 4096MB に上げた (アプリの一覧は 1GB・2GB・4GB を足した)。
     形は今までどおり 8 ヘッド・17 セクタ・シリンダは MB × 15 で、4096MB で 61,440 シリンダ、

@@ -1,6 +1,6 @@
 /**
  * @file	androidfont.c
- * @brief	ANDROID-FONT: font.tmp を作るときに使う字の形 (Q15)
+ * @brief	ANDROID-FONT: font.tmp を作るときに使う字の形
  *
  * xnp2 は font.tmp (漢字 ROM の代わり) を fontmake.c の makepc98bmp で作り、字の形を fontmng から
  * もらう。Android 版の fontmng (sdl2/fontmng.c) は RESOURCE_US で英数字 (ank12) しか持たないので、

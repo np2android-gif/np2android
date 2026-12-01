@@ -123,7 +123,7 @@ void gdcsub_setslavewait(UINT32 wait) {
 
 static void calc_gdcslavewait(UINT dots) {
 
-	SINT64	clk;	/* ANDROID-CLOCK: SINT32 ‚Å‚Í “_‚Ì” ~ 27648 ~ ”{—¦ ‚ª‚ ‚Ó‚êA‘Ò‚¿‚ª’Z‚­‚È‚Á‚Ä‚¢‚½ (Q17) */
+	SINT64	clk;	/* ANDROID-CLOCK: SINT32 ‚Å‚Í “_‚Ì” ~ 27648 ~ ”{—¦ ‚ª‚ ‚Ó‚êA‘Ò‚¿‚ª’Z‚­‚È‚Á‚Ä‚¢‚½ */
 
 	clk = dots;
 	if (pccore.cpumode & CPUMODE_8MHZ) {

@@ -131,7 +131,7 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
         NewDiskType("FDD 2DD (640KB, d88)", "d88", Np2Native.NEWDISK_FDD, listOf("" to 0x10)),
         NewDiskType("HDD SASI (hdi)", "hdi", Np2Native.NEWDISK_HDI,
             listOf("5MB" to 0, "10MB" to 1, "15MB" to 2, "20MB" to 3, "30MB" to 5, "40MB" to 6)),
-        // 1GB・2GB・4GB は Windows 2000 用 (Q17)。newdisk.c が作れるのは 4096MB まで
+        // 1GB・2GB・4GB は Windows 2000 用。newdisk.c が作れるのは 4096MB まで
         NewDiskType("HDD IDE (nhd)", "nhd", Np2Native.NEWDISK_NHD,
             listOf("20MB" to 20, "40MB" to 40, "80MB" to 80, "128MB" to 128, "256MB" to 256, "512MB" to 512,
                 "1GB" to 1024, "2GB" to 2048, "4GB" to 4096)),
@@ -195,7 +195,7 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
                 .show()
             return
         }
-        // ANDROID-HDD: 大きなイメージは作る前に空きを確かめる (Q17)。足りなければ作らない。
+        // ANDROID-HDD: 大きなイメージは作る前に空きを確かめる。足りなければ作らない。
         // 作り終えても少し空きが残るよう、64MB を余分に見る
         val bytes = newDiskBytes(t, param.second)
         val free = runCatching { android.os.StatFs(dest.parentFile!!.path).availableBytes }.getOrDefault(Long.MAX_VALUE)
@@ -279,7 +279,7 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
      * HDD の FILE* のバッファが食い違ってイメージが壊れるため、二重マウントは禁止する。
      * HDD は np2.cfg の設定 (リセット後に開くもの) で調べる。
      * 同じファイルでも選ぶ入口で URI が違う (仮想パスが違う) ことがあるので、書き込むドライブ (FDD・HDD) の
-     * 間では実体のパスでも比べる (Q9)。CD-ROM は読むだけなので、仮想パスが同じときだけ止める (今までどおり)。
+     * 間では実体のパスでも比べる。CD-ROM は読むだけなので、仮想パスが同じときだけ止める (今までどおり)。
      */
     private fun usedByOtherDrive(t: DiskTarget, path: String): String? {
         val drives = (0..3).map { DiskTarget(DiskImages.Kind.FDD, it, "FDD${it + 1}") } +
@@ -338,7 +338,7 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
     /**
      * 同梱の hstdrvnt.iso (assets/hostdrvnt/) を作業フォルダの hostdrvnt/ に写し、CD-ROM に入れる。
      * 写しが既にあれば作り直さない (CD は読むだけなので、写しが書き換わることはない)。
-     * 別の CD が入っていても入れ替える (Q7 の入れ替えと同じ。元の CD は履歴や disks/ から選び直せる)
+     * 別の CD が入っていても入れ替える (メニューで CD を入れ替えるときと同じ。元の CD は履歴や disks/ から選び直せる)
      */
     private fun insertHostDrvNtDriver() {
         val dest = File(File(DiskImages.dataDir(ctx), "hostdrvnt"), "hstdrvnt.iso")
@@ -594,5 +594,5 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
     }
 }
 
-/** 新しいディスクイメージを作った後にも残しておく空き (Q17) */
+/** 新しいディスクイメージを作った後にも残しておく空き */
 private const val NEWDISK_MARGIN = 64L * 1024 * 1024

@@ -93,8 +93,8 @@ class Settings(context: Context) {
     fun applySysIoMask() = Np2Native.setSysIoMask(ioPort16)
 
     /**
-     * ダブルタップ＆ドラッグ (Q14)。オンなら 1 回のタップのクリックを 300ms 待ってから送る。
-     * オフなら待たずに送る (Q17)。設定の正はここで、np2.cfg には保存しない
+     * ダブルタップ＆ドラッグ。オンなら 1 回のタップのクリックを 300ms 待ってから送る。
+     * オフなら待たずに送る。設定の正はここで、np2.cfg には保存しない
      */
     var tapDrag: Boolean
         get() = prefs.getBoolean("tap_drag", true)
@@ -106,7 +106,7 @@ class Settings(context: Context) {
         set(v) = prefs.edit().putBoolean("file_manager_notice_shown", v).apply()
 
     /**
-     * font.tmp を作った仕組みの版 ([FontGlyphs.VERSION])。字の形を渡せたときだけ記録する (Q15)。
+     * font.tmp を作った仕組みの版 ([FontGlyphs.VERSION])。字の形を渡せたときだけ記録する。
      * 0 は記録なし (a22 までは英数字だけの font.tmp を作っていた)
      */
     var fontTmpVersion: Int
@@ -216,7 +216,7 @@ object SettingsDialog {
             text = context.getString(R.string.tap_drag_note)
         })
 
-        // ---- 拡張メモリ・CPU 倍率 (np2.cfg。内蔵メニューと同じ値。効くのはリセットから、Q17) ----
+        // ---- 拡張メモリ・CPU 倍率 (np2.cfg。内蔵メニューと同じ値。効くのはリセットから) -----
         val machine = Np2Native.machineCfg()
         var extMem = machine?.extMem ?: 0
         var multiple = machine?.multiple ?: 1

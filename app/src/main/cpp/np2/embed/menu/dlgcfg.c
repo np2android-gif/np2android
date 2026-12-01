@@ -147,7 +147,7 @@ static const MENUPRM res_cfg[] = {
 
 static const OEMCHAR str_mulfmt[] = OEMTEXT("x%u");
 
-/* ANDROID-CLOCK: スライダーは 16 倍までだが、np2.cfg やアプリの「設定」ではもっと上げられる (Q17)。
+/* ANDROID-CLOCK: スライダーは 16 倍までだが、np2.cfg やアプリの「設定」ではもっと上げられる。
    開いたときのスライダーの位置を覚えておき、動かしていなければ今の倍率をそのまま使う
    (前は OK を押しただけで 16 倍に下がった) */
 static UINT s_mulslider;

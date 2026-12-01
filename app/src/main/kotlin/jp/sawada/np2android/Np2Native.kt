@@ -34,8 +34,8 @@ object Np2Native {
     /** タッチパッド操作の移動倍率 (1.0 = 指の移動量どおり) */
     @JvmStatic external fun setMouseSpeed(speed: Float)
     /**
-     * 「ダブルタップ＆ドラッグ」を使うか (Q17)。true (既定) なら 1 回のタップのクリックを 300ms 待ってから送る。
-     * false なら待たずに送る (タップして押し直すと、Q14 より前と同じくダブルクリックになる)
+     * 「ダブルタップ＆ドラッグ」を使うか。true (既定) なら 1 回のタップのクリックを 300ms 待ってから送る。
+     * false なら待たずに送る (タップして押し直すと、ダブルクリックになる)
      */
     @JvmStatic external fun setTapDrag(enabled: Boolean)
 
@@ -92,7 +92,7 @@ object Np2Native {
     const val NEWDISK_VHD = 3
 
     /**
-     * np2 本体の拡張メモリと CPU 倍率 (np2.cfg の ExMemory・clk_mult。内蔵メニューと同じ値、Q17)。
+     * np2 本体の拡張メモリと CPU 倍率 (np2.cfg の ExMemory・clk_mult。内蔵メニューと同じ値)。
      * [MachineCfg] の順の配列を返す。UI スレッドから呼んでよい
      */
     @JvmStatic external fun getMachineCfg(): IntArray?
@@ -161,7 +161,7 @@ object Np2Native {
 
     /**
      * ゲストが止まった (Windows のシャットダウンの後など) と知らせが来て、まだ確認の画面で答えていない。
-     * Activity が作り直されたときに出し直す (Q18)
+     * Activity が作り直されたときに出し直す
      */
     @Volatile
     var pendingHalt = false
@@ -198,7 +198,7 @@ object Np2Native {
         fun onLockSync()
         /**
          * ゲストが止まった ([halted] = true。確認の画面を出す)、または動き出した (false。画面を閉じる)。
-         * 止まっている間、エミュレータはレジュームを書かない (Q18)
+         * 止まっている間、エミュレータはレジュームを書かない
          */
         fun onGuestHalted(halted: Boolean)
     }
