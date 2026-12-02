@@ -90,3 +90,18 @@ Kotlin の Np2Activity.kt にも同じ印がある)。
 ステートのロードの後の TLB (statsave.c の /* ANDROID-CPU */)
   - IA-32 の TLB はステートに入っていない。ロードの後に前の変換が残っていたので、リセット
     (ia32_initreg) と同じく tlb_init() で空にする。ステートの形式は変えていない。
+
+ソフトキーボードの SHIFT・CTRL・GRPH (印は /* ANDROID-KBD */)
+  - メカニカル SHIFT・CTRL・GRPH (np2cfg.XSHIFT の bit0・1・2。keystat.c) の「押した」状態を、ソフトキーに
+    CAPS・カナのロック中と同じ色で出すため、エミュレータの状態を Kotlin に知らせる。
+  - keystat_getlock (keystat.c) の値を広げた。bit0・1 は今までどおり CAPS・カナのロック、bit2〜4 は
+    メカニカルが有効か (XSHIFT)、bit5〜7 は SHIFT・CTRL・GRPH (70h・74h・73h) が押されているか。
+    押されているかはメカニカルかどうかに関わらず見る (外付けキーボードで SHIFT を押している間も、
+    刻印の明るい文字を SHIFT の側にするため)。
+  - np2.c のエミュレータのループで 1 こまに 1 回 np2bridge_keycheck() (port/np2bridge.c) を呼び、bit2〜7 が
+    前と変わったときだけ EV_LOCK_SYNC (a = 1、b = 値) を送る。ソフトキー・外付けキーボード・内蔵メニューの
+    切り替え・フォーカスを失ったときの keystat_allrelease を、この 1 か所で拾う。CAPS・カナは比べない
+    (Kotlin が切り替えて表示も持っているので、ここから知らせると、キューが届く前の古い値で戻してしまう)。
+  - keystat はステートに入っていないので、ステートのロードとリセットでは「押した」状態は変わらない。
+  - ini.c に XSHIFT (16 進) を足し、np2.cfg に保存する。上流の np2 は保存していなかった (起動のたびに
+    無効に戻った)。項目が無い古い np2.cfg は 0 (無効) のまま読む。ステートの形式は変えていない。
