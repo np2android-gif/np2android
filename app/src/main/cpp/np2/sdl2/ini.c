@@ -368,6 +368,8 @@ static const INITBL iniitem[] = {
 	{"pc9861_j", INITYPE_BYTEARG,	np2cfg.pc9861jmp,		6},
 	{"calendar", INITYPE_BOOL,		&np2cfg.calendar,		0},
 	{"USE144FD", INITYPE_BOOL,		&np2cfg.usefd144,		0},
+	/* ANDROID-KBD: メカニカル SHIFT・CTRL・GRPH (bit0・1・2) も保存する。項目が無い古い np2.cfg は 0 (無効) のまま */
+	{"XSHIFT",   INITYPE_HEX8,		&np2cfg.XSHIFT,			0},
 
 	// OS依存～
 	{"s_NOWAIT", INITYPE_BOOL,		&np2oscfg.NOWAIT,		0},
