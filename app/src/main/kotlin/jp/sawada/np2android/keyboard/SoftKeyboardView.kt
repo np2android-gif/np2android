@@ -59,6 +59,14 @@ class SoftKeyboardView(
     /** キーを押したときに振動するか */
     var haptics = true
 
+    /** メインキーボードのキーに PC-98 と同じ刻印 (最大 4 文字) を描くか。false なら今までどおり 1 文字 */
+    var legends = true
+        set(v) {
+            if (field != v) { field = v; invalidate() }
+        }
+
+    private val dimText = Color.argb(0x80, 0xFF, 0xFF, 0xFF)
+
     init {
         isHapticFeedbackEnabled = true
     }
@@ -199,7 +207,8 @@ class SoftKeyboardView(
             val paint = when {
                 kr in longFired -> lockedPaint
                 isHeldHere(kr) -> pressedPaint
-                controller.isLocked(code) -> lockedPaint
+                // ANDROID-KBD: メカニカル SHIFT・CTRL・GRPH の「押した」状態も、CAPS・カナのロック中と同じ色
+                controller.isLocked(code) || controller.isMechanicalHeld(code) -> lockedPaint
                 else -> keyPaint
             }
             canvas.drawRoundRect(kr.rect, corner, corner, paint)
@@ -213,7 +222,63 @@ class SoftKeyboardView(
         return false
     }
 
+    /**
+     * ANDROID-KBD: 刻印を PC-98 と同じ位置に描く (左上 SHIFT・左下そのまま・右下カナ・右上カナ＋SHIFT)。
+     * 英字のキーは左に大文字を大きく 1 文字。今の状態 (SHIFT・カナ) で入る文字だけを白の太字にし、ほかは半透明。
+     * CTRL・GRPH を押している間は、どの文字も入らないので全部を半透明にする
+     */
+    private fun drawLegend(canvas: Canvas, r: RectF, lg: KeyTop.Legend) {
+        val shift = controller.isModifierDown(KeyboardController.PC98_SHIFT)
+        val kana = controller.isLocked(KeyboardController.PC98_KANA)
+        val other = controller.isModifierDown(KeyboardController.PC98_CTRL) ||
+            controller.isModifierDown(KeyboardController.PC98_GRPH)
+        // 同じ文字になる位置は描かない (0 の SHIFT、カナ＋SHIFT がカナと同じキー)
+        val ul = if (lg.isLetter) null else lg.shift?.takeIf { it != lg.normal }
+        val ll = if (lg.isLetter) lg.shift else lg.normal
+        val ur = lg.kanaShift?.takeIf { it != lg.kana }
+        val active = when {
+            other -> -1
+            kana && shift -> if (ur != null) UR else LR
+            kana -> LR
+            shift -> if (ul != null) UL else LL
+            else -> LL
+        }
+        val size = minOf(r.height(), r.width()) * 0.40f
+        textPaint.textSize = size
+        val off = -(textPaint.descent() + textPaint.ascent()) / 2f
+        val xl = r.left + r.width() * 0.27f
+        val xr = r.left + r.width() * 0.73f
+        val yt = r.top + r.height() * 0.28f + off
+        val yb = r.top + r.height() * 0.72f + off
+        if (lg.isLetter) {
+            // 英字は左半分の中ほどに大きく
+            textPaint.textSize = minOf(r.height() * 0.55f, r.width() * 0.5f)
+            val yc = r.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+            drawLegendText(canvas, ll, r.left + r.width() * 0.30f, yc, active == LL, false)
+            textPaint.textSize = size
+        } else {
+            drawLegendText(canvas, ul, xl, yt, active == UL, false)
+            drawLegendText(canvas, ll, xl, yb, active == LL, false)
+        }
+        drawLegendText(canvas, lg.kana, xr, yb, active == LR, false)
+        drawLegendText(canvas, ur, xr, yt, active == UR, ur != null && KeyTop.isSmallKana(ur))
+        textPaint.color = Color.WHITE
+        textPaint.isFakeBoldText = false
+    }
+
+    /** [small] は小さいカナ: 75% に縮め、同じベースラインに置く (下に寄る) */
+    private fun drawLegendText(canvas: Canvas, s: String?, x: Float, y: Float, bright: Boolean, small: Boolean) {
+        s ?: return
+        val size = textPaint.textSize
+        if (small) textPaint.textSize = size * 0.75f
+        textPaint.color = if (bright) Color.WHITE else dimText
+        textPaint.isFakeBoldText = bright
+        canvas.drawText(s, x, y, textPaint)
+        textPaint.textSize = size
+    }
+
     private fun drawLabel(canvas: Canvas, kr: KeyRect) {
+        if (legends) KeyTop.of(SoftKeyCodes.toPc98(kr.key.code))?.let { drawLegend(canvas, kr.rect, it); return }
         val label = kr.key.label
         if (label.isEmpty()) return
         val r = kr.rect
@@ -231,5 +296,11 @@ class SoftKeyboardView(
     companion object {
         /** クイックセーブ・ロードを実行するまで押し続ける時間 */
         const val LONG_PRESS_MS = 500L
+
+        // 刻印の位置 (左上・左下・右下・右上)
+        private const val UL = 0
+        private const val LL = 1
+        private const val LR = 2
+        private const val UR = 3
     }
 }

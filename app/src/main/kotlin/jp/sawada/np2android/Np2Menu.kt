@@ -26,6 +26,8 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
         fun openFileManager()
         /** ステートをロードした (ソフトキーの CAPS・カナの表示を合わせる) */
         fun onStateRestored()
+        /** SHIFT・CTRL・GRPH の状態が変わった (ソフトキーの色と刻印を合わせる。[Np2Native.Listener.onKeyState]) */
+        fun onKeyState(state: Int)
     }
 
     /**
@@ -504,6 +506,10 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
 
         override fun onLockSync() {
             host.onStateRestored()
+        }
+
+        override fun onKeyState(state: Int) {
+            host.onKeyState(state)
         }
 
         override fun onGuestHalted(halted: Boolean) {

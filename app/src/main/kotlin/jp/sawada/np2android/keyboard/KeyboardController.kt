@@ -38,12 +38,41 @@ class KeyboardController(private val actions: Actions) {
         }
     }
 
+    /**
+     * ANDROID-KBD: エミュレータから受け取った SHIFT・CTRL・GRPH の状態 (Np2Native.getLockState と同じ形。
+     * bit2〜4 = メカニカルが有効、bit5〜7 = 押されている。並びは SHIFT・CTRL・GRPH)
+     */
+    private var keyState = 0
+
     fun isLocked(code: Int) = SoftKeyCodes.toPc98(code) in locked
+
+    /** メカニカル SHIFT・CTRL・GRPH が有効で、「押した」状態か (CAPS・カナのロック中と同じ色にする) */
+    fun isMechanicalHeld(code: Int): Boolean {
+        val i = MODIFIERS.indexOf(SoftKeyCodes.toPc98(code))
+        return i >= 0 && keyState and (0x04 shl i) != 0 && keyState and (0x20 shl i) != 0
+    }
+
+    /**
+     * SHIFT (CTRL・GRPH) が押されているか。ソフトキーで押している間 (エミュレータからの知らせを待たずにすぐ)、
+     * メカニカルの「押した」状態、外付けキーボードで押している間のどれでも true
+     */
+    fun isModifierDown(pc98: Int): Boolean {
+        val i = MODIFIERS.indexOf(pc98)
+        return (pressCount[pc98] ?: 0) > 0 || (i >= 0 && keyState and (0x20 shl i) != 0)
+    }
+
+    /** エミュレータから SHIFT・CTRL・GRPH の状態が変わったと知らせが来た (CAPS・カナの表示はそのまま) */
+    fun onKeyState(state: Int) {
+        keyState = state and 0xFC
+        actions.onLockStateChanged()
+    }
 
     fun press(code: Int) {
         val n = (pressCount[code] ?: 0) + 1
         pressCount[code] = n
         if (n > 1) return
+        // 刻印の明るい文字を、エミュレータからの知らせを待たずに全パネルで変える
+        if (code in MODIFIERS) actions.onLockStateChanged()
 
         val pc98 = SoftKeyCodes.toPc98(code)
         when {
@@ -64,6 +93,7 @@ class KeyboardController(private val actions: Actions) {
             return
         }
         pressCount.remove(code)
+        if (code in MODIFIERS) actions.onLockStateChanged()
 
         val pc98 = SoftKeyCodes.toPc98(code)
         when {
@@ -106,6 +136,7 @@ class KeyboardController(private val actions: Actions) {
             }
         }
         pressCount.clear()
+        actions.onLockStateChanged()
     }
 
     /**
@@ -124,14 +155,15 @@ class KeyboardController(private val actions: Actions) {
     }
 
     /**
-     * CAPS / カナの表示をエミュレータの状態に合わせる。ステートのロード (起動時のレジュームを含む) で
-     * エミュレータ側のロック状態が変わるので、そのあとに呼ぶ。
+     * CAPS / カナ (と SHIFT・CTRL・GRPH) の表示をエミュレータの状態に合わせる。ステートのロード
+     * (起動時のレジュームを含む) でエミュレータ側のロック状態が変わるので、そのあとに呼ぶ。
      */
     fun syncLocks() {
         val state = Np2Native.getLockState()
         locked.clear()
         if (state and 1 != 0) locked.add(PC98_CAPS)
         if (state and 2 != 0) locked.add(PC98_KANA)
+        keyState = state and 0xFC
         actions.onLockStateChanged()
     }
 
@@ -149,6 +181,11 @@ class KeyboardController(private val actions: Actions) {
     companion object {
         const val PC98_CAPS = 0x71
         const val PC98_KANA = 0x72
+        const val PC98_SHIFT = 0x70
+        const val PC98_GRPH = 0x73
+        const val PC98_CTRL = 0x74
+        /** getLockState のビットの並び (SHIFT・CTRL・GRPH)。ソフトキーのコードも PC-98 のコードと同じ */
+        private val MODIFIERS = intArrayOf(PC98_SHIFT, PC98_CTRL, PC98_GRPH)
 
         fun isLockKey(pc98: Int) = pc98 == PC98_CAPS || pc98 == PC98_KANA
         private const val REPEAT_DELAY_MS = 500L

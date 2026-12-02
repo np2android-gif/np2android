@@ -70,6 +70,9 @@
     <string name="ok">OK</string>
 
     <!-- タップのクリック -->
+    <string name="key_legends">キートップの刻印</string>
+    <string name="key_legends_pc98">PC-98 と同じ</string>
+    <string name="key_legends_single">1 文字</string>
     <string name="tap_drag">ダブルタップ＆ドラッグ</string>
     <string name="tap_drag_note">オンのときは、タップのクリックを少し (0.3 秒) 待ってから送ります。その間に再度タップし押しっぱなしにするとドラッグできます。オフにすると待ち時間は無くなりますが、ダブルタップしたまま押しっぱなしにしてもダブルクリックとなります。</string>
 

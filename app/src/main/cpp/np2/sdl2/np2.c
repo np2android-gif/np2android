@@ -232,6 +232,7 @@ int np2_main(int argc, char *argv[]) {
 		taskmng_rol();
 #if defined(__ANDROID__)	/* ANDROID-HALT: ゲストが止まったかを確かめる */
 		np2bridge_haltcheck();
+		np2bridge_keycheck();	/* ANDROID-KBD: SHIFT・CTRL・GRPH の状態が変わったら知らせる */
 #endif
 		if (np2oscfg.NOWAIT) {
 			pccore_exec(framecnt == 0);

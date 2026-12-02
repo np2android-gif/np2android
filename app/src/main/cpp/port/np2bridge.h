@@ -77,6 +77,12 @@ void np2bridge_cpureset(void);
 void np2bridge_startupdone(void);
 
 /**
+ * ANDROID-KBD: メカニカル SHIFT・CTRL・GRPH の有効・無効と、SHIFT・CTRL・GRPH が押されているかを前と比べ、
+ * 変わったら Kotlin に知らせる (ソフトキーの色と刻印の明るい文字に使う)。エミュレータのループから 1 こまに 1 回呼ぶ
+ */
+void np2bridge_keycheck(void);
+
+/**
  * FDD の挿入 (diskdrv_readyfddex) の結果を Kotlin に通知する (エミュレータスレッドから呼ぶ)。
  * 形式やサイズが合わないイメージは np2 がマウントを拒否するので、失敗を表示できるようにする。
  */

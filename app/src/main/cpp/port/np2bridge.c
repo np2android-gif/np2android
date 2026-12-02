@@ -52,7 +52,8 @@ enum {
 	EV_CD_SET			= 8,	/* b = 0:挿入 / 1:失敗 / 2:ドライブ無し (IDE 無効) / 3:取り出し, text = パス */
 	EV_RESUME			= 9,	/* b = 0:ディスクが違う (text = 差分。answerResume で答える) / 1:読めない */
 	EV_CPU_RESET		= 10,	/* ANDROID-CPU: ia32_panic (トリプルフォルトなど) でリセットした */
-	EV_LOCK_SYNC		= 11,	/* ANDROID-KBD: 起動処理 (レジュームの読み込みを含む) が終わった。ソフトキーの CAPS・カナの表示を合わせ直す */
+	EV_LOCK_SYNC		= 11,	/* ANDROID-KBD: a = 0:起動処理 (レジュームの読み込みを含む) が終わった。ソフトキーの表示を全部合わせ直す /
+									1:SHIFT・CTRL・GRPH (メカニカルの有効・無効と押されているか) が変わった。b = getLockState と同じ形の値 */
 	EV_HALT				= 12	/* ANDROID-HALT: a = 1:ゲストが止まった (確認の画面を出す) / 0:動き出した (画面を閉じる) */
 };
 
@@ -252,11 +253,13 @@ NP2JNI(keyUp)(JNIEnv *env, jclass cls, jint code)
 	push(NP2CMD_KEYUP, code & 0x7f, 0);
 }
 
-/* ANDROID-KBD: CAPS (bit0)・カナ (bit1) がロックされているか。ソフトキーの表示を合わせるのに使う。
-   ほかの JNI と違ってキューを通さず、UI スレッドからエミュレータの変数 (keystat.ref の 2 バイト) を
-   直接読む。読むだけで、1 バイトの読み出しは途中の値にならないので、エミュレータのスレッドと
-   重なっても壊れない (ずれても、次の syncLocks() で合う) */
+/* ANDROID-KBD: CAPS (bit0)・カナ (bit1) がロックされているか、メカニカル SHIFT・CTRL・GRPH が有効か (bit2〜4)、
+   SHIFT・CTRL・GRPH が押されているか (bit5〜7。keystat_getlock)。ソフトキーの表示を合わせるのに使う。
+   ほかの JNI と違ってキューを通さず、UI スレッドからエミュレータの変数 (keystat.ref と np2cfg.XSHIFT の
+   1 バイトずつ) を直接読む。読むだけで、1 バイトの読み出しは途中の値にならないので、エミュレータのスレッドと
+   重なっても壊れない (ずれても、次の知らせで合う) */
 static volatile int s_lockready;	/* ANDROID-KBD: 起動処理が終わり、keystat が使える */
+static REG8 s_keylast;				/* ANDROID-KBD: 前に知らせた SHIFT・CTRL・GRPH の状態 (bit2〜7) */
 
 JNIEXPORT jint JNICALL Java_jp_sawada_np2android_Np2Native_getLockState(JNIEnv *env, jclass cls)
 {
@@ -1129,8 +1132,25 @@ void np2bridge_diskerror(const char *path)
    エミュレータのロック状態に合わせてもらう */
 void np2bridge_startupdone(void)
 {
+	s_keylast = keystat_getlock() & 0xfc;
 	s_lockready = 1;
 	notify(EV_LOCK_SYNC, 0, 0, NULL);
+}
+
+/* ANDROID-KBD: CAPS・カナ (bit0・1) は比べない。この 2 つは Kotlin がソフトキー・外付けキーボードで切り替えて
+   表示も持っているので、ここから知らせると、切り替えた直後でキューがまだ届いていないときに古い値で戻してしまう */
+void np2bridge_keycheck(void)
+{
+	REG8 now;
+
+	if (!s_lockready) {
+		return;
+	}
+	now = keystat_getlock() & 0xfc;
+	if (now != s_keylast) {
+		s_keylast = now;
+		notify(EV_LOCK_SYNC, 1, now, NULL);
+	}
 }
 
 void np2bridge_cpureset(void)

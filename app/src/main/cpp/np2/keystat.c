@@ -479,7 +479,9 @@ void keystat_allrelease(void) {
 }
 
 
-#if defined(__ANDROID__)	/* ANDROID-KBD: ソフトキーボードの CAPS・カナの表示をエミュレータの状態に合わせるため */
+#if defined(__ANDROID__)	/* ANDROID-KBD: ソフトキーボードの表示をエミュレータの状態に合わせるため */
+/* bit0 CAPS・bit1 カナがロック中、bit2～4 メカニカル SHIFT・CTRL・GRPH が有効 (np2cfg.XSHIFT)、
+   bit5～7 SHIFT・CTRL・GRPH が押されている (メカニカルの「押した」状態も、外付けキーボードで押している間も) */
 REG8 keystat_getlock(void) {
 
 	REG8	ret;
@@ -490,6 +492,16 @@ REG8 keystat_getlock(void) {
 	}
 	if (keystat.ref[0x72] != NKEYREF_NC) {
 		ret |= 2;
+	}
+	ret |= (REG8)((np2cfg.XSHIFT & 7) << 2);
+	if (keystat.ref[0x70] != NKEYREF_NC) {
+		ret |= 0x20;
+	}
+	if (keystat.ref[0x74] != NKEYREF_NC) {
+		ret |= 0x40;
+	}
+	if (keystat.ref[0x73] != NKEYREF_NC) {
+		ret |= 0x80;
 	}
 	return(ret);
 }

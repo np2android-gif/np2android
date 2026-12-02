@@ -176,6 +176,7 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
         for (v in allPanels) {
             v.alpha = settings.keyOpacity
             v.haptics = settings.haptics
+            v.legends = settings.keyLegends
         }
         applyOrientation()
         placePanels(overlaySize.first, overlaySize.second)
@@ -505,6 +506,10 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
      */
     override fun onStateRestored() {
         if (::controller.isInitialized) controller.syncLocks()
+    }
+
+    override fun onKeyState(state: Int) {
+        if (::controller.isInitialized) controller.onKeyState(state)
     }
 
     override fun openFileManager() {

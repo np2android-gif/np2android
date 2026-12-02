@@ -36,6 +36,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("haptics", true)
         set(v) = prefs.edit().putBoolean("haptics", v).apply()
 
+    /** キートップの刻印: true = PC-98 と同じ (最大 4 文字。既定)、false = 1 文字 (a28 までの表示) */
+    var keyLegends: Boolean
+        get() = prefs.getBoolean("key_legends", true)
+        set(v) = prefs.edit().putBoolean("key_legends", v).apply()
+
     var showKeyboard: Boolean
         get() = prefs.getBoolean("show_keyboard", false)
         set(v) = prefs.edit().putBoolean("show_keyboard", v).apply()
@@ -208,6 +213,22 @@ object SettingsDialog {
             { "${(it * 100).toInt()}%" }) { settings.keyboardHeight = it }
         slider("ソフトキーの不透明度", 0.2f, 1.0f, 0.1f, settings.keyOpacity,
             { "${(it * 100).toInt()}%" }) { settings.keyOpacity = it }
+        root.addView(TextView(context).apply {
+            setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Medium)
+            text = context.getString(R.string.key_legends)
+        })
+        root.addView(RadioGroup(context).apply {
+            orientation = RadioGroup.HORIZONTAL
+            for ((value, label) in listOf(true to R.string.key_legends_pc98, false to R.string.key_legends_single)) {
+                addView(RadioButton(context).apply {
+                    id = View.generateViewId()
+                    text = context.getString(label)
+                    isChecked = settings.keyLegends == value
+                    setOnClickListener { settings.keyLegends = value; onChanged() }
+                })
+            }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { bottomMargin = (12 * dp).toInt() })
         switch("右の余白にキーを表示 (横画面)", settings.showSide) { settings.showSide = it }
         switch("キーを押したときに振動", settings.haptics) { settings.haptics = it }
         switch(context.getString(R.string.tap_drag), settings.tapDrag) { settings.tapDrag = it }

@@ -197,6 +197,11 @@ object Np2Native {
         /** 起動処理 (レジュームの読み込みを含む) が終わった。CAPS・カナの表示をエミュレータに合わせる */
         fun onLockSync()
         /**
+         * SHIFT・CTRL・GRPH (メカニカルの有効・無効と押されているか) が変わった。[state] は [getLockState] と
+         * 同じ形 (bit2〜4 = メカニカルが有効、bit5〜7 = 押されている。並びは SHIFT・CTRL・GRPH)
+         */
+        fun onKeyState(state: Int)
+        /**
          * ゲストが止まった ([halted] = true。確認の画面を出す)、または動き出した (false。画面を閉じる)。
          * 止まっている間、エミュレータはレジュームを書かない
          */
@@ -252,7 +257,7 @@ object Np2Native {
                 8 -> l.onCdResult(b, text ?: "")
                 9 -> if (b == 0) l.onResumeConflict(text ?: "") else l.onResumeFailed()
                 10 -> l.onCpuReset()
-                11 -> l.onLockSync()
+                11 -> if (a == 1) l.onKeyState(b) else l.onLockSync()
                 12 -> l.onGuestHalted(a == 1)
             }
         }
