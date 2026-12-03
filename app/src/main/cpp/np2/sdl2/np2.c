@@ -113,7 +113,11 @@ static void cleantmp(void)
 	file_delete(path);
 }
 
-/* 起動時のレジュームの確認の後。np2sdl2.sav があって印がまだ無ければ、見張り始める */
+/*
+ * 起動時のレジュームの確認の後。np2sdl2.sav があって印がまだ無ければ、見張り始める。
+ * レジュームを使わない設定でも見張る。そのときは確認を出さないので印は何もしないが、後でレジュームを
+ * 使う設定に戻したときに、ディスクより古い np2sdl2.sav を読ませない。終了するときに sav と一緒に消える
+ */
 static void resumearm(void)
 {
 	char path[MAX_PATH];
