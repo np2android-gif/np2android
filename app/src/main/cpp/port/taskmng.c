@@ -32,6 +32,8 @@
 #include "diskimage/fd/fdd_d88.h"
 #include "fdd/sxsi.h"
 #include "android_safio.h"
+#include <fcntl.h>
+#include <unistd.h>
 
 	BOOL	task_avail;
 
@@ -353,6 +355,42 @@ static void touch_up(const SDL_TouchFingerEvent *f) {
  */
 #define	MAX_EVENTS_PER_ROL	256
 
+/*
+ * ANDROID-FLUSH: 作業フォルダなどに置いたディスクイメージ (SAF の仮想パスでないもの) を fsync する。
+ * バックグラウンドへ移るときに 1 回だけ。アプリが止められるだけならファイルへの書き出し (file_flush) で
+ * 足りるが、端末の電池切れや再起動にも備える。SAF で開いたイメージは safio_syncall が fsync している。
+ * HDD は sxsi_allflash で閉じた後なので、名前で開き直して fsync する (同じファイルの書き出しが待っていれば、
+ * どの fd から fsync しても端末に書かれる)。
+ */
+static void syncpath(const char *path) {
+
+	int fd;
+
+	if ((path == NULL) || (path[0] == '\0') || (safio_isvirtual(path))) {
+		return;
+	}
+	fd = open(path, O_RDONLY);
+	if (fd >= 0) {
+		fsync(fd);
+		close(fd);
+	}
+}
+
+static void syncimages(void) {
+
+	static const UINT8 hdd[] = {0x00, 0x01, 0x20, 0x21, 0x22, 0x23};
+	UINT i;
+
+	for (i = 0; i < NELEMENTS(hdd); i++) {
+		if (sxsi_getdevtype(hdd[i]) == SXSIDEV_HDD) {
+			syncpath(sxsi_getfilename(hdd[i]));
+		}
+	}
+	for (i = 0; i < MAX_FDDFILE; i++) {
+		syncpath(fdd_diskname((REG8)i));
+	}
+}
+
 void taskmng_rol(void) {
 
 	SDL_Event	e;
@@ -476,6 +514,7 @@ void taskmng_rol(void) {
 				sxsi_allflash();
 				np2_saveresume();
 				safio_syncall();
+				syncimages();
 				break;
 
 			case SDL_QUIT:

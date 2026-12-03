@@ -96,6 +96,9 @@ static REG8 hdd_write(SXSIDEV sxsi, FILEPOS pos, const UINT8 *buf, UINT size) {
 		buf += wsize;
 		size -= wsize;
 	}
+#if defined(__ANDROID__)	/* ANDROID-FLUSH: 書いたらすぐ端末に渡す (sdl2/dosio.c の file_flush) */
+	file_flush(fh);
+#endif
 	return(0x00);
 }
 
@@ -132,6 +135,9 @@ static REG8 hdd_format(SXSIDEV sxsi, FILEPOS pos) {
 			}
 		}
 	}
+#if defined(__ANDROID__)	/* ANDROID-FLUSH */
+	file_flush(fh);
+#endif
 	return(0x00);
 }
 

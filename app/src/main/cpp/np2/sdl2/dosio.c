@@ -125,6 +125,20 @@ short file_setsize(FILEH handle, FILELEN length) {
 	return(0);
 }
 
+/*
+ * ANDROID-FLUSH: fwrite のバッファを書き出す (fsync はしない)。ディスクイメージに書いたすぐ後に呼ぶ。
+ * 書き出さないと、ゲストに「書けた」と答えたセクタが、次にそのイメージを読み書きするまで
+ * バッファに残り、その前にアプリが止められると消える。端末の OS まで渡せば、アプリが止められても消えない。
+ */
+short file_flush(FILEH handle) {
+
+	if (fflush(handle) != 0) {
+		safio_ioerror(handle);
+		return(-1);
+	}
+	return(0);
+}
+
 /* ANDROID-SAF: np2kai の fdd/hdd_vhd.h (可変サイズ VHD) が使う。バッファを書き出して fsync する */
 short file_sync(FILEH handle) {
 

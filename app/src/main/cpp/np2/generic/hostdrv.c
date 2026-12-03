@@ -397,6 +397,9 @@ static BRESULT write_data(UINT num, UINT32 pos, UINT size, UINT seg, UINT off) {
 			size -= r;
 		} while(size);
 	}
+#if defined(__ANDROID__)	/* ANDROID-FLUSH: èëÇ¢ÇΩÇÁÇ∑ÇÆí[ññÇ…ìnÇ∑ (sdl2/dosio.c ÇÃ file_flush) */
+	file_flush(fh);
+#endif
 	return(SUCCESS);
 }
 

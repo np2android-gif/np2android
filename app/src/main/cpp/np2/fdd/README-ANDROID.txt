@@ -29,6 +29,8 @@ Android 向けの変更 (np2kai を更新して取り込み直すときに、同
     port/compiler.h  : SUPPORT_VPCVHD・SUPPORT_SCSI と MIN を定義
     common/strres.c/h: str_vhd・str_slh・str_hdn・str_hds を追加
     sdl2/dosio.c/h   : file_sync (fflush と fsync) を追加 (可変サイズの VHD が使う)
+  - sxsihdd.c (hdd_write・hdd_format) と hdd_vhd.h (vpcvhd_dynamic_write) は、書いたらすぐ file_flush する
+    (/* ANDROID-FLUSH */。sdl2/dosio.c に追加。理由は sdl2/README-ANDROID.txt の「アプリが止められたときのディスク」)
 
 CD-ROM (sxsicd)
   CD-ROM イメージは np2kai の diskimage/ から取り込んだコードで開く (FDD・HDD と同じ版 5939e0c6)。

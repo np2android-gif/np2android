@@ -69,6 +69,7 @@ UINT file_getsize(FILEH handle);
 #if defined(__ANDROID__)	/* ANDROID: np2kai の diskimage/ が使う */
 short file_setsize(FILEH handle, FILELEN length);
 short file_sync(FILEH handle);	/* ANDROID-SAF: np2kai の fdd/hdd_vhd.h が使う */
+short file_flush(FILEH handle);	/* ANDROID-FLUSH: ディスクイメージに書いたら、すぐ端末に渡す */
 #endif
 short file_getdatetime(FILEH handle, DOSDATE *dosdate, DOSTIME *dostime);
 short file_delete(const char *path);

@@ -893,7 +893,12 @@ static REG8 vpcvhd_dynamic_write(SXSIDEV sxsi, FILEPOS pos, const UINT8 *buf, UI
 		return 0x60;
 	byte_pos = (UINT64)pos * sxsi->size;
 	CPU_REMCLOCK -= size;
-	return (vpcvhd_dynamic_write_bytes(vhd, byte_pos, buf, size) == SUCCESS) ? 0x00 : 0x70;
+	if (vpcvhd_dynamic_write_bytes(vhd, byte_pos, buf, size) != SUCCESS)
+		return 0x70;
+#if defined(__ANDROID__)	/* ANDROID-FLUSH: 書いたらすぐ端末に渡す (sdl2/dosio.c の file_flush) */
+	file_flush(vhd->fh);
+#endif
+	return 0x00;
 }
 
 static REG8 vpcvhd_dynamic_format(SXSIDEV sxsi, FILEPOS pos)
