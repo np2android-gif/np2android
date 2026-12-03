@@ -159,6 +159,11 @@ object Np2Native {
     var pendingResume: String? = null
         private set
 
+    /** [pendingResume] が、レジュームを書いた後にゲストが HDD に書いた (読めない) 確認か */
+    @Volatile
+    var pendingResumeStale = false
+        private set
+
     /**
      * ゲストが止まった (Windows のシャットダウンの後など) と知らせが来て、まだ確認の画面で答えていない。
      * Activity が作り直されたときに出し直す
@@ -180,8 +185,12 @@ object Np2Native {
         fun onStateLoaded(slot: Int, result: Int)
         /** [info] は 1 行に 1 台、"名前	種類	セーブ時	今" ([StateDiskCheck] で読む) */
         fun onStateConflict(slot: Int, info: String)
-        /** 起動時のレジュームでディスクが違う。[answerResume] で答えるまでエミュレータは待つ */
-        fun onResumeConflict(info: String)
+        /**
+         * 起動時のレジュームでディスクが違う。[answerResume] で答えるまでエミュレータは待つ。
+         * [stale] は、レジュームを書いた後にゲストが HDD に書いている (前にあるままアプリが止められた)。
+         * このときエミュレータは [RESUME_LOAD] でもレジュームを読まない
+         */
+        fun onResumeConflict(info: String, stale: Boolean)
         /** 起動時のレジュームのステートが、今の構成では読めなかった (レジュームせずに起動した) */
         fun onResumeFailed()
         /** SAF で開いたイメージ ([path] は仮想パス) への書き込みが失敗した */
@@ -243,7 +252,10 @@ object Np2Native {
             userExited = true
             return
         }
-        if (type == 9 && b == 0) pendingResume = text ?: ""
+        if (type == 9 && b == 0) {
+            pendingResumeStale = a == 1
+            pendingResume = text ?: ""
+        }
         if (type == 12) pendingHalt = a == 1
         mainHandler.post {
             val l = listener ?: return@post
@@ -255,7 +267,7 @@ object Np2Native {
                 6 -> l.onFddResult(a, b, text ?: "")
                 7 -> l.onHddFailed(a, text ?: "")
                 8 -> l.onCdResult(b, text ?: "")
-                9 -> if (b == 0) l.onResumeConflict(text ?: "") else l.onResumeFailed()
+                9 -> if (b == 0) l.onResumeConflict(text ?: "", a == 1) else l.onResumeFailed()
                 10 -> l.onCpuReset()
                 11 -> if (a == 1) l.onKeyState(b) else l.onLockSync()
                 12 -> l.onGuestHalted(a == 1)

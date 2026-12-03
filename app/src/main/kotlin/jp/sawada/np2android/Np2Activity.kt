@@ -101,7 +101,7 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
         }
         Np2Native.listener = menu.listener
         // レジュームの確認の答えをエミュレータが待っている (Activity が作り直された) なら出し直す
-        Np2Native.pendingResume?.let { menu.listener.onResumeConflict(it) }
+        Np2Native.pendingResume?.let { menu.listener.onResumeConflict(it, Np2Native.pendingResumeStale) }
         // ゲストが止まったことの確認に、まだ答えていない (Activity が作り直された) なら出し直す
         if (Np2Native.pendingHalt) menu.listener.onGuestHalted(true)
         KeyMapper.custom = CustomKeymap.load(this)

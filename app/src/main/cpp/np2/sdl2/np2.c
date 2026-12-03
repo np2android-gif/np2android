@@ -50,6 +50,84 @@ static void getstatfilename(char *path, const char *ext, int size)
 	file_cpyname(path, file_getcd(filename), size);
 }
 
+#if defined(__ANDROID__)
+/*
+ * ANDROID-STALE: レジューム (np2sdl2.sav) を書いた後に、ゲストが HDD に書いたら、np2sdl2.sav.stale を置く。
+ * 前にあるままアプリが止められると、レジュームは最後に裏に回ったときのまま、HDD はその後も書かれている。
+ * これを読むとゲストのファイルシステムが壊れる (Windows 2000 で、次の起動に CHKDSK や STOP 0x7B) ので、
+ * 起動時の確認 (port/np2bridge.c の np2bridge_resume) で「それでもレジューム」を出さない。
+ * ディスクの更新日時ではなくこの印で見分けるのは、PC で写しただけで日時が変わったイメージは、
+ * 今までどおり確認の上でレジュームできるようにするため。印は HDD への最初の書き込みで 1 回だけ書く。
+ */
+static BOOL s_resumearmed;		/* np2sdl2.sav があり、まだ印を置いていない */
+
+static void resumestale(BOOL stale)
+{
+	char path[MAX_PATH];
+	FILEH fh;
+
+	getstatfilename(path, str_sav, sizeof(path));
+	file_catname(path, ".stale", sizeof(path));
+	if (!stale) {
+		file_delete(path);
+		return;
+	}
+	fh = file_create(path);
+	if (fh != FILEH_INVALID) {
+		file_close(fh);
+	}
+}
+
+/* fdd/sxsi.c の sxsi_write・sxsi_format から (エミュレータのスレッド) */
+void np2_hddwritten(void)
+{
+	if (s_resumearmed) {
+		s_resumearmed = FALSE;
+		resumestale(TRUE);
+	}
+}
+
+/*
+ * ANDROID-TMP: 書いている途中で止められたときに残る一時ファイル (port/safesave.c の .tmp) を起動時に消す。
+ * 元のファイル (np2sdl2.sav・np2sdl2.s00〜・np2.cfg) は、置き換える前のものが残っているので触らない
+ */
+static void cleantmp(void)
+{
+	char path[MAX_PATH];
+	char ext[8];
+	int i;
+
+	for (i = -1; i < 10; i++) {
+		if (i < 0) {
+			file_cpyname(ext, str_sav, sizeof(ext));
+		}
+		else {
+			sprintf(ext, "s%02d", i);
+		}
+		getstatfilename(path, ext, sizeof(path));
+		file_catname(path, ".tmp", sizeof(path));
+		file_delete(path);
+	}
+	file_cpyname(path, file_getcd("np2.cfg"), sizeof(path));
+	file_catname(path, ".tmp", sizeof(path));
+	file_delete(path);
+}
+
+/* 起動時のレジュームの確認の後。np2sdl2.sav があって印がまだ無ければ、見張り始める */
+static void resumearm(void)
+{
+	char path[MAX_PATH];
+
+	getstatfilename(path, str_sav, sizeof(path));
+	if (file_attr(path) == -1) {
+		s_resumearmed = FALSE;
+		return;
+	}
+	file_catname(path, ".stale", sizeof(path));
+	s_resumearmed = (file_attr(path) == -1) ? TRUE : FALSE;
+}
+#endif
+
 static int flagsave(const char *ext) {
 
 	int		ret;
@@ -58,6 +136,12 @@ static int flagsave(const char *ext) {
 	getstatfilename(path, ext, sizeof(path));
 	/* Android: 一時ファイルに書いてから置き換える (途中で止められても前のレジュームが残る) */
 	ret = safesave_statsave(path);
+#if defined(__ANDROID__)	/* ANDROID-STALE: 新しいレジュームを書けたら、古いという印を消して見張り直す */
+	if ((ext == str_sav) && (!(ret & STATFLAG_FAILURE))) {
+		resumestale(FALSE);
+		s_resumearmed = TRUE;
+	}
+#endif
 	return(ret);
 }
 
@@ -86,6 +170,12 @@ static void flagdelete(const char *ext) {
 
 	getstatfilename(path, ext, sizeof(path));
 	file_delete(path);
+#if defined(__ANDROID__)	/* ANDROID-STALE: レジュームが無くなれば印も要らない */
+	if (ext == str_sav) {
+		s_resumearmed = FALSE;
+		resumestale(FALSE);
+	}
+#endif
 }
 
 #if defined(__ANDROID__)
@@ -181,6 +271,9 @@ int np2_main(int argc, char *argv[]) {
 		}
 	}
 
+#if defined(__ANDROID__)	/* ANDROID-TMP: np2.cfg を読む前に */
+	cleantmp();
+#endif
 	initload();
 #if defined(__ANDROID__)	/* ANDROID-HOSTDRV: ホストドライブの設定は np2.cfg ではなく Kotlin から受け取る */
 	np2bridge_hostdrv();
@@ -224,6 +317,9 @@ int np2_main(int argc, char *argv[]) {
 			goto np2main_err5;
 		}
 	}
+#if defined(__ANDROID__)	/* ANDROID-STALE: ここからの HDD への書き込みを見張る */
+	resumearm();
+#endif
 #if defined(__ANDROID__)	/* ANDROID-KBD: ソフトキーの CAPS・カナの表示を合わせてもらう */
 	np2bridge_startupdone();
 #endif

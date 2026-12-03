@@ -550,17 +550,22 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
             b.show()
         }
 
-        override fun onResumeConflict(info: String) {
+        override fun onResumeConflict(info: String, stale: Boolean) {
             if (resumeDialog?.isShowing == true) return
             val check = StateDiskCheck(info, { id, name -> DiskImageSource.isDiskUnavailable(ctx, id, name) },
                 { id, name -> DiskImageSource.isDiskInHistory(ctx, id, name) })
             val answer = { a: Int -> resumeDialog = null; Np2Native.answerResume(a) }
             val b = builder()
-                .setTitle("前回の続き (レジューム) のディスクが今と異なります")
-                .setMessage(check.message("レジューム"))
+                .setTitle(if (stale) "前回の続き (レジューム) からは始められません"
+                          else "前回の続き (レジューム) のディスクが今と異なります")
+                .setMessage(if (stale) STALE_MESSAGE else check.message("レジューム"))
                 .setCancelable(false)
                 .setNeutralButton("終了") { _, _ -> answer(Np2Native.RESUME_EXIT) }
-            if (check.hasUpdated) {
+            if (stale) {
+                // ANDROID-STALE: レジュームを書いた後にゲストが HDD に書いている (前にあるままアプリが止められた)。
+                // 読むとゲストのファイルシステムが壊れ、その場では見えず次の起動で出るので、レジュームは選ばせない
+                b.setPositiveButton("レジュームせずに起動") { _, _ -> answer(Np2Native.RESUME_SKIP) }
+            } else if (check.hasUpdated) {
                 b.setPositiveButton("レジュームせずに起動") { _, _ -> answer(Np2Native.RESUME_SKIP) }
                     .setNegativeButton("それでもレジューム") { _, _ -> answer(Np2Native.RESUME_LOAD) }
             } else {
@@ -593,6 +598,13 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
     companion object {
         /** メニューのスロット数 (np2sdl2.s01〜s04) */
         const val SLOTS = 4
+
+        /** 起動時のレジュームの確認で、レジュームを書いた後にゲストが HDD に書いていたとき (ANDROID-STALE) */
+        private const val STALE_MESSAGE =
+            "前回は、画面に出ている間にアプリが止められました (強制停止・アプリの入れ替え・エラーなど)。\n" +
+                "前回の続き (レジューム) は、最後にアプリを裏に回したときのもので、HDD はその後も書き換えられています。" +
+                "続きから始めると、ゲストのファイルシステムが壊れるため、レジュームせずに起動します。\n\n" +
+                "電源を切ったときと同じなので、Windows などは次の起動でディスクの検査をすることがあります。"
         /** ソフトキーの SAVE・LOAD が使うクイックセーブ (np2sdl2.s00)。メニューのスロットとは別 */
         const val QUICK_SLOT = 0
         val SASI_EXTENSIONS = setOf("thd", "nhd", "hdi", "slh", "vhd")

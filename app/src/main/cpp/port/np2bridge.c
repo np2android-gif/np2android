@@ -50,7 +50,8 @@ enum {
 	EV_FDD_SET			= 6,	/* a = drive, b = 0:成功 / 1:成功 (書き込み禁止) / 2:失敗, text = パス */
 	EV_HDD_FAILED		= 7,	/* a = sxsi drive, text = パス。リセット時に開けなかった */
 	EV_CD_SET			= 8,	/* b = 0:挿入 / 1:失敗 / 2:ドライブ無し (IDE 無効) / 3:取り出し, text = パス */
-	EV_RESUME			= 9,	/* b = 0:ディスクが違う (text = 差分。answerResume で答える) / 1:読めない */
+	EV_RESUME			= 9,	/* b = 0:ディスクが違う (text = 差分。answerResume で答える。a = 1 なら、レジュームを
+								   書いた後にゲストが HDD に書いている = 読むと壊れる。ANDROID-STALE) / 1:読めない */
 	EV_CPU_RESET		= 10,	/* ANDROID-CPU: ia32_panic (トリプルフォルトなど) でリセットした */
 	EV_LOCK_SYNC		= 11,	/* ANDROID-KBD: a = 0:起動処理 (レジュームの読み込みを含む) が終わった。ソフトキーの表示を全部合わせ直す /
 									1:SHIFT・CTRL・GRPH (メカニカルの有効・無効と押されているか) が変わった。b = getLockState と同じ形の値 */
@@ -1083,6 +1084,8 @@ JNIEXPORT void JNICALL Java_jp_sawada_np2android_Np2Native_nativeAnswerResume(JN
 BOOL np2bridge_resume(const char *path)
 {
 	char *info = s_resumeinfo;
+	char stalepath[MAX_PATH];
+	BOOL stale;
 	int ret;
 	int answer;
 	SDL_Event e;
@@ -1096,10 +1099,18 @@ BOOL np2bridge_resume(const char *path)
 		notify(EV_RESUME, 0, 1, NULL);
 		return FALSE;
 	}
+	/* ANDROID-STALE: レジュームを書いた後にゲストが HDD に書いていれば (sdl2/np2.c の印)、必ず確認を出し、
+	   「それでもレジューム」は出さない */
+	file_cpyname(stalepath, path, sizeof(stalepath));
+	file_catname(stalepath, ".stale", sizeof(stalepath));
+	stale = (file_attr(stalepath) != -1) ? TRUE : FALSE;
+	if (stale) {
+		ret |= CHECK_CONFLICT;
+	}
 	if (ret & CHECK_CONFLICT) {
 		/* Kotlin のダイアログの答えを待つ。Activity が終わるとき (SDL_QUIT) は終了扱い */
 		SDL_AtomicSet(&s_resumeanswer, -1);
-		notify(EV_RESUME, 0, 0, info);
+		notify(EV_RESUME, stale ? 1 : 0, 0, info);
 		while ((answer = SDL_AtomicGet(&s_resumeanswer)) < 0) {
 			SDL_Delay(50);
 			SDL_PumpEvents();
@@ -1113,7 +1124,7 @@ BOOL np2bridge_resume(const char *path)
 			taskmng_userexit = TRUE;	/* メニューの「終了」と同じく、プロセスも終わらせる */
 			return TRUE;
 		}
-		if (answer != 0) {
+		if ((answer != 0) || (stale)) {
 			return FALSE;
 		}
 	}

@@ -343,12 +343,19 @@ REG8 sxsi_read(REG8 drv, long pos, UINT8 *buf, UINT size) {
 	}
 }
 
+#if defined(__ANDROID__)	/* ANDROID-STALE: sdl2/np2.c。レジュームを書いた後に HDD に書いたら印を置く */
+extern void np2_hddwritten(void);
+#endif
+
 REG8 sxsi_write(REG8 drv, long pos, const UINT8 *buf, UINT size) {
 
 	SXSIDEV	sxsi;
 
 	sxsi = sxsi_getptr(drv);
 	if (sxsi != NULL) {
+#if defined(__ANDROID__)	/* ANDROID-STALE */
+		np2_hddwritten();
+#endif
 		return(sxsi->write(sxsi, pos, buf, size));
 	}
 	else {
@@ -362,6 +369,9 @@ REG8 sxsi_format(REG8 drv, long pos) {
 
 	sxsi = sxsi_getptr(drv);
 	if (sxsi != NULL) {
+#if defined(__ANDROID__)	/* ANDROID-STALE */
+		np2_hddwritten();
+#endif
 		return(sxsi->format(sxsi, pos));
 	}
 	else {

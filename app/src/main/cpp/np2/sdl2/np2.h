@@ -29,3 +29,6 @@ extern void np2_saveresume(void);
 
 /** Android: レジュームのファイル (np2sdl2.sav) を消す。ゲストが止まったとき用 */
 extern void np2_deleteresume(void);
+
+/** Android: ゲストが HDD に書いた (fdd/sxsi.c から)。レジュームを書いた後なら np2sdl2.sav.stale を置く */
+extern void np2_hddwritten(void);
