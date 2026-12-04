@@ -3,7 +3,7 @@
 ; Guest time = VSYNC interrupts (IRQ2 / INT 0Ah) counted by our own handler; DOS time (INT 21h 2Ch) is shown beside it.
 ; Each test also writes a marker to I/O port 0F9Eh (start = id*2, end = id*2+1). The emulator ignores it; a test build
 ; can log the real time between the markers.
-; HDD: writes a 4 MB file 24 times (96 MB), then reads it 40 times (160 MB).
+; HDD: writes a 4 MB x scale file 24 times, then reads it 40 times. Skipped when the drive has less free space than the file.
 ; Usage: BENCH [scale]   scale = 1..9 multiplies every loop count (default 1)
 		cpu	386
 		org	100h
@@ -182,8 +182,44 @@ start:
 		push	ds
 		pop	es
 
-		; ---- 5: HDD (write then read 4 MB in 32 KB chunks, file BENCH.TMP in the current directory)
+		; ---- 5: HDD (write then read 4 MB x scale in 32 KB chunks, file BENCH.TMP in the current directory)
+		; First check the free space of the current drive (INT 21h AH=36h). If it is less than the file,
+		; DOS would fill the disk and then return 0 bytes for every further write, which takes very long.
+		mov	ah, 36h
+		xor	dl, dl
+		int	21h
+		cmp	ax, 0FFFFh
+		je	.hdd_err
+		movzx	eax, ax
+		movzx	ecx, cx
+		imul	eax, ecx		; bytes per cluster
+		movzx	ebx, bx
+		mul	ebx			; EDX:EAX = free bytes
+		or	edx, edx
+		jnz	.space_ok
+		shr	eax, 10
+		mov	[freekb], eax
+		movzx	eax, byte [scale]
+		shl	eax, 12			; need = 4096 KB x scale
+		cmp	[freekb], eax
+		jae	.space_ok
+		push	eax
+		mov	dx, msg_need
+		call	puts
+		pop	eax
+		call	putu32
+		mov	dx, msg_free
+		call	puts
+		mov	eax, [freekb]
+		call	putu32
+		mov	dx, msg_skip
+		call	puts
+		jmp	.done
+.space_ok:
 		mov	dx, msg_t5w
+		call	puts
+		call	putmb
+		mov	dx, msg_t5w2
 		mov	bl, 5
 		call	begin
 		mov	byte [rep_n], 24
@@ -203,6 +239,8 @@ start:
 		int	21h
 		pop	cx
 		jc	.hdd_err
+		cmp	ax, 32768		; fewer bytes written = the disk is full
+		jb	.w_full
 		loop	.w_loop
 		mov	ah, 3Eh
 		mov	bx, [fh]
@@ -212,6 +250,9 @@ start:
 		call	finish
 
 		mov	dx, msg_t5r
+		call	puts
+		call	putmb
+		mov	dx, msg_t5r2
 		mov	bl, 6
 		call	begin
 		mov	byte [rep_n], 40
@@ -234,6 +275,15 @@ start:
 		dec	byte [rep_n]
 		jnz	.r_file
 		call	finish
+		mov	ah, 41h
+		mov	dx, fname
+		int	21h
+		jmp	.done
+.w_full:	mov	ah, 3Eh			; disk full: close and delete BENCH.TMP, skip the rest of the HDD tests
+		mov	bx, [fh]
+		int	21h
+		mov	dx, msg_full
+		call	puts
 		mov	ah, 41h
 		mov	dx, fname
 		int	21h
@@ -424,6 +474,11 @@ putu32:		; EAX unsigned -> decimal
 		loop	.p
 		ret
 
+putmb:		; prints 4 x scale (the size of BENCH.TMP in MB)
+		movzx	eax, byte [scale]
+		shl	eax, 2
+		jmp	putu32
+
 putc:		push	ax
 		mov	ah, 02h
 		int	21h
@@ -454,6 +509,8 @@ f_k		dd	1.0001
 f_out		dd	0
 fsw		dw	0
 fh		dw	0
+		align	4
+freekb		dd	0
 vplanes		dw	0A800h, 0B000h, 0B800h, 0E000h
 vplanes_end:
 fname		db	'BENCH.TMP', 0
@@ -467,8 +524,14 @@ msg_empty	db	'$'
 msg_nofpu	db	'none (skipped)', 13, 10, '$'
 msg_t3		db	'3 MEM   : $'
 msg_t4		db	'4 VRAM  : $'
-msg_t5w		db	'5 HDD W (4MBx24): $'
-msg_t5r		db	'6 HDD R (4MBx40): $'
+msg_t5w		db	'5 HDD W ($'
+msg_t5w2	db	'MBx24): $'
+msg_t5r		db	'6 HDD R ($'
+msg_t5r2	db	'MBx40): $'
+msg_need	db	'HDD: need $'
+msg_free	db	' KB free space, only $'
+msg_skip	db	' KB free (HDD tests skipped)', 13, 10, '$'
+msg_full	db	'disk full (HDD tests stopped)', 13, 10, '$'
 msg_ticks	db	' ticks  guest $'
 msg_dos		db	'  DOS $'
 msg_s		db	' s$'
