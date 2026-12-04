@@ -376,7 +376,7 @@ NP2JNI(setHostDrv)(JNIEnv *env, jclass cls, jboolean enabled, jboolean write, jb
 /*
  * ANDROID-IO: I/O ポートを 16 ビットで見分けるか (np2cfg.sysiomsk)。設定の正は Kotlin の Settings で、
  * np2.cfg には保存しない。ホストドライブと同じく、起動時は onCreate で渡しておき、np2bridge_sysiomsk() が
- * initload の後に読む。I/O の表は起動・リセット・ステートロードで作り直すので、変更はその時に効く
+ * initload の後に読む。I/O の表は起動・リセット・ステートロードで作り直すので、変更はその時に反映される
  */
 static SDL_atomic_t s_sysiomsk = { 0xff00 };
 
@@ -418,7 +418,7 @@ JNIEXPORT jintArray JNICALL Java_jp_sawada_np2android_Np2Native_getMachineCfg(JN
 	return ret;
 }
 
-/* 値を np2cfg に入れるのはエミュレータのスレッドで行う (内蔵メニューの OK と同じスレッド)。効くのは次のリセットから */
+/* 値を np2cfg に入れるのはエミュレータのスレッドで行う (内蔵メニューの OK と同じスレッド)。次のリセットで反映される */
 NP2JNI(setMachineCfg)(JNIEnv *env, jclass cls, jint extmem, jint multiple)
 {
 	push(NP2CMD_SETMACHINE, extmem, multiple);
@@ -478,13 +478,13 @@ JNIEXPORT jintArray JNICALL Java_jp_sawada_np2android_Np2Native_getSoundCfg(JNIE
 	return ret;
 }
 
-/* ボードとボードの設定と遅れ。効くのは次のリセットから */
+/* ボードとボードの設定と遅れ。次のリセットで反映される */
 NP2JNI(setSoundCfg)(JNIEnv *env, jclass cls, jint board, jint opt86, jint opt26, jint delayms)
 {
 	push(NP2CMD_SETSOUND, (intptr_t)((board & 0xff) | ((opt86 & 0xff) << 8) | ((opt26 & 0xff) << 16)), delayms);
 }
 
-/* 音量。すぐ効く */
+/* 音量。すぐ反映される */
 NP2JNI(setSoundVol)(JNIEnv *env, jclass cls, jint fm, jint ssg, jint adpcm, jint pcm, jint rhythm, jint beep)
 {
 	push(NP2CMD_SETSOUNDVOL,
@@ -596,7 +596,7 @@ void np2bridge_hostdrv(void)
 		}
 	}
 #if defined(SUPPORT_HOSTDRVNT)
-	/* ANDROID-HOSTDRV: NT 版。hdrvenable は呼び出しのたびに、hdrvntenable はポートを付けるとき (リセット) に効く。
+	/* ANDROID-HOSTDRV: NT 版。hdrvenable は呼び出しのたびに、hdrvntenable はポートを付けるとき (リセット) に反映される。
 	 * ルートと権限は hostdrvNT_updateHDrvRoot で読み直すので、次の要求から効く。無効にしたときは、開いている
 	 * ファイルを閉じる (DOS 版と同じ)。どちらもエミュレータのスレッドで呼ばれる */
 	np2cfg.hdrvenable = (root[0] != '\0') ? 1 : 0;

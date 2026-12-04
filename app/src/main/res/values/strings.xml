@@ -84,8 +84,8 @@
     <string name="machine_clock">CPU 倍率</string>
     <string name="machine_clock_value">×%1$d (%2$sMHz)</string>
     <string name="machine_clock_note">上げすぎると、かえって動きがカクつくことがあります。端末の速さを超えた分は速くならず、ゲストの時計と音が遅れます (目安は README)。</string>
-    <string name="machine_pending">今は %1$s で動いています。リセットすると変更が有効になります。</string>
-    <string name="machine_reset_ask">拡張メモリ・CPU 倍率は、リセットすると効きます。今リセットしますか？\n(保存していない作業は消えます)</string>
+    <string name="machine_pending">今は %1$s で動いています。リセットで反映されます。</string>
+    <string name="machine_reset_ask">拡張メモリ・CPU 倍率は、リセットで反映されます。今リセットしますか？\n(保存していない作業は消えます)</string>
     <string name="machine_reset_now">リセット</string>
     <string name="machine_reset_later">後で</string>
 
@@ -107,7 +107,7 @@
     <string name="sound_86_rom">ボードの ROM を使う (CC000h)</string>
     <string name="sound_26_rom">ROM</string>
     <string name="sound_rom_none">なし</string>
-    <string name="sound_board_note">音源ボードとボードの設定は、リセットすると効きます。ソフトが決まった I/O や INT を前提にしていることが多いので、分からなければ変えないでください。</string>
+    <string name="sound_board_note">音源ボードとボードの設定は、リセットで反映されます。ソフトが決まった I/O や INT を前提にしていることが多いので、分からなければ変えないでください。</string>
     <string name="sound_vol_fm">FM の音量</string>
     <string name="sound_vol_ssg">SSG の音量</string>
     <string name="sound_vol_adpcm">ADPCM の音量</string>
@@ -122,9 +122,9 @@
     <string name="sound_delay">音の遅れ (バッファ)</string>
     <string name="sound_delay_value">%1$d ミリ秒</string>
     <string name="sound_delay_default">%1$d ミリ秒 (標準)</string>
-    <string name="sound_delay_note">短くすると、音が出るまでの遅れが減りますが、端末によっては音が途切れます。途切れるときは標準に戻してください。リセットすると効きます。</string>
-    <string name="sound_pending">今は %1$s で動いています。リセットすると効きます。</string>
-    <string name="settings_reset_ask">変えた設定 (%1$s) は、リセットすると効きます。今リセットしますか？\n(保存していない作業は消えます)</string>
+    <string name="sound_delay_note">短くすると、音が出るまでの遅れが減りますが、端末によっては音が途切れます。途切れるときは標準に戻してください。リセットで反映されます。</string>
+    <string name="sound_pending">今は %1$s で動いています。リセットで反映されます。</string>
+    <string name="settings_reset_ask">変えた設定 (%1$s) は、リセットで反映されます。今リセットしますか？\n(保存していない作業は消えます)</string>
     <string name="settings_reset_machine">拡張メモリ・CPU 倍率</string>
     <string name="settings_reset_sound">音</string>
 

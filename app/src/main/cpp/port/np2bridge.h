@@ -30,13 +30,13 @@ enum {
 	NP2CMD_SETHOSTDRV,		/* ホストドライブの設定 (setHostDrv で保存した値) を反映する */
 	NP2CMD_SETSYSIOMSK,		/* I/O ポートの見分け方 (setSysIoMask で保存した値) を np2cfg に反映する */
 	NP2CMD_SETMACHINE,		/* ANDROID-CFG: data1 = 拡張メモリ (MB)、data2 = CPU 倍率。np2cfg に入れて np2.cfg を書く */
-	NP2CMD_SETSOUND,		/* ANDROID-SNDCFG: data1 = ボード | 86 の設定 << 8 | 26K の設定 << 16、data2 = 遅れ (ms)。効くのはリセットから */
-	NP2CMD_SETSOUNDVOL		/* ANDROID-SNDCFG: data1 = FM | SSG << 8 | ADPCM << 16 | PCM << 24、data2 = リズム | BEEP << 8。すぐ効く */
+	NP2CMD_SETSOUND,		/* ANDROID-SNDCFG: data1 = ボード | 86 の設定 << 8 | 26K の設定 << 16、data2 = 遅れ (ms)。リセットで反映される */
+	NP2CMD_SETSOUNDVOL		/* ANDROID-SNDCFG: data1 = FM | SSG << 8 | ADPCM << 16 | PCM << 24、data2 = リズム | BEEP << 8。すぐ反映される */
 };
 
 /**
  * ANDROID-IO: Kotlin から setSysIoMask で渡された設定を np2cfg.sysiomsk に反映する。
- * 効くのは次に I/O の表を作るとき (リセット・ステートロード)。
+ * 反映されるのは次に I/O の表を作るとき (リセット・ステートロード)。
  * 起動時 (initload の後) と NP2CMD_SETSYSIOMSK で、エミュレータスレッドから呼ぶ
  */
 void np2bridge_sysiomsk(void);

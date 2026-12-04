@@ -68,7 +68,7 @@ class Settings(context: Context) {
 
     /**
      * Windows NT/2000 用のホストドライブ (NP21/W の hostdrvnt.c。ゲストに専用のドライバを入れて使う) にも応える。
-     * 既定はオフ。オフならポートを付けないので a17 までと同じ。効くのはゲストのリセットから
+     * 既定はオフ。オフならポートを付けないので a17 までと同じ。ゲストのリセットで反映される
      */
     var hostDrvNt: Boolean
         get() = prefs.getBoolean("hostdrv_nt", false)
@@ -88,7 +88,7 @@ class Settings(context: Context) {
     /**
      * I/O ポートを 16 ビットで見分ける (PC-9821。NP21/W の SYSIOMSK=ff00 と同じ)。オフにすると古い PC-98 と同じく
      * 本体の機器が上位バイトを無視する。設定の正はここで、np2.cfg には保存しない。
-     * 変えたら [applySysIoMask] でエミュレータに渡す (効くのはゲストのリセットから)
+     * 変えたら [applySysIoMask] でエミュレータに渡す (ゲストのリセットで反映される)
      */
     var ioPort16: Boolean
         get() = prefs.getBoolean("io_port16", true)
@@ -237,7 +237,7 @@ object SettingsDialog {
             text = context.getString(R.string.tap_drag_note)
         })
 
-        // ---- 拡張メモリ・CPU 倍率 (np2.cfg。内蔵メニューと同じ値。効くのはリセットから) -----
+        // ---- 拡張メモリ・CPU 倍率 (np2.cfg。内蔵メニューと同じ値。リセットで反映される) -----
         val machine = Np2Native.machineCfg()
         var extMem = machine?.extMem ?: 0
         var multiple = machine?.multiple ?: 1
@@ -310,7 +310,7 @@ object SettingsDialog {
             root.addView(pending)
         }
 
-        // ---- 音 (np2.cfg。内蔵メニューと同じ値。ボード・ボードの設定・遅れはリセットから、音量はすぐ効く) -----
+        // ---- 音 (np2.cfg。内蔵メニューと同じ値。ボード・ボードの設定・遅れはリセットで、音量はすぐ反映される) -----
         val sound = Np2Native.soundCfg()
         val soundEdit = sound?.let { SoundEdit(it.board, it.opt86, it.opt26, it.delayMs) }
         if (sound != null && soundEdit != null) {
@@ -460,7 +460,7 @@ object SettingsDialog {
         }
     }
 
-    /** 「音」の節で変えている値 (リセットから効くもの) */
+    /** 「音」の節で変えている値 (リセットで反映されるもの) */
     private class SoundEdit(var board: Int, var opt86: Int, var opt26: Int, var delayMs: Int) {
         fun save() = Np2Native.setSoundCfg(board, opt86, opt26, delayMs)
         /** 開いたときから変えていて、リセットが要るか (86・26K の設定は、そのボードのときだけ数える) */
@@ -645,7 +645,7 @@ object SettingsDialog {
                 saveVol()
             }
 
-            // 遅れ (Latencys。リセットから効く)
+            // 遅れ (Latencys。リセットで反映される)
             val delays = mutableListOf(SOUND_DELAY_SHORT, SOUND_DELAY_DEFAULT)
             if (edit.delayMs !in delays) delays += edit.delayMs      // 内蔵メニューで決めた値は、そのまま選べるように残す
             radios(root, context.getString(R.string.sound_delay), delays.map {

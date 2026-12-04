@@ -87,7 +87,7 @@ Android 向けの変更 (変更箇所には /* ANDROID-HOSTDRV */ の印を付�
   - sdl2/dosio.c・dosio.h: FLINFO に shortpath (常に空)、file_getinfo・file_getshortname (常に失敗)・
     file_islink・file_infoislink を足す (NP21/W の sdl2/dosio の Windows 以外の側と同じ)。
   - pccore.h: np2cfg に hdrvenable (ホストドライブ全体。NT 版は呼び出しのたびに見る) と hdrvntenable
-    (NT 版のポートを付けるか。リセットで効く) を足す。名前は NP21/W と同じ。初期値の並びの後ろに置く。
+    (NT 版のポートを付けるか。リセットで反映される) を足す。名前は NP21/W と同じ。初期値の並びの後ろに置く。
   - pccore.c: 起動・終了・リセットで hostdrvNT を初期化・後始末する。CPU だけのリセット (Windows の再起動)
     でも hostdrvNT_reset を呼ぶ (NP21/W と同じ)。
   - io/iocore.c: bind の表に hostdrvNT_bind (ポート 07ECh・07EEh。上位バイト 07 の拡張表に付くので、

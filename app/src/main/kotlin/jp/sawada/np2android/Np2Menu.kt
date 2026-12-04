@@ -373,10 +373,10 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
         }
     }
 
-    /** HDD の変更はリセット後に有効になる */
+    /** HDD の変更はリセットで反映される */
     private fun askReset(message: String) {
         builder()
-            .setMessage("$message\nHDD の変更はリセット後に有効になります。いまリセットしますか？")
+            .setMessage("$message\nHDD の変更はリセットで反映されます。いまリセットしますか？")
             .setPositiveButton("リセット") { _, _ -> Np2Native.reset() }
             .setNegativeButton("あとで", null)
             .show()

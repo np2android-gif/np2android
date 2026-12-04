@@ -41,7 +41,7 @@ object Np2Native {
 
     // ---- ディスク (path = null で取り出し) ----
     @JvmStatic external fun setFdd(drive: Int, path: String?)
-    /** drive: 0x00/0x01 = SASI・IDE, 0x20-0x23 = SCSI。変更はリセット後に有効 (設定は np2.cfg に保存される) */
+    /** drive: 0x00/0x01 = SASI・IDE, 0x20-0x23 = SCSI。変更はリセットで反映される (設定は np2.cfg に保存される) */
     @JvmStatic external fun setHdd(drive: Int, path: String?)
     /** CD-ROM (IDE セカンダリ・マスター) の入れ替え。すぐに反映され、結果は [Listener.onCdResult] で通知される */
     @JvmStatic external fun setCd(path: String?)
@@ -58,7 +58,7 @@ object Np2Native {
     @JvmStatic external fun setHostDrv(enabled: Boolean, write: Boolean, delete: Boolean, nt: Boolean)
     /**
      * I/O ポートを 16 ビットで見分けるか (true = PC-9821 / NP21/W の既定、false = 古い PC-98)。
-     * 起動時はエミュレータスレッドが動き出す前 (onCreate) に渡す。効くのは次のリセットまたはステートロードから
+     * 起動時はエミュレータスレッドが動き出す前 (onCreate) に渡す。次のリセットまたはステートロードで反映される
      */
     @JvmStatic external fun setSysIoMask(port16: Boolean)
     /** sxsi のドライブ番号。[getHdd] に渡すと、入っている CD-ROM のパスが返る */
@@ -97,14 +97,14 @@ object Np2Native {
      */
     @JvmStatic external fun getMachineCfg(): IntArray?
     /**
-     * 拡張メモリ (MB) と CPU 倍率を np2.cfg に保存する。効くのは次のリセットから (勝手にはリセットしない)。
+     * 拡張メモリ (MB) と CPU 倍率を np2.cfg に保存する。次のリセットで反映される (勝手にはリセットしない)。
      * 範囲の外の値は無視される
      */
     @JvmStatic external fun setMachineCfg(extMem: Int, multiple: Int)
 
     /** [getMachineCfg] の中身 */
     class MachineCfg(a: IntArray) {
-        /** np2.cfg の値 (次のリセットから効く) */
+        /** np2.cfg の値 (次のリセットで反映される) */
         val extMem = a[0]
         val multiple = a[1]
         /** ベースクロック (Hz。2457600 か 1996800) */
@@ -123,7 +123,7 @@ object Np2Native {
      * [SoundCfg] の順の配列を返す。UI スレッドから呼んでよい
      */
     @JvmStatic external fun getSoundCfg(): IntArray?
-    /** ボード・86 と 26K の設定・遅れ (ms) を np2.cfg に保存する。効くのは次のリセットから */
+    /** ボード・86 と 26K の設定・遅れ (ms) を np2.cfg に保存する。次のリセットで反映される */
     @JvmStatic external fun setSoundCfg(board: Int, opt86: Int, opt26: Int, delayMs: Int)
     /** 音量 (FM・SSG・ADPCM・PCM・リズムは 0〜128、BEEP は 0〜3) を np2.cfg に保存し、すぐ効かせる */
     @JvmStatic external fun setSoundVol(fm: Int, ssg: Int, adpcm: Int, pcm: Int, rhythm: Int, beep: Int)
