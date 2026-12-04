@@ -282,6 +282,16 @@ static void sys_cmd(MENUID id) {
 			update |= SYS_UPDATECFG;
 			break;
 
+		case MID_MATEXPCM:				/* ANDROID-WSS */
+			np2cfg.SOUND_SW = 0x60;
+			update |= SYS_UPDATECFG;
+			break;
+
+		case MID_PC9801_86_WSS:
+			np2cfg.SOUND_SW = 0x64;
+			update |= SYS_UPDATECFG;
+			break;
+
 		case MID_SPEAKBOARD:
 			np2cfg.SOUND_SW = 0x20;
 			update |= SYS_UPDATECFG;
@@ -506,6 +516,8 @@ BRESULT sysmenu_menuopen(UINT menutype, int x, int y) {
 	menusys_setcheck(MID_PC9801_26_86, (b == 0x06));
 	menusys_setcheck(MID_PC9801_86_CB, (b == 0x14));
 	menusys_setcheck(MID_PC9801_118, (b == 0x08));
+	menusys_setcheck(MID_MATEXPCM, (b == 0x60));
+	menusys_setcheck(MID_PC9801_86_WSS, (b == 0x64));
 	menusys_setcheck(MID_SPEAKBOARD, (b == 0x20));
 	menusys_setcheck(MID_SPARKBOARD, (b == 0x40));
 	menusys_setcheck(MID_SOUNDORCHESTRA, (b == 0x32));

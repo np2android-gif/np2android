@@ -56,6 +56,8 @@ enum tagSoundId
 	SOUNDID_AMD98				= 0x80,		/*!< AMD-98 */
 	SOUNDID_SOUNDORCHESTRA		= 0x32,		/*!< SOUND ORCHESTRA */
 	SOUNDID_SOUNDORCHESTRAV		= 0x82,		/*!< SOUND ORCHESTRA-V */
+	SOUNDID_MATE_X_PCM			= 0x60,		/*!< Mate-X PCM (ANDROID-WSS: NP21/W と同じ値) */
+	SOUNDID_PC_9801_86_WSS		= 0x64,		/*!< PC-9801-86 + Mate-X PCM (ANDROID-WSS) */
 
 #if defined(SUPPORT_PX)
 	SOUNDID_PX1					= 0x30,
@@ -150,9 +152,15 @@ struct tagNP2Config
 
 	/* ANDROID-HOSTDRV: NP21/W と同じ名前。hdrvenable はホストドライブ全体 (NT 版は呼び出しのたびに見る)、
 	 * hdrvntenable は NT 版のポートを付けるか (リセットで反映される)。設定の正は Kotlin で、np2bridge_hostdrv() が入れる。
-	 * 上の初期値の並び (pccore.c) より後ろに置くので、初期値は 0 */
+	 * 初期値は 0 (pccore.c) */
 	UINT8	hdrvenable;
 	UINT8	hdrvntenable;
+
+	/* ANDROID-WSS: Mate-X PCM の ID (A460h・B460h の上位)、DMA、IRQ。NP21/W と同じ名前 (optwssid・optwssdm・optwssip)。
+	 * 「設定」には出さない。Windows のドライバが F40h に書いた IRQ・DMA が優先される */
+	UINT8	sndwssid;
+	UINT8	sndwssdma;
+	UINT8	sndwssirq;
 };
 typedef struct tagNP2Config  NP2CFG;		/*!< The define of config */
 

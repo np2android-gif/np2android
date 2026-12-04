@@ -82,7 +82,9 @@ const OEMCHAR np2version[] = OEMTEXT(NP2VER_CORE);
 				{OEMTEXT(""), OEMTEXT(""), OEMTEXT(""), OEMTEXT("")},
 #endif
 				OEMTEXT(""), OEMTEXT(""), OEMTEXT(""),
-				0xff00};									/* ANDROID-IO: sysiomsk */
+				0xff00,										/* ANDROID-IO: sysiomsk */
+				0, 0,										/* ANDROID-HOSTDRV: hdrvenable, hdrvntenable */
+				0x70, 1, 3};								/* ANDROID-WSS: sndwssid, sndwssdma, sndwssirq */
 
 	PCCORE	pccore = {	PCBASECLOCK25, PCBASEMULTIPLE,
 						0, PCMODEL_VX, 0, 0, {0x3e, 0x73, 0x7b}, 0,

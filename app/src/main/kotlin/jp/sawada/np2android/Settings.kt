@@ -667,6 +667,8 @@ object SettingsDialog {
             0x06 to context.getString(R.string.sound_board_26_86),
             0x14 to context.getString(R.string.sound_board_86cb),
             0x08 to "PC-9801-118",
+            0x60 to "Mate-X PCM",
+            0x64 to "PC-9801-86 + Mate-X PCM",
             0x20 to context.getString(R.string.sound_board_speak),
             0x40 to context.getString(R.string.sound_board_spark),
             0x32 to context.getString(R.string.sound_board_so),
@@ -701,8 +703,8 @@ object SettingsDialog {
     private fun mhz(baseClock: Int, multiple: Int): String = "%.1f".format(baseClock.toLong() * multiple / 1_000_000.0)
 }
 
-/** 86 の設定 (opt86BRD) が効くボード: 86、86 + 26K、86 + ADPCM (fmboard.c) */
-private val BOARDS_86 = setOf(0x04, 0x06, 0x14)
+/** 86 の設定 (opt86BRD) が効くボード: 86、86 + 26K、86 + ADPCM、86 + Mate-X PCM (fmboard.c) */
+private val BOARDS_86 = setOf(0x04, 0x06, 0x14, 0x64)
 /** 26K の設定 (opt26BRD) の I/O・INT・ROM が効くボード: 26K、サウンドオーケストラ、サウンドオーケストラ V */
 private val BOARDS_26 = setOf(0x02, 0x32, 0x82)
 private const val SOUND_VOL_MAX = 128

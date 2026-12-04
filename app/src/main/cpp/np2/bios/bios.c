@@ -414,7 +414,13 @@ UINT MEMCALL biosfunc(UINT32 adrs) {
 			if (((pccore.model & PCMODELMASK) >= PCMODEL_VX) &&
 				(pccore.sound & 0x7e)) {
 				iocore_out8(0x188, 0x27);
-				iocore_out8(0x18a, 0x3f);
+				/* ANDROID-WSS: Mate-X PCM のボードはタイマーの割り込みを有効にしない (NP21/W rev107 と同じ) */
+				if ((pccore.sound == SOUNDID_MATE_X_PCM) || (pccore.sound == SOUNDID_PC_9801_86_WSS)) {
+					iocore_out8(0x18a, 0x30);
+				}
+				else {
+					iocore_out8(0x18a, 0x3f);
+				}
 			}
 			return(1);
 

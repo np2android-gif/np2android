@@ -177,6 +177,15 @@ void fmboard_reset(const NP2CFG *pConfig, SOUNDID nSoundID)
 			board118_reset(pConfig);
 			break;
 
+		case SOUNDID_MATE_X_PCM:					/* ANDROID-WSS */
+			board118_resetwss(pConfig, FALSE);
+			break;
+
+		case SOUNDID_PC_9801_86_WSS:				/* ANDROID-WSS: 86 (‚¿‚Ñ‚¨‚Æ•t‚«) + Mate-X PCM */
+			board118_resetwss(pConfig, TRUE);
+			board86_reset(pConfig, TRUE);
+			break;
+
 		case SOUNDID_PC_9801_86_ADPCM:
 			board86_reset(pConfig, TRUE);
 			break;
@@ -242,6 +251,15 @@ void fmboard_bind(void) {
 
 		case SOUNDID_PC_9801_118:
 			board118_bind();
+			break;
+
+		case SOUNDID_MATE_X_PCM:					/* ANDROID-WSS */
+			board118_bindwss();
+			break;
+
+		case SOUNDID_PC_9801_86_WSS:
+			board118_bindwss();
+			board86_bind();
 			break;
 
 		case SOUNDID_PC_9801_86_ADPCM:

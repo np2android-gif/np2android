@@ -59,6 +59,8 @@ static const char str_pc980186[] = "PC-9801-86";
 static const char str_pc980126k86[] = "PC-9801-26K + 86";
 static const char str_pc980186cb[] = "PC-9801-86 + ADPCM";
 static const char str_pc9801118[] = "PC-9801-118";
+static const char str_matexpcm[] = "Mate-X PCM";					/* ANDROID-WSS */
+static const char str_pc980186wss[] = "PC-9801-86 + Mate-X PCM";
 static const char str_spreakboard[] = "Speak board";
 static const char str_sparkboard[] = "Spark board";
 static const char str_sndorchestra[] = "Sound Orchestra";
@@ -215,6 +217,8 @@ static const MSYSITEM s_snd[] = {
 		{str_pc980126k86,	NULL,		MID_PC9801_26_86,	0},
 		{str_pc980186cb,	NULL,		MID_PC9801_86_CB,	0},
 		{str_pc9801118,		NULL,		MID_PC9801_118,		0},
+		{str_matexpcm,		NULL,		MID_MATEXPCM,		0},
+		{str_pc980186wss,	NULL,		MID_PC9801_86_WSS,	0},
 		{str_spreakboard,	NULL,		MID_SPEAKBOARD,		0},
 		{str_sparkboard,	NULL,		MID_SPARKBOARD,		0},
 		{str_sndorchestra,	NULL,		MID_SOUNDORCHESTRA,	0},

@@ -168,3 +168,57 @@ void board118_bind(void)
 	iocore_attachout(0xa460, ymf_oa460);
 	iocore_attachinp(0xa460, ymf_ia460);
 }
+
+
+/* ANDROID-WSS: Mate-X PCM (Windows Sound System)。NP21/W rev107 (cbus/board118.c) と同じく、CS4231 と
+ * ID のポート (Mate-X PCM は A460h、86 と一緒のときは B460h) と 881Eh だけを付ける。FM は無い */
+
+static REG8 s_wssid;
+
+static void IOOUTCALL wss_oa460(UINT port, REG8 dat)
+{
+	cs4231.extfunc = dat;
+	(void)port;
+}
+
+static REG8 IOINPCALL wss_ia460(UINT port)
+{
+	(void)port;
+	return (REG8)(s_wssid | (cs4231.extfunc & 1));
+}
+
+/* ソフトウェア DIP スイッチ (NP21/W の wss_i881e と同じ値) */
+static REG8 IOINPCALL wss_i881e(UINT port)
+{
+	UINT ret;
+
+	ret = 0x64 | ((cs4231.dmairq - 1) << 3);
+	if (((cs4231.dmairq - 1) == 1) || ((cs4231.dmairq - 1) == 2))
+	{
+		ret |= 0x80;
+	}
+	(void)port;
+	return (REG8)ret;
+}
+
+/**
+ * Reset (Mate-X PCM)
+ * @param[in] pConfig A pointer to a configure structure
+ * @param[in] with86 TRUE when used with PC-9801-86
+ */
+void board118_resetwss(const NP2CFG *pConfig, BOOL with86)
+{
+	s_wssid = pConfig->sndwssid;
+	cs4231io_resetwss(pConfig->sndwssirq, pConfig->sndwssdma, (with86) ? 0xb460 : 0xa460);
+}
+
+/**
+ * Bind (Mate-X PCM)
+ */
+void board118_bindwss(void)
+{
+	cs4231io_bind();
+	iocore_attachout(cs4231.port[1], wss_oa460);
+	iocore_attachinp(cs4231.port[1], wss_ia460);
+	iocore_attachinp(0x881e, wss_i881e);
+}

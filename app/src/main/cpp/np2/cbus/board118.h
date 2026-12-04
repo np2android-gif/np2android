@@ -14,6 +14,8 @@ extern "C"
 
 void board118_reset(const NP2CFG *pConfig);
 void board118_bind(void);
+void board118_resetwss(const NP2CFG *pConfig, BOOL with86);	/* ANDROID-WSS */
+void board118_bindwss(void);
 
 #ifdef __cplusplus
 }

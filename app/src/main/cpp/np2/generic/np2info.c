@@ -254,6 +254,14 @@ static void info_sound(OEMCHAR *str, int maxlen, const NP2INFOEX *ex)
 			lpBoard = OEMTEXT("SOUND ORCHESTRA-V");
 			break;
 
+		case SOUNDID_MATE_X_PCM:
+			lpBoard = OEMTEXT("Mate-X PCM");
+			break;
+
+		case SOUNDID_PC_9801_86_WSS:
+			lpBoard = OEMTEXT("PC-9801-86 + Mate-X PCM");
+			break;
+
 #if defined(SUPPORT_PX)
 		case SOUNDID_PX1:
 			lpBoard = OEMTEXT("Otomi-chanx2");
