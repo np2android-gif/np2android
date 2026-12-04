@@ -913,6 +913,42 @@ static int flagsave_fm(STFLAGH sfh, const SFENTRY *tbl)
 	return ret;
 }
 
+/* ANDROID-WSS: CS4231 を読む。a31 までのステート (118 のとき、音の節の最後) は CS4231 の構造体が小さいので、
+ * 残りの大きさで見分ける。古い形式なら、リセットした後の値にレジスタとポートの設定を写し、
+ * 再生のバッファは空にする */
+static int cs4231_sfload(STFLAGH sfh)
+{
+	_CS4231_A31 old;
+	UINT remain;
+	int ret;
+
+	remain = sfh->hdr.size - sfh->pos;
+	if ((remain == sizeof(old)) && (remain != sizeof(cs4231)))
+	{
+		ret = statflag_read(sfh, &old, sizeof(old));
+		if (ret == STATFLAG_SUCCESS)
+		{
+			cs4231.step12 = old.step12;
+			cs4231.enable = old.enable;
+			cs4231.portctrl = old.portctrl;
+			cs4231.dmairq = old.dmairq;
+			cs4231.dmach = old.dmach;
+			CopyMemory(cs4231.port, old.port, sizeof(old.port));
+			cs4231.adrs = old.adrs;
+			cs4231.index = old.index;
+			cs4231.intflag = old.intflag;
+			cs4231.outenable = old.outenable;
+			cs4231.extfunc = old.extfunc;
+			cs4231.extindex = old.extindex;
+			cs4231.reg = old.reg;
+			cs4231.reg.mode_id = (UINT8)((cs4231.reg.mode_id & 0x40) | 0x8a);
+			cs4231.reg.chipid = 0xa2;
+		}
+		return ret;
+	}
+	return statflag_read(sfh, &cs4231, sizeof(cs4231));
+}
+
 static int flagload_fm(STFLAGH sfh, const SFENTRY *tbl)
 {
 	int ret;
@@ -942,7 +978,7 @@ static int flagload_fm(STFLAGH sfh, const SFENTRY *tbl)
 	}
 	if (nSaveFlags & FLAG_CS4231)
 	{
-		ret |= statflag_read(sfh, &cs4231, sizeof(cs4231));
+		ret |= cs4231_sfload(sfh);
 	}
 	if (nSaveFlags & FLAG_AMD98)
 	{
@@ -959,7 +995,7 @@ static int flagload_fm(STFLAGH sfh, const SFENTRY *tbl)
 	{
 		fmboard_extenable((REG8)(g_pcm86.extfunc & 1));
 	}
-	if (nSaveFlags & FLAG_CS4231)
+	if ((nSaveFlags & FLAG_CS4231) && (g_nSoundID == SOUNDID_PC_9801_118))	/* ANDROID-WSS: 86 と一緒のときは 86 の値のまま */
 	{
 		fmboard_extenable((REG8)(cs4231.extfunc & 1));
 	}
