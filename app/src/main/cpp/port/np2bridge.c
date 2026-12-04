@@ -30,6 +30,9 @@
 #if defined(SUPPORT_HOSTDRVNT)
 #include "hostdrvnt.h"
 #endif
+#include "sound.h"
+#include "beep.h"
+#include "fmboard.h"
 #include <errno.h>
 #include <sys/stat.h>
 
@@ -438,6 +441,123 @@ static void setmachine(int extmem, int multiple)
 	if (update) {
 		sysmng_update(update);		/* np2.cfg を書く */
 	}
+}
+
+/*
+ * ANDROID-SNDCFG: アプリの「設定」の「音」。machine と同じく、設定の正は np2.cfg (np2cfg) で、内蔵メニューと同じ値。
+ * 戻り値は {ボード (SNDboard), 86 の設定 (opt86BRD), 26K の設定 (opt26BRD), 音量 FM・SSG・ADPCM・PCM・リズム (0〜128),
+ * BEEP (0〜3), 遅れ (Latencys、ms), 今動いているボード, サンプリングの周波数 (Hz)}
+ */
+#define	SNDVOL_MAX		128
+#define	SNDDELAY_MIN	50
+#define	SNDDELAY_MAX	1000
+
+static const UINT8 s_sndboards[] = {0x00, 0x01, 0x02, 0x04, 0x06, 0x14, 0x08, 0x20, 0x40, 0x32, 0x82, 0x80};
+
+JNIEXPORT jintArray JNICALL Java_jp_sawada_np2android_Np2Native_getSoundCfg(JNIEnv *env, jclass cls)
+{
+	jint v[12];
+	jintArray ret;
+
+	v[0] = (jint)np2cfg.SOUND_SW;
+	v[1] = (jint)np2cfg.snd86opt;
+	v[2] = (jint)np2cfg.snd26opt;
+	v[3] = (jint)np2cfg.vol_fm;
+	v[4] = (jint)np2cfg.vol_ssg;
+	v[5] = (jint)np2cfg.vol_adpcm;
+	v[6] = (jint)np2cfg.vol_pcm;
+	v[7] = (jint)np2cfg.vol_rhythm;
+	v[8] = (jint)np2cfg.BEEP_VOL;
+	v[9] = (jint)np2cfg.delayms;
+	v[10] = (jint)pccore.sound;
+	v[11] = (jint)np2cfg.samplingrate;
+	ret = (*env)->NewIntArray(env, 12);
+	if (ret != NULL) {
+		(*env)->SetIntArrayRegion(env, ret, 0, 12, v);
+	}
+	return ret;
+}
+
+/* ボードとボードの設定と遅れ。効くのは次のリセットから */
+NP2JNI(setSoundCfg)(JNIEnv *env, jclass cls, jint board, jint opt86, jint opt26, jint delayms)
+{
+	push(NP2CMD_SETSOUND, (intptr_t)((board & 0xff) | ((opt86 & 0xff) << 8) | ((opt26 & 0xff) << 16)), delayms);
+}
+
+/* 音量。すぐ効く */
+NP2JNI(setSoundVol)(JNIEnv *env, jclass cls, jint fm, jint ssg, jint adpcm, jint pcm, jint rhythm, jint beep)
+{
+	push(NP2CMD_SETSOUNDVOL,
+		 (intptr_t)(UINT32)((fm & 0xff) | ((ssg & 0xff) << 8) | ((adpcm & 0xff) << 16) | ((UINT32)(pcm & 0xff) << 24)),
+		 (intptr_t)((rhythm & 0xff) | ((beep & 0xff) << 8)));
+}
+
+static void setsound(UINT32 a, UINT delayms)
+{
+	UINT update = 0;
+	REG8 board = (REG8)(a & 0xff);
+	UINT i;
+
+	for (i = 0; i < NELEMENTS(s_sndboards); i++) {
+		if (s_sndboards[i] == board) {
+			break;
+		}
+	}
+	if ((i < NELEMENTS(s_sndboards)) && (np2cfg.SOUND_SW != board)) {
+		np2cfg.SOUND_SW = board;
+		update |= SYS_UPDATECFG | SYS_UPDATESBOARD;
+	}
+	if (np2cfg.snd86opt != (UINT8)(a >> 8)) {
+		np2cfg.snd86opt = (UINT8)(a >> 8);
+		update |= SYS_UPDATECFG;
+	}
+	if (np2cfg.snd26opt != (UINT8)(a >> 16)) {
+		np2cfg.snd26opt = (UINT8)(a >> 16);
+		update |= SYS_UPDATECFG;
+	}
+	if ((delayms >= SNDDELAY_MIN) && (delayms <= SNDDELAY_MAX) && (np2cfg.delayms != (UINT16)delayms)) {
+		np2cfg.delayms = (UINT16)delayms;
+		soundrenewal = 1;		/* 次のリセットで音の出口を作り直す (内蔵メニューの Configure と同じ) */
+		update |= SYS_UPDATECFG | SYS_UPDATESBUF;
+	}
+	__android_log_print(ANDROID_LOG_INFO, LOG_TAG, "sound cfg: board=%02x opt86=%02x opt26=%02x delay=%u (running %02x)",
+						np2cfg.SOUND_SW, np2cfg.snd86opt, np2cfg.snd26opt, (UINT)np2cfg.delayms, (UINT)pccore.sound);
+	if (update) {
+		sysmng_update(update);		/* np2.cfg を書く */
+	}
+}
+
+static UINT sndvol(UINT32 v)
+{
+	v &= 0xff;
+	return (v > SNDVOL_MAX) ? SNDVOL_MAX : v;
+}
+
+static void setsoundvol(UINT32 a, UINT32 b)
+{
+	UINT i;
+
+	np2cfg.vol_fm = (UINT8)sndvol(a);
+	np2cfg.vol_ssg = (UINT8)sndvol(a >> 8);
+	np2cfg.vol_adpcm = (UINT8)sndvol(a >> 16);
+	np2cfg.vol_pcm = (UINT8)sndvol(a >> 24);
+	np2cfg.vol_rhythm = (UINT8)sndvol(b);
+	np2cfg.BEEP_VOL = (UINT8)((b >> 8) & 3);
+
+	/* pccore.c の sound_init と同じ。リズムと ADPCM は、鳴っているトラックの音量も計算し直す */
+	sound_sync();
+	beep_setvol(np2cfg.BEEP_VOL);
+	opngen_setvol(np2cfg.vol_fm);
+	oplgen_setvol(np2cfg.vol_fm);
+	psggen_setvol(np2cfg.vol_ssg);
+	rhythm_setvol(np2cfg.vol_rhythm);
+	adpcm_setvol(np2cfg.vol_adpcm);
+	pcm86gen_setvol(np2cfg.vol_pcm);
+	for (i = 0; i < OPNA_MAX; i++) {
+		rhythm_update(&g_opna[i].rhythm);
+		adpcm_update(&g_opna[i].adpcm);
+	}
+	sysmng_update(SYS_UPDATECFG);		/* np2.cfg を書く */
 }
 
 void np2bridge_sysiomsk(void)
@@ -1340,6 +1460,14 @@ BOOL np2bridge_handle(const SDL_Event *e)
 
 		case NP2CMD_SETMACHINE:
 			setmachine((int)(intptr_t)u->data1, (int)(intptr_t)u->data2);
+			break;
+
+		case NP2CMD_SETSOUND:
+			setsound((UINT32)(intptr_t)u->data1, (UINT)(intptr_t)u->data2);
+			break;
+
+		case NP2CMD_SETSOUNDVOL:
+			setsoundvol((UINT32)(intptr_t)u->data1, (UINT32)(intptr_t)u->data2);
 			break;
 
 		default:

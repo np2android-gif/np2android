@@ -310,6 +310,13 @@ object SettingsDialog {
             root.addView(pending)
         }
 
+        // ---- 音 (np2.cfg。内蔵メニューと同じ値。ボード・ボードの設定・遅れはリセットから、音量はすぐ効く) -----
+        val sound = Np2Native.soundCfg()
+        val soundEdit = sound?.let { SoundEdit(it.board, it.opt86, it.opt26, it.delayMs) }
+        if (sound != null && soundEdit != null) {
+            SoundSection(context, root, dp, sound, soundEdit).build()
+        }
+
         // ---- ホストドライブ ----
         root.addView(TextView(context).apply {
             setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Medium)
@@ -427,23 +434,278 @@ object SettingsDialog {
             .setView(android.widget.ScrollView(context).apply { addView(root) })
             .setPositiveButton("閉じる", null)
             .show()
-        // 拡張メモリ・CPU 倍率を変えて、今動いている値と違うなら、リセットするかを聞く (勝手にはリセットしない)
-        if (machine != null) {
-            dialog.setOnDismissListener {
+        // 拡張メモリ・CPU 倍率・音のボードなどを変えて、今動いている値と違うなら、リセットするかを聞く (勝手にはリセットしない)
+        dialog.setOnDismissListener {
+            val parts = mutableListOf<String>()
+            if (machine != null) {
                 val changed = (extMem != machine.extMem) || (multiple != machine.multiple)
                 val differs = (extMem != machine.runningExtMem) || (multiple != machine.runningMultiple)
-                if (changed && differs) {
-                    AlertDialog.Builder(context, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                        .setTitle(R.string.machine_title)
-                        .setMessage(R.string.machine_reset_ask)
-                        .setPositiveButton(R.string.machine_reset_now) { _, _ -> Np2Native.reset() }
-                        .setNegativeButton(R.string.machine_reset_later, null)
-                        .show()
-                }
+                if (changed && differs) parts += context.getString(R.string.settings_reset_machine)
             }
+            if (sound != null && soundEdit != null && soundEdit.changedFrom(sound)) {
+                parts += context.getString(R.string.settings_reset_sound)
+            }
+            if (parts.isEmpty()) return@setOnDismissListener
+            val message = if (parts.size == 1 && machine != null && parts[0] == context.getString(R.string.settings_reset_machine)) {
+                context.getString(R.string.machine_reset_ask)
+            } else {
+                context.getString(R.string.settings_reset_ask, parts.joinToString("・"))
+            }
+            AlertDialog.Builder(context, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("設定")
+                .setMessage(message)
+                .setPositiveButton(R.string.machine_reset_now) { _, _ -> Np2Native.reset() }
+                .setNegativeButton(R.string.machine_reset_later, null)
+                .show()
+        }
+    }
+
+    /** 「音」の節で変えている値 (リセットから効くもの) */
+    private class SoundEdit(var board: Int, var opt86: Int, var opt26: Int, var delayMs: Int) {
+        fun save() = Np2Native.setSoundCfg(board, opt86, opt26, delayMs)
+        /** 開いたときから変えていて、リセットが要るか (86・26K の設定は、そのボードのときだけ数える) */
+        fun changedFrom(s: Np2Native.SoundCfg): Boolean =
+            board != s.board || delayMs != s.delayMs ||
+                (opt86 != s.opt86 && board in BOARDS_86) || (opt26 != s.opt26 && board in BOARDS_26)
+    }
+
+    /** 「設定」の「音」の節 */
+    private class SoundSection(
+        val context: Context, val root: LinearLayout, val dp: Float,
+        val cfg: Np2Native.SoundCfg, val edit: SoundEdit,
+    ) {
+        private fun lp(top: Int = 0, bottom: Int = 0) =
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = (top * dp).toInt(); bottomMargin = (bottom * dp).toInt() }
+
+        private fun heading(text: String, top: Int) = root.addView(TextView(context).apply {
+            setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Medium)
+            this.text = text
+        }, lp(top = top))
+
+        private fun note(text: String, parent: LinearLayout = root, bottom: Int = 8) = parent.addView(TextView(context).apply {
+            setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small)
+            this.text = text
+        }, lp(bottom = bottom))
+
+        /** 横に並べたラジオボタン。[labels] の i 番目を押すと [onPick] (i) */
+        private fun radios(parent: LinearLayout, title: String?, labels: List<String>, checked: Int, onPick: (Int) -> Unit) {
+            if (title != null) {
+                parent.addView(TextView(context).apply { text = title })
+            }
+            parent.addView(RadioGroup(context).apply {
+                orientation = RadioGroup.HORIZONTAL
+                labels.forEachIndexed { i, label ->
+                    addView(RadioButton(context).apply {
+                        id = View.generateViewId()
+                        text = label
+                        isChecked = i == checked
+                        setOnClickListener { onPick(i) }
+                    })
+                }
+            }, lp(bottom = 4))
+        }
+
+        fun build() {
+            heading(context.getString(R.string.sound_title), 16)
+
+            // ボード (内蔵メニューの「Sound」と同じ並び)
+            val boards = boardList()
+            val pending = TextView(context).apply {
+                setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small)
+            }
+            val box86 = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            val box26 = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            fun updateBoard() {
+                box86.visibility = if (edit.board in BOARDS_86) View.VISIBLE else View.GONE
+                box26.visibility = if (edit.board in BOARDS_26) View.VISIBLE else View.GONE
+                val running = boards.firstOrNull { it.first == cfg.runningBoard }?.second
+                pending.visibility = if (edit.board != cfg.runningBoard && running != null) View.VISIBLE else View.GONE
+                if (running != null) pending.text = context.getString(R.string.sound_pending, running)
+            }
+            root.addView(TextView(context).apply { text = context.getString(R.string.sound_board) })
+            val names = boards.map { it.second }.toMutableList()
+            var sel = boards.indexOfFirst { it.first == edit.board }
+            if (sel < 0) {      // np2.cfg に一覧に無い値があるときは、そのまま残せるように出す
+                names += "SNDboard=%02X".format(edit.board)
+                sel = names.size - 1
+            }
+            root.addView(android.widget.Spinner(context).apply {
+                adapter = android.widget.ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, names)
+                setSelection(sel)
+                onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                    override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                        val b = boards.getOrNull(pos)?.first ?: return
+                        if (b == edit.board) return
+                        edit.board = b
+                        edit.save()
+                        updateBoard()
+                    }
+                    override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+                }
+            }, lp(bottom = 4))
+            root.addView(pending)
+
+            // 86 の設定 (opt86BRD: bit0 I/O 188h、bit1 ROM、bit2・3 INT、bit4 INT を使う。board86.c)
+            box86.addView(TextView(context).apply {
+                setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small)
+                text = context.getString(R.string.sound_86_title)
+            }, lp(top = 8))
+            radios(box86, context.getString(R.string.sound_io), listOf("188h", "288h"),
+                if (edit.opt86 and 0x01 != 0) 0 else 1) { i ->
+                edit.opt86 = if (i == 0) edit.opt86 or 0x01 else edit.opt86 and 0x01.inv()
+                edit.save()
+            }
+            val int86 = listOf(context.getString(R.string.sound_int_off), "INT0", "INT41", "INT5", "INT6")
+            radios(box86, context.getString(R.string.sound_int), int86, int86Index(edit.opt86)) { i ->
+                edit.opt86 = setInt86(edit.opt86, i)
+                edit.save()
+            }
+            box86.addView(Switch(context).apply {
+                text = context.getString(R.string.sound_86_rom)
+                isChecked = edit.opt86 and 0x02 != 0
+                gravity = Gravity.CENTER_VERTICAL
+                setOnCheckedChangeListener { _, b ->
+                    edit.opt86 = if (b) edit.opt86 or 0x02 else edit.opt86 and 0x02.inv()
+                    edit.save()
+                }
+            })
+            root.addView(box86)
+
+            // 26K の設定 (opt26BRD: bit0-2 ROM、bit4 I/O 188h、bit6・7 INT。board26k.c)
+            box26.addView(TextView(context).apply {
+                setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small)
+                text = context.getString(R.string.sound_26_title)
+            }, lp(top = 8))
+            radios(box26, context.getString(R.string.sound_io), listOf("188h", "088h"),
+                if (edit.opt26 and 0x10 != 0) 0 else 1) { i ->
+                edit.opt26 = if (i == 0) edit.opt26 or 0x10 else edit.opt26 and 0x10.inv()
+                edit.save()
+            }
+            // bit6・7 の値 0〜3 は INT0・INT6・INT41・INT5 (opntimer.c)。画面は 86 と同じ順に並べる
+            val int26 = listOf("INT0", "INT41", "INT5", "INT6")
+            val int26Bits = listOf(0, 2, 3, 1)
+            radios(box26, context.getString(R.string.sound_int), int26,
+                int26Bits.indexOf((edit.opt26 shr 6) and 3)) { i ->
+                edit.opt26 = (edit.opt26 and 0xc0.inv()) or (int26Bits[i] shl 6)
+                edit.save()
+            }
+            val rom26 = listOf(context.getString(R.string.sound_rom_none), "C8000h", "CC000h", "D0000h", "D4000h")
+            // 5 つは横に入りきらないので、ドロップダウンにする
+            box26.addView(TextView(context).apply { text = context.getString(R.string.sound_26_rom) })
+            box26.addView(android.widget.Spinner(context).apply {
+                adapter = android.widget.ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, rom26)
+                setSelection((edit.opt26 and 7).let { if (it < 4) it + 1 else 0 })
+                onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                    override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                        val rom = if (pos == 0) 4 else pos - 1
+                        if (rom == (edit.opt26 and 7) || (pos == 0 && (edit.opt26 and 7) >= 4)) return
+                        edit.opt26 = (edit.opt26 and 7.inv()) or rom
+                        edit.save()
+                    }
+                    override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+                }
+            }, lp(bottom = 4))
+            root.addView(box26)
+            note(context.getString(R.string.sound_board_note), bottom = 12)
+            updateBoard()
+
+            // 音量 (すぐ効く)
+            val vols = intArrayOf(cfg.volFm, cfg.volSsg, cfg.volAdpcm, cfg.volPcm, cfg.volRhythm)
+            var beep = cfg.beep
+            fun saveVol() = Np2Native.setSoundVol(vols[0], vols[1], vols[2], vols[3], vols[4], beep)
+            val volNames = listOf(R.string.sound_vol_fm, R.string.sound_vol_ssg, R.string.sound_vol_adpcm,
+                R.string.sound_vol_pcm, R.string.sound_vol_rhythm)
+            volNames.forEachIndexed { n, res ->
+                val title = context.getString(res)
+                val label = TextView(context)
+                fun update(v: Int) { label.text = "$title: $v" }
+                update(vols[n])
+                root.addView(label)
+                root.addView(SeekBar(context).apply {
+                    max = SOUND_VOL_MAX
+                    progress = vols[n].coerceIn(0, SOUND_VOL_MAX)
+                    setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                        var tracking = false
+                        override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
+                            update(p)
+                            // 指で動かしている間は送らず、離したときに送る (np2.cfg を何度も書かないため)
+                            if (fromUser && !tracking) { vols[n] = p; saveVol() }
+                        }
+                        override fun onStartTrackingTouch(s: SeekBar) { tracking = true }
+                        override fun onStopTrackingTouch(s: SeekBar) { tracking = false; vols[n] = s.progress; saveVol() }
+                    })
+                }, lp(bottom = 2))
+            }
+            note(context.getString(R.string.sound_vol_note))
+            radios(root, context.getString(R.string.sound_beep),
+                listOf(R.string.sound_beep_off, R.string.sound_beep_low, R.string.sound_beep_mid, R.string.sound_beep_high)
+                    .map { context.getString(it) }, beep.coerceIn(0, 3)) { i ->
+                beep = i
+                saveVol()
+            }
+
+            // 遅れ (Latencys。リセットから効く)
+            val delays = mutableListOf(SOUND_DELAY_SHORT, SOUND_DELAY_DEFAULT)
+            if (edit.delayMs !in delays) delays += edit.delayMs      // 内蔵メニューで決めた値は、そのまま選べるように残す
+            radios(root, context.getString(R.string.sound_delay), delays.map {
+                if (it == SOUND_DELAY_DEFAULT) context.getString(R.string.sound_delay_default, it)
+                else context.getString(R.string.sound_delay_value, it)
+            }, delays.indexOf(edit.delayMs)) { i ->
+                edit.delayMs = delays[i]
+                edit.save()
+            }
+            note(context.getString(R.string.sound_delay_note))
+        }
+
+        /** (SNDboard の値, 表示名)。並びは内蔵メニューと同じ */
+        private fun boardList(): List<Pair<Int, String>> = listOf(
+            0x00 to context.getString(R.string.sound_board_none),
+            0x01 to "PC-9801-14",
+            0x02 to "PC-9801-26K",
+            0x04 to "PC-9801-86",
+            0x06 to context.getString(R.string.sound_board_26_86),
+            0x14 to context.getString(R.string.sound_board_86cb),
+            0x08 to "PC-9801-118",
+            0x20 to context.getString(R.string.sound_board_speak),
+            0x40 to context.getString(R.string.sound_board_spark),
+            0x32 to context.getString(R.string.sound_board_so),
+            0x82 to context.getString(R.string.sound_board_sov),
+            0x80 to "AMD-98",
+        )
+
+        /** 86 の INT の画面の番号 (0 なし、1 INT0、2 INT41、3 INT5、4 INT6)。bit2・3 の組は opntimer.c・pcm86io.c */
+        private fun int86Index(opt: Int): Int {
+            if (opt and 0x10 == 0) return 0
+            return when (opt and 0x0c) {
+                0x00 -> 1
+                0x04 -> 2
+                0x0c -> 3
+                else -> 4
+            }
+        }
+
+        private fun setInt86(opt: Int, index: Int): Int {
+            val bits = when (index) {
+                1 -> 0x10
+                2 -> 0x14
+                3 -> 0x1c
+                4 -> 0x18
+                else -> 0x00 or (opt and 0x0c)      // なし: INT の番号は残し、使うビットだけ落とす
+            }
+            return (opt and 0x1c.inv()) or bits
         }
     }
 
     /** CPU 倍率のときのクロック (MHz、小数 1 桁) */
     private fun mhz(baseClock: Int, multiple: Int): String = "%.1f".format(baseClock.toLong() * multiple / 1_000_000.0)
 }
+
+/** 86 の設定 (opt86BRD) が効くボード: 86、86 + 26K、86 + ADPCM (fmboard.c) */
+private val BOARDS_86 = setOf(0x04, 0x06, 0x14)
+/** 26K の設定 (opt26BRD) の I/O・INT・ROM が効くボード: 26K、サウンドオーケストラ、サウンドオーケストラ V */
+private val BOARDS_26 = setOf(0x02, 0x32, 0x82)
+private const val SOUND_VOL_MAX = 128
+/** 音の遅れ (Latencys、ms)。標準は今までの np2.cfg の値。短い方は SDL のバッファが 1 段小さくなる値 */
+private const val SOUND_DELAY_DEFAULT = 100
+private const val SOUND_DELAY_SHORT = 50

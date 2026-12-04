@@ -89,6 +89,45 @@
     <string name="machine_reset_now">リセット</string>
     <string name="machine_reset_later">後で</string>
 
+    <!-- 音 (np2.cfg の SNDboard・opt86BRD・opt26BRD・volume_*・BEEP_vol・Latencys) -->
+    <string name="sound_title">音</string>
+    <string name="sound_board">音源ボード</string>
+    <string name="sound_board_none">なし</string>
+    <string name="sound_board_86cb">PC-9801-86 + ADPCM (ちびおと)</string>
+    <string name="sound_board_26_86">PC-9801-26K + 86</string>
+    <string name="sound_board_speak">スピークボード</string>
+    <string name="sound_board_spark">スパークボード</string>
+    <string name="sound_board_so">サウンドオーケストラ</string>
+    <string name="sound_board_sov">サウンドオーケストラ V</string>
+    <string name="sound_86_title">PC-9801-86 の設定</string>
+    <string name="sound_26_title">PC-9801-26K の設定</string>
+    <string name="sound_io">I/O</string>
+    <string name="sound_int">INT</string>
+    <string name="sound_int_off">なし</string>
+    <string name="sound_86_rom">ボードの ROM を使う (CC000h)</string>
+    <string name="sound_26_rom">ROM</string>
+    <string name="sound_rom_none">なし</string>
+    <string name="sound_board_note">音源ボードとボードの設定は、リセットすると効きます。ソフトが決まった I/O や INT を前提にしていることが多いので、分からなければ変えないでください。</string>
+    <string name="sound_vol_fm">FM の音量</string>
+    <string name="sound_vol_ssg">SSG の音量</string>
+    <string name="sound_vol_adpcm">ADPCM の音量</string>
+    <string name="sound_vol_pcm">PCM の音量</string>
+    <string name="sound_vol_rhythm">リズムの音量</string>
+    <string name="sound_vol_note">音量はすぐ効きます (64 が標準)。</string>
+    <string name="sound_beep">BEEP</string>
+    <string name="sound_beep_off">切</string>
+    <string name="sound_beep_low">小</string>
+    <string name="sound_beep_mid">中</string>
+    <string name="sound_beep_high">大</string>
+    <string name="sound_delay">音の遅れ (バッファ)</string>
+    <string name="sound_delay_value">%1$d ミリ秒</string>
+    <string name="sound_delay_default">%1$d ミリ秒 (標準)</string>
+    <string name="sound_delay_note">短くすると、音が出るまでの遅れが減りますが、端末によっては音が途切れます。途切れるときは標準に戻してください。リセットすると効きます。</string>
+    <string name="sound_pending">今は %1$s で動いています。リセットすると効きます。</string>
+    <string name="settings_reset_ask">変えた設定 (%1$s) は、リセットすると効きます。今リセットしますか？\n(保存していない作業は消えます)</string>
+    <string name="settings_reset_machine">拡張メモリ・CPU 倍率</string>
+    <string name="settings_reset_sound">音</string>
+
     <!-- I/O ポート (np2cfg.sysiomsk) -->
     <string name="io_port16_title">I/O ポート</string>
     <string name="io_port16">I/O ポートを 16 ビットで見分ける (PC-9821)</string>

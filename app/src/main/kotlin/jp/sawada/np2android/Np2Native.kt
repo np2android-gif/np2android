@@ -118,6 +118,35 @@ object Np2Native {
 
     fun machineCfg(): MachineCfg? = getMachineCfg()?.takeIf { it.size >= 7 }?.let { MachineCfg(it) }
 
+    /**
+     * 音の設定 (np2.cfg の SNDboard・opt86BRD・opt26BRD・volume_*・BEEP_vol・Latencys。内蔵メニューと同じ値)。
+     * [SoundCfg] の順の配列を返す。UI スレッドから呼んでよい
+     */
+    @JvmStatic external fun getSoundCfg(): IntArray?
+    /** ボード・86 と 26K の設定・遅れ (ms) を np2.cfg に保存する。効くのは次のリセットから */
+    @JvmStatic external fun setSoundCfg(board: Int, opt86: Int, opt26: Int, delayMs: Int)
+    /** 音量 (FM・SSG・ADPCM・PCM・リズムは 0〜128、BEEP は 0〜3) を np2.cfg に保存し、すぐ効かせる */
+    @JvmStatic external fun setSoundVol(fm: Int, ssg: Int, adpcm: Int, pcm: Int, rhythm: Int, beep: Int)
+
+    /** [getSoundCfg] の中身 */
+    class SoundCfg(a: IntArray) {
+        val board = a[0]
+        val opt86 = a[1]
+        val opt26 = a[2]
+        val volFm = a[3]
+        val volSsg = a[4]
+        val volAdpcm = a[5]
+        val volPcm = a[6]
+        val volRhythm = a[7]
+        val beep = a[8]
+        val delayMs = a[9]
+        /** 今動いているボード (リセットかステートロードのときに決まる) */
+        val runningBoard = a[10]
+        val sampleHz = a[11]
+    }
+
+    fun soundCfg(): SoundCfg? = getSoundCfg()?.takeIf { it.size >= 12 }?.let { SoundCfg(it) }
+
     /** 使用中 (またはリセット後に使う) ディスクイメージのパス。要素は null のことがある */
     @JvmStatic external fun getDisksInUse(): Array<String?>?
 
