@@ -53,6 +53,9 @@ void pcm86_reset(void)
 	pcm86->stepclock *= pccore.multiple;
 	pcm86->rescue = (PCM86_RESCUE * 32) << 2;
 	pcm86->irq = 0xff;
+	/* ANDROID-PCM86: memset clears div, and pcm86_oa468 recalculates it only when the rate bits change.
+	   A program that played at 44.1 kHz (rate bits 0, the reset value) without touching the rate was silent. */
+	pcm86_setpcmrate(pcm86->fifo);
 }
 
 void pcm86gen_update(void)

@@ -241,7 +241,9 @@ static REG8 IOINPCALL pcm86_inpdummy(UINT port) {
  */
 void pcm86io_setopt(REG8 cDipSw)
 {
-	g_pcm86.irq = s_irqtable[(cDipSw >> 3) & 7];
+	/* ANDROID-PCM86: the INT is bits 2-3 and INT on/off is bit 4, the same as the FM timer (board86.c).
+	   It was (cDipSw >> 3), which gave the PCM another IRQ than the FM unless the INT was INT5. Same as NP21/W */
+	g_pcm86.irq = s_irqtable[(cDipSw >> 2) & 7];
 }
 
 void pcm86io_bind(void) {
