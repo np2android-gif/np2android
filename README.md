@@ -1,7 +1,7 @@
 # Neko Project II for Android
 
 PC-9801/PC-9821 シリーズのエミュレーター **Neko Project II**のXへの移植（Xnp2 0.86）を Android に移植したものです。
-FDD・HDD・CD-ROM のイメージの処理には **NP2kai** のコードを、Windows NT/2000 用のホストドライブと FD（FDC・DMA の一部）には **Neko Project 21/W** のコードを取り込んでいます。
+FDD・HDD・CD-ROM のイメージの処理には **NP2kai** のコードを、Windows NT/2000 用のホストドライブ、FD（FDC・DMA の一部）、Mate-X PCM（CS4231）には **Neko Project 21/W** のコードを取り込んでいます。
 
 > これは非公式の移植です。Neko Project II（ねこさん開発ちーむ）、Xnp2、NP2kai、Neko Project 21/W の作者の方々とは関係がありません。
 > このアプリについての問い合わせは、元の作者の方々にはしないでください。
