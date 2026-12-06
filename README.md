@@ -1,7 +1,7 @@
 # Neko Project II for Android
 
 PC-9801/PC-9821 シリーズのエミュレーター **Neko Project II**のXへの移植（Xnp2 0.86）を Android に移植したものです。
-FDD・HDD・CD-ROM のイメージの処理には **NP2kai** のコードを、Windows NT/2000 用のホストドライブ、FD（FDC・DMA の一部）、Mate-X PCM（CS4231）には **Neko Project 21/W** のコードを取り込んでいます。
+FDD・HDD・CD-ROM のイメージの処理には **NP2kai** のコードを、Windows NT/2000 用のホストドライブ、FD（FDC・DMA の一部）、Mate-X PCM（CS4231）、ウィンドウアクセラレータ（PC-9821Xe10 内蔵 CL-GD5430）には **Neko Project 21/W** のコードを取り込んでいます。
 
 > これは非公式の移植です。Neko Project II（ねこさん開発ちーむ）、Xnp2、NP2kai、Neko Project 21/W の作者の方々とは関係がありません。
 > このアプリについての問い合わせは、元の作者の方々にはしないでください。
@@ -336,8 +336,9 @@ Windows 2000 で WAV の音（ログオンの音、サウンド レコーダー�
 
 - **ファイル管理**: アプリの作業フォルダ（np2.cfg・ステート・取り込んだイメージの置き場所）を、端末の「ファイル」画面で開きます。ほかのアプリのファイル選択画面からも「Neko Project II for Android」として見えます。
   - np2.cfg を編集した内容は、次にアプリを起動したときに反映されます。編集する前にアプリを終了しておくのが確実です。
-- **設定**: マウスの速さ、フルキーボードの高さ（横画面）、ソフトキーの不透明度、キートップの刻印、右の余白のキー（横画面）、キーを押したときの振動、タップのクリック、拡張メモリと CPU 倍率、[音](#音)、[ホストドライブ](#ホストドライブ)、I/O ポートの見分け方。
+- **設定**: マウスの速さ、フルキーボードの高さ（横画面）、ソフトキーの不透明度、キートップの刻印、右の余白のキー（横画面）、キーを押したときの振動、タップのクリック、拡張メモリと CPU 倍率、[音](#音)、画面（ウィンドウアクセラレータ）、[ホストドライブ](#ホストドライブ)、I/O ポートの見分け方。
   - 拡張メモリ（0〜63MB）と CPU 倍率は、内蔵メニューの設定と同じく np2.cfg に保存し、リセットで反映されます。変えて閉じると、今リセットするかを聞きます（「後で」を選ぶと、次にリセットするまで今のまま動きます）。ステートをロードしたときは、保存したときの拡張メモリと倍率で動きます。
+  - 「画面」の「ウィンドウアクセラレータ (PC-9821Xe10 内蔵 CL-GD5430)」は既定でオフです。np2.cfg に NP21/W と同じ名前（USEGD5430）で保存し、リセットで反映されます。この版では、ウィンドウアクセラレータの画面はまだ表示されません（98 の画面のままです）。
   - 「I/O ポートを 16 ビットで見分ける (PC-9821)」は既定でオンです（NP21/W と同じ）。オフにすると古い PC-98 と同じく、本体の機器が I/O ポートの上位バイトを無視します。古いソフトで動かないものがあれば、オフにして試してください。切り替えたら、ゲストをリセットしてください。
 
 ## 既知の制限
@@ -372,6 +373,7 @@ Android 向けの変更点と、NP2kai・Neko Project 21/W から取り込んだ
 - [app/src/main/cpp/np2/sdl2/README-ANDROID.txt](app/src/main/cpp/np2/sdl2/README-ANDROID.txt)（画面の表示）
 - [app/src/main/cpp/np2/font/README-ANDROID.txt](app/src/main/cpp/np2/font/README-ANDROID.txt)（漢字のフォント）
 - [app/src/main/cpp/np2/io/README-ANDROID.txt](app/src/main/cpp/np2/io/README-ANDROID.txt)（I/O ポートの振り分け、FDC・DMA）
+- [app/src/main/cpp/np2/wab/README-ANDROID.txt](app/src/main/cpp/np2/wab/README-ANDROID.txt)（ウィンドウアクセラレータ）
 
 ## ライセンスと謝辞
 
@@ -384,7 +386,8 @@ Android 版のために書いたコードは修正 BSD ライセンスです（[
 | FPU エミュレーション（NP2kai、NONAKA Kimihiro 氏・SimK 氏） | BSD ライセンス |
 | Berkeley SoftFloat 3e（The Regents of the University of California） | BSD ライセンス（3 条項） |
 | NP2kai（AZO234 氏ほか） | MIT ライセンス |
-| Neko Project 21/W の Windows NT 用ホストドライブと、そのゲスト用ドライバ hstdrvnt、FDC（io/fdc.c）と DMA の番地の上位 8 ビット（io/dmac.c の一部）、BIOS の機能フラグ 1 か所（bios/bios.c）、CS4231（sound/cs4231*.c・cbus/cs4231io.c）（SimK 氏、NP2 developer team） | 修正 BSD ライセンス（3 条項） |
+| Neko Project 21/W の Windows NT 用ホストドライブと、そのゲスト用ドライバ hstdrvnt、FDC（io/fdc.c）と DMA の番地の上位 8 ビット（io/dmac.c の一部）、BIOS の機能フラグ 1 か所（bios/bios.c）、CS4231（sound/cs4231*.c・cbus/cs4231io.c）、ウィンドウアクセラレータの共通部分（wab/wab.c・wab.h）（SimK 氏、NP2 developer team） | 修正 BSD ライセンス（3 条項） |
+| Cirrus CL-GD54xx エミュレーション（wab/cirrus_vga*.c・*.h、vga_int.h。QEMU 由来、Fabrice Bellard 氏・Makoto Suzuki 氏。NP21/W から取り込み） | MIT ライセンス |
 | SDL2 | zlib ライセンス |
 | zlib | zlib ライセンス |
 | 東雲フォント（古川泰之氏、/efont/）、JFドットJISKan16s（自家製フォント工房。jiskan16：電子情報技術産業協会・安岡孝一氏・今村俊幸氏・花高信哉氏） | パブリックドメイン（作り方は [tools/font16/README.md](tools/font16/README.md)） |
