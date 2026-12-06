@@ -127,6 +127,12 @@
     <string name="settings_reset_ask">変えた設定 (%1$s) は、リセットで反映されます。今リセットしますか？\n(保存していない作業は消えます)</string>
     <string name="settings_reset_machine">拡張メモリ・CPU 倍率</string>
     <string name="settings_reset_sound">音</string>
+    <string name="settings_reset_screen">画面</string>
+    <string name="screen_title">画面</string>
+    <string name="screen_wab">ウィンドウアクセラレータ (PC-9821Xe10 内蔵 CL-GD5430)</string>
+    <string name="screen_wab_on">オン</string>
+    <string name="screen_wab_off">オフ</string>
+    <string name="screen_wab_note">リセットで反映されます。この版では、ウィンドウアクセラレータの画面はまだ表示されません (98 の画面のままです)。</string>
 
     <!-- I/O ポート (np2cfg.sysiomsk) -->
     <string name="io_port16_title">I/O ポート</string>

@@ -147,6 +147,25 @@ object Np2Native {
 
     fun soundCfg(): SoundCfg? = getSoundCfg()?.takeIf { it.size >= 12 }?.let { SoundCfg(it) }
 
+    /**
+     * 画面の設定 (np2.cfg の USEGD5430。NP21/W と同じ名前)。[ScreenCfg] の順の配列を返す。UI スレッドから呼んでよい
+     */
+    @JvmStatic external fun getScreenCfg(): IntArray?
+    /** ウィンドウアクセラレータ (PC-9821Xe10 内蔵 CL-GD5430) を使うかを np2.cfg に保存する。次のリセットで反映される */
+    @JvmStatic external fun setScreenCfg(wab: Boolean)
+
+    /** [getScreenCfg] の中身 */
+    class ScreenCfg(a: IntArray) {
+        /** np2.cfg の値 (次のリセットで反映される) */
+        val wab = a[0] != 0
+        /** 今動いているか (リセットかステートロードのときに決まる) */
+        val runningWab = a[1] != 0
+        /** このビルドで使えるか (IA-32 版だけ) */
+        val supported = a[2] != 0
+    }
+
+    fun screenCfg(): ScreenCfg? = getScreenCfg()?.takeIf { it.size >= 3 }?.let { ScreenCfg(it) }
+
     /** 使用中 (またはリセット後に使う) ディスクイメージのパス。要素は null のことがある */
     @JvmStatic external fun getDisksInUse(): Array<String?>?
 

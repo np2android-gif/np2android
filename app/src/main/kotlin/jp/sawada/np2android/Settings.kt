@@ -317,6 +317,42 @@ object SettingsDialog {
             SoundSection(context, root, dp, sound, soundEdit).build()
         }
 
+        // ---- 画面 (np2.cfg の USEGD5430。リセットで反映される) -----
+        val screen = Np2Native.screenCfg()?.takeIf { it.supported }
+        var wab = screen?.wab ?: false
+        if (screen != null) {
+            root.addView(TextView(context).apply {
+                setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Medium)
+                text = context.getString(R.string.screen_title)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = (16 * dp).toInt() })
+            val pending = TextView(context).apply {
+                setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small)
+            }
+            fun updatePending() {
+                val differs = wab != screen.runningWab
+                pending.text = if (!differs) "" else context.getString(R.string.machine_pending,
+                    context.getString(if (screen.runningWab) R.string.screen_wab_on else R.string.screen_wab_off))
+                pending.visibility = if (differs) View.VISIBLE else View.GONE
+            }
+            root.addView(Switch(context).apply {
+                text = context.getString(R.string.screen_wab)
+                isChecked = wab
+                gravity = Gravity.CENTER_VERTICAL
+                setOnCheckedChangeListener { _, b ->
+                    wab = b
+                    Np2Native.setScreenCfg(b)
+                    updatePending()
+                }
+            })
+            root.addView(TextView(context).apply {
+                setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small)
+                text = context.getString(R.string.screen_wab_note)
+            })
+            updatePending()
+            root.addView(pending)
+        }
+
         // ---- ホストドライブ ----
         root.addView(TextView(context).apply {
             setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Medium)
@@ -444,6 +480,9 @@ object SettingsDialog {
             }
             if (sound != null && soundEdit != null && soundEdit.changedFrom(sound)) {
                 parts += context.getString(R.string.settings_reset_sound)
+            }
+            if (screen != null && wab != screen.wab && wab != screen.runningWab) {
+                parts += context.getString(R.string.settings_reset_screen)
             }
             if (parts.isEmpty()) return@setOnDismissListener
             val message = if (parts.size == 1 && machine != null && parts[0] == context.getString(R.string.settings_reset_machine)) {

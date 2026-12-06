@@ -33,6 +33,9 @@
 #include "sound.h"
 #include "beep.h"
 #include "fmboard.h"
+#if defined(SUPPORT_CL_GD5430)
+#include "wab/cirrus_vga_extern.h"	/* ANDROID-WAB */
+#endif
 #include <errno.h>
 #include <sys/stat.h>
 
@@ -441,6 +444,54 @@ static void setmachine(int extmem, int multiple)
 	if (update) {
 		sysmng_update(update);		/* np2.cfg を書く */
 	}
+}
+
+/*
+ * ANDROID-WAB: アプリの「設定」の「画面」。machine と同じく、設定の正は np2.cfg (np2cfg.usegd5430) で、
+ * NP21/W と同じ USEGD5430 の名前で保存する。
+ * 戻り値は {ウィンドウアクセラレータを使う設定か (0/1), 今動いているか (0/1), このビルドで使えるか (0/1)}
+ */
+JNIEXPORT jintArray JNICALL Java_jp_sawada_np2android_Np2Native_getScreenCfg(JNIEnv *env, jclass cls)
+{
+	jint v[3];
+	jintArray ret;
+
+#if defined(SUPPORT_CL_GD5430)
+	v[0] = (np2cfg.usegd5430) ? 1 : 0;
+	v[1] = (np2clvga.enabled) ? 1 : 0;
+	v[2] = 1;
+#else
+	v[0] = 0;
+	v[1] = 0;
+	v[2] = 0;
+#endif
+	ret = (*env)->NewIntArray(env, 3);
+	if (ret != NULL) {
+		(*env)->SetIntArrayRegion(env, ret, 0, 3, v);
+	}
+	return ret;
+}
+
+/* 値を np2cfg に入れるのはエミュレータのスレッドで行う。次のリセットで反映される */
+NP2JNI(setScreenCfg)(JNIEnv *env, jclass cls, jboolean wab)
+{
+	push(NP2CMD_SETSCREEN, (wab) ? 1 : 0, 0);
+}
+
+static void setscreen(int wab)
+{
+#if defined(SUPPORT_CL_GD5430)
+	UINT8 v = (wab) ? 1 : 0;
+
+	if (np2cfg.usegd5430 != v) {
+		np2cfg.usegd5430 = v;
+		sysmng_update(SYS_UPDATECFG);		/* np2.cfg を書く */
+	}
+	__android_log_print(ANDROID_LOG_INFO, LOG_TAG, "screen cfg: usegd5430=%u (running %u)",
+						(UINT)np2cfg.usegd5430, (UINT)np2clvga.enabled);
+#else
+	(void)wab;
+#endif
 }
 
 /*
@@ -1468,6 +1519,10 @@ BOOL np2bridge_handle(const SDL_Event *e)
 
 		case NP2CMD_SETSOUNDVOL:
 			setsoundvol((UINT32)(intptr_t)u->data1, (UINT32)(intptr_t)u->data2);
+			break;
+
+		case NP2CMD_SETSCREEN:		/* ANDROID-WAB */
+			setscreen((int)(intptr_t)u->data1);
 			break;
 
 		default:

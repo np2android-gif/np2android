@@ -31,7 +31,8 @@ enum {
 	NP2CMD_SETSYSIOMSK,		/* I/O ポートの見分け方 (setSysIoMask で保存した値) を np2cfg に反映する */
 	NP2CMD_SETMACHINE,		/* ANDROID-CFG: data1 = 拡張メモリ (MB)、data2 = CPU 倍率。np2cfg に入れて np2.cfg を書く */
 	NP2CMD_SETSOUND,		/* ANDROID-SNDCFG: data1 = ボード | 86 の設定 << 8 | 26K の設定 << 16、data2 = 遅れ (ms)。リセットで反映される */
-	NP2CMD_SETSOUNDVOL		/* ANDROID-SNDCFG: data1 = FM | SSG << 8 | ADPCM << 16 | PCM << 24、data2 = リズム | BEEP << 8。すぐ反映される */
+	NP2CMD_SETSOUNDVOL,		/* ANDROID-SNDCFG: data1 = FM | SSG << 8 | ADPCM << 16 | PCM << 24、data2 = リズム | BEEP << 8。すぐ反映される */
+	NP2CMD_SETSCREEN		/* ANDROID-WAB: data1 = ウィンドウアクセラレータを使うか (0/1)。np2cfg に入れて np2.cfg を書く。リセットで反映される */
 };
 
 /**
