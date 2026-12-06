@@ -7,11 +7,24 @@
 #include	"scsiio.h"
 #include	"pc9861k.h"
 #include	"mpu98ii.h"
+#if defined(SUPPORT_WAB)
+#include	"wab/wab.h"					/* ANDROID-WAB */
+#endif
+#if defined(SUPPORT_CL_GD5430)
+#include	"wab/cirrus_vga_extern.h"	/* ANDROID-WAB */
+#endif
 
 
 static const FNIORESET resetfn[] = {
 #if defined(SUPPORT_IDEIO)
 			ideio_reset,
+#endif
+			/* ANDROID-WAB: NP21/W と同じ順。オフのときは I/O を付けない */
+#if defined(SUPPORT_CL_GD5430)
+			pc98_cirrus_vga_reset,
+#endif
+#if defined(SUPPORT_WAB)
+			np2wab_reset,
 #endif
 #if defined(SUPPORT_SASI)
 			sasiio_reset,
@@ -28,6 +41,13 @@ static const FNIORESET resetfn[] = {
 static const FNIOBIND bindfn[] = {
 #if defined(SUPPORT_IDEIO)
 			ideio_bind,
+#endif
+			/* ANDROID-WAB: NP21/W と同じ順 */
+#if defined(SUPPORT_WAB)
+			np2wab_bind,
+#endif
+#if defined(SUPPORT_CL_GD5430)
+			pc98_cirrus_vga_bind,
 #endif
 #if defined(SUPPORT_SASI)
 			sasiio_bind,

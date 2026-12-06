@@ -97,6 +97,10 @@ BRESULT iocore_attachsndinp(UINT port, IOINP func);
 // Šg’£I/O - 16bit decode
 BRESULT iocore_attachout(UINT port, IOOUT func);
 BRESULT iocore_attachinp(UINT port, IOINP func);
+#if defined(SUPPORT_CL_GD5430)
+BRESULT iocore_detachout(UINT port);	/* ANDROID-WAB */
+BRESULT iocore_detachinp(UINT port);	/* ANDROID-WAB */
+#endif
 
 void iocore_create(void);
 void iocore_destroy(void);

@@ -61,6 +61,10 @@ void MEMCALL memp_write16(UINT32 address, REG16 value);
 void MEMCALL memp_write32(UINT32 address, UINT32 value);
 void MEMCALL memp_reads(UINT32 address, void *dat, UINT leng);
 void MEMCALL memp_writes(UINT32 address, const void *dat, UINT leng);
+#if defined(SUPPORT_CL_GD5430)
+void MEMCALL memp_mmio_range_add(UINT32 address, UINT32 leng);		/* ANDROID-WAB */
+void MEMCALL memp_mmio_range_remove(UINT32 address, UINT32 leng);	/* ANDROID-WAB */
+#endif
 
 REG8 MEMCALL meml_read8(UINT32 address);
 REG16 MEMCALL meml_read16(UINT32 address);

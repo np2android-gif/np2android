@@ -173,6 +173,11 @@ typedef	signed char			BOOL;
  * hostdrvwincompat.c が Win32 のファイル API の代わりをする。TCHAR は NP21/W の x11 版と同じく 1 バイト */
 #define	SUPPORT_HOSTDRVNT
 typedef	char				TCHAR;
+/* ANDROID-WAB: ウィンドウアクセラレータ (PC-9821Xe10 内蔵 CL-GD5430)。NP21/W の wab/ から取り込んだ。
+ * 使うかどうかは「設定」の np2cfg.usegd5430 で決まり (既定はオフ、リセットで反映される)、
+ * オフのときは I/O もメモリも今までと同じに動く */
+#define	SUPPORT_WAB
+#define	SUPPORT_CL_GD5430
 #define	msgbox(title, msg)	SDL_Log("%s: %s", (title), (msg))
 #else
 /* PC-9801 (i286) 構成 */

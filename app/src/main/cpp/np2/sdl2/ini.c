@@ -340,6 +340,11 @@ static const INITBL iniitem[] = {
 	{"optwssid", INITYPE_HEX8,		&np2cfg.sndwssid,		0},		/* ANDROID-WSS */
 	{"optwssdm", INITYPE_UINT8,		&np2cfg.sndwssdma,		0},
 	{"optwssip", INITYPE_UINT8,		&np2cfg.sndwssirq,		0},
+#if defined(SUPPORT_CL_GD5430)
+	/* ANDROID-WAB: ウィンドウアクセラレータを使うか。NP21/W と同じ名前 (項目が無い古い np2.cfg はオフのまま)。
+	 * 機種 (GD5430TYPE) は PC-9821Xe10 内蔵 (0x5B) だけを扱うので、np2.cfg には置かない */
+	{"USEGD5430", INITYPE_BOOL,		&np2cfg.usegd5430,		0},
+#endif
 
 	{"volume_F", INITYPE_UINT8,		&np2cfg.vol_fm,			0},
 	{"volume_S", INITYPE_UINT8,		&np2cfg.vol_ssg,		0},

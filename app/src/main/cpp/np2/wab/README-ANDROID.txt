@@ -1,0 +1,76 @@
+wab/ のウィンドウアクセラレータ (PC-9821Xe10 内蔵 CL-GD5430)
+================================================================
+
+Android 向けの変更 (変更箇所には ANDROID-WAB の印を付けている)
+
+取り込み元とライセンス
+  - Neko Project 21/W rev107 の wab/ から取り込んだ。文字コードと改行は元のまま (Shift_JIS、LF。
+    元の CRLF は LF にした)。
+      cirrus_vga.c・cirrus_vga.h・cirrus_vga_extern.h・cirrus_vga_rop.h・cirrus_vga_rop2.h・vga_int.h
+        QEMU の Cirrus CLGD 54xx VGA Emulator (Fabrice Bellard、Makoto Suzuki)。MIT ライセンス
+        (cirrus_vga.c の先頭と、アプリの assets/licenses/gd54xx.txt。NP21/W の LICENSES/LICENSE-GD54XX.TXT)。
+      wab.c・wab.h
+        ウィンドウアクセラレータの共通部分 (SimK)。NP21/W の修正 BSD ライセンス (assets/licenses/np21w.txt)。
+        Windows 専用の書き方なので、Android で使う部分だけを残して書き直した (下の「wab.c・wab.h」)。
+  - 取り込んでいないもの: TGUI9680 (GPLv2)、GA-1280A、NPDISP、PCI (CL-GD5446 の PCI 版や
+    PCI のカードを選ぶ自動選択)、MELCO WAB・I-O DATA GA-98NB の外付けボードの設定画面、
+    VGA の mode X (SUPPORT_VGA_MODEX)、HAXM・WHPX。cirrus_vga.c の中のこれらの部分は、
+    元の #if のまま外れる (SUPPORT_PCI などを定義していない)。
+
+使う機種と設定
+  - 機種は PC-9821Xe10 内蔵の CL-GD5430 (np2cfg.gd5430type = 0x5B、VRAM 4MB) だけ。
+    NP21/W の Xe10 + GD5430 のドライバで、Windows 2000 が 800×600・High Color (16bit) で動くことを確認してから取り込んだ。
+  - 使うかどうかは np2cfg.usegd5430 (np2.cfg の USEGD5430、NP21/W と同じ名前)。既定はオフ。
+    アプリの「設定」の「画面」で切り替え、リセットで反映される (port/np2bridge.c の setScreenCfg)。
+    GD5430TYPE などほかの項目は np2.cfg に置かない。
+  - port/compiler.h で、IA-32 版のときだけ SUPPORT_WAB・SUPPORT_CL_GD5430 を定義する。
+
+オフのとき (既定)
+  - pc98_cirrus_vga_reset が np2clvga.enabled = 0 にして、すぐ戻る。np2wab_bind・pc98_cirrus_vga_bind も
+    I/O を付けない (NP21/W の np2wab_bind は FACh をいつも付けるが、Android 版はオンのときだけにした)。
+  - io/iocore.c の 16・32 ビットの I/O と、i386c/cpumem.c の memp_read8・16、memp_write8・16 の分かれ目は、
+    np2clvga.enabled を見て何もしない。
+  - ステートには何も足していない (ステートの形は今までと同じ)。
+
+io/iocore.c
+  - iocore_out16・iocore_inp16 に 0C44h (VRAM 窓の番地) を、16・32 ビットに MELCO WAB のポートを、
+    NP21/W と同じ形で足した。
+  - NP21/W の iocore_detachout・iocore_detachinp を足した (Cirrus が I/O を外すのに使う)。
+
+i386c/cpumem.c
+  - memp_read8・16、memp_write8・16 に、NP21/W と同じ VRAM 窓・MMIO の分かれ目を足した
+    (GDC の 256 色のビットの意味は xnp2 も同じ)。
+  - NP21/W の memp_mmio_range_add・memp_mmio_range_remove は、NP21/W の速い経路の表に、
+    直接読み書きしてはいけない範囲を登録するもの。このポートの速い経路は、拡張メモリを直接読み書きする
+    memp_read32・memp_write32・memp_reads・memp_writes (16MB 未満) だけなので、16MB 未満を 64KB ごとに
+    数える表 (memp_mmioblk) を作り、数が 0 でないところでは速い経路を使わないようにした。
+    オフのときは何も登録されないので、今までと同じに動く。
+
+pccore.c・cbus/cbuscore.c
+  - 起動で np2wab_init・pc98_cirrus_vga_init、終わりで pc98_cirrus_vga_shutdown・np2wab_shutdown を呼ぶ。
+  - リセットと I/O を付ける順は NP21/W と同じ (pc98_cirrus_vga_reset → np2wab_reset、
+    np2wab_bind → pc98_cirrus_vga_bind)。
+  - CPU だけのリセット (CPU_RESETREQ) で、リレーと解像度を初めに戻す (NP21/W と同じ。オンのときだけ)。
+
+wab.c・wab.h
+  - 外したもの: 別窓 (WndProc)、描画スレッド (ga_ThreadFunc とクリティカルセクション)、
+    Windows の HDC・HBITMAP、ini の読み書き (wabwin_readini など)、BMP 保存、リレーの音、NPDISP・GA-1280A。
+  - 描画は同期 (vram/scrndraw.c の scrndraw_draw から np2wab_drawframe を呼ぶ)。描画先は
+    np2wabwnd.pBuffer (32bit、curWidth × curHeight)。バッファはオンのときだけ取る。
+    大きさの上限は 1280×1024 (NP21/W は 4096×4096)。
+  - NP2WAB (np2wab) の形は NP21/W と同じにしてある。
+
+cirrus_vga.c・cirrus_vga.h・cirrus_vga_extern.h
+  - __fastcall (MSVC) を IOINPCALL・IOOUTCALL に変えた。
+  - int8_t などを自前で typedef していたのをやめ、<stdint.h> のものを使う (uint16_t_・uint32_t_ だけ残す)。
+  - struct DisplayState を先に宣言した (clang では、宣言の前に関数ポインタの引数に書くと型が合わない)。
+  - リセットで描画先 (Windows の hDCBuf) を消す BitBlt を、_WIN32 のときだけにした。
+  - 画面の絵を作る cirrusvga_drawGraphic は、Windows (_WIN32) と GTK (NP2_X11) の部分が外れるので、
+    今はまだ絵を作らない。画面への表示は、この先で Android 用に書く。
+  - 「cirrusvga_updated も palette も vramoffs も変わっていなければ描かない」の行は、NP21/W rev107 では
+    生きている (コメントにしているのは NP2kai)。元のままにしてある。
+
+まだしていないこと
+  - ウィンドウアクセラレータの画面の表示 (リレーが切り替わっても 98 の画面のまま)。
+  - オンのときのステートの保存。今は、オンのままステートをロードすると、ウィンドウアクセラレータは
+    リセットしたときの状態から始まる。

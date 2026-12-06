@@ -46,6 +46,12 @@
 #if defined(SUPPORT_HOSTDRVNT)
 #include	"hostdrvnt.h"	/* ANDROID-HOSTDRV */
 #endif
+#if defined(SUPPORT_WAB)
+#include	"wab/wab.h"					/* ANDROID-WAB */
+#endif
+#if defined(SUPPORT_CL_GD5430)
+#include	"wab/cirrus_vga_extern.h"	/* ANDROID-WAB */
+#endif
 #include	"np2ver.h"
 #include	"calendar.h"
 #include	"timing.h"
@@ -84,7 +90,11 @@ const OEMCHAR np2version[] = OEMTEXT(NP2VER_CORE);
 				OEMTEXT(""), OEMTEXT(""), OEMTEXT(""),
 				0xff00,										/* ANDROID-IO: sysiomsk */
 				0, 0,										/* ANDROID-HOSTDRV: hdrvenable, hdrvntenable */
-				0x70, 1, 3};								/* ANDROID-WSS: sndwssid, sndwssdma, sndwssirq */
+				0x70, 1, 3,									/* ANDROID-WSS: sndwssid, sndwssdma, sndwssirq */
+#if defined(SUPPORT_CL_GD5430)
+				0, 0x5B, 0, 0, 0,							/* ANDROID-WAB: usegd5430, gd5430type (Xe10), gd5430fakecur, gd5430melofs, ga98nb_bigscrn_ex */
+#endif
+				};
 
 	PCCORE	pccore = {	PCBASECLOCK25, PCBASEMULTIPLE,
 						0, PCMODEL_VX, 0, 0, {0x3e, 0x73, 0x7b}, 0,
@@ -279,10 +289,22 @@ void pccore_init(void) {
 #if defined(SUPPORT_HOSTDRVNT)
 	hostdrvNT_initialize();		/* ANDROID-HOSTDRV */
 #endif
+#if defined(SUPPORT_WAB)
+	np2wab_init();				/* ANDROID-WAB */
+#endif
+#if defined(SUPPORT_CL_GD5430)
+	pc98_cirrus_vga_init();		/* ANDROID-WAB */
+#endif
 }
 
 void pccore_term(void) {
 
+#if defined(SUPPORT_CL_GD5430)
+	pc98_cirrus_vga_shutdown();	/* ANDROID-WAB */
+#endif
+#if defined(SUPPORT_WAB)
+	np2wab_shutdown();			/* ANDROID-WAB */
+#endif
 #if defined(SUPPORT_HOSTDRV)
 	hostdrv_deinitialize();
 #endif
@@ -660,6 +682,21 @@ void pccore_exec(BOOL draw) {
 			/* ANDROID-HOSTDRV: Windows の再起動 (CPU だけのリセット) でも、開いていたファイルを閉じて
 			 * NT 版を初めの状態に戻す (NP21/W と同じ)。でないと前の起動のファイルの表が残る */
 			hostdrvNT_reset();
+#endif
+#if defined(SUPPORT_WAB)
+			/* ANDROID-WAB: CPU だけのリセットでも、画面出力のリレーとウィンドウアクセラレータの解像度を
+			 * 初めに戻す (NP21/W と同じ)。オフのときは何もしない */
+			if (np2wabwnd.ready) {
+				np2wab.relaystateint = np2wab.relaystateext = 0;
+				np2wab_setRelayState(0);
+			}
+#endif
+#if defined(SUPPORT_CL_GD5430)
+			if (np2clvga.enabled) {
+				np2clvga.gd54xxtype = np2clvga.defgd54xxtype;
+				pc98_cirrus_vga_initVRAMWindowAddr();
+				pc98_cirrus_vga_resetresolution();
+			}
 #endif
 		}
 #if !defined(SINGLESTEPONLY)

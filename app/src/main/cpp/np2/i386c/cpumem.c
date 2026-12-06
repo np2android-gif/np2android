@@ -15,6 +15,9 @@
 #include	"memepp.h"
 #include	"vram.h"
 #include	"font/font.h"
+#if defined(SUPPORT_CL_GD5430)
+#include	"wab/cirrus_vga_extern.h"	/* ANDROID-WAB */
+#endif
 
 
 	UINT8	mem[0x200000];
@@ -315,6 +318,73 @@ static const MEMFNF memfnf = {
 #endif
 
 
+
+#if defined(SUPPORT_CL_GD5430)
+/* ANDROID-WAB: NP21/W の memp_mmio_range_add・memp_mmio_range_remove の代わり。
+ * このポートの近道 (拡張メモリを直接読み書きする memp_read32・memp_write32・memp_reads・memp_writes) は
+ * 16MB 未満にしかないので、16MB 未満を 64KB ごとに数える。数が 0 でないところでは近道を使わない。
+ * ウィンドウアクセラレータがオフなら何も登録されず、今までと同じに動く */
+static UINT8 memp_mmioblk[0x100];
+
+void MEMCALL memp_mmio_range_add(UINT32 address, UINT32 leng) {
+
+	UINT32	end;
+
+	if ((!leng) || (address >= 0x01000000)) {
+		return;
+	}
+	end = address + leng - 1;
+	if ((end < address) || (end >= 0x01000000)) {
+		end = 0x00ffffff;
+	}
+	for (address >>= 16, end >>= 16; address <= end; address++) {
+		if (memp_mmioblk[address] != 0xff) {
+			memp_mmioblk[address]++;
+		}
+	}
+}
+
+void MEMCALL memp_mmio_range_remove(UINT32 address, UINT32 leng) {
+
+	UINT32	end;
+
+	if ((!leng) || (address >= 0x01000000)) {
+		return;
+	}
+	end = address + leng - 1;
+	if ((end < address) || (end >= 0x01000000)) {
+		end = 0x00ffffff;
+	}
+	for (address >>= 16, end >>= 16; address <= end; address++) {
+		if (memp_mmioblk[address] != 0) {
+			memp_mmioblk[address]--;
+		}
+	}
+}
+
+static int memp_mmio_range_hit(UINT32 address, UINT32 leng) {
+
+	UINT32	end;
+
+	if (!leng) {
+		return(0);
+	}
+	end = address + leng - 1;
+	if ((end < address) || (end >= 0x01000000)) {
+		end = 0x00ffffff;
+	}
+	if (address >= 0x01000000) {
+		return(0);
+	}
+	for (address >>= 16, end >>= 16; address <= end; address++) {
+		if (memp_mmioblk[address]) {
+			return(1);
+		}
+	}
+	return(0);
+}
+#endif
+
 // ----
 
 REG8 MEMCALL memp_read8(UINT32 address) {
@@ -323,6 +393,58 @@ REG8 MEMCALL memp_read8(UINT32 address) {
 		return(mem[address]);
 	}
 	else {
+#if defined(SUPPORT_CL_GD5430)
+		/* ANDROID-WAB: NP21/W の memp_read8 と同じ (ウィンドウアクセラレータの VRAM 窓・MMIO)。オフのときは何もしない */
+		if(np2clvga.enabled && cirrusvga_opaque && (cirrusvga_wab_46e8 & 0x08)){
+			UINT32 vramWndAddr = np2clvga.VRAMWindowAddr;
+			UINT32 vramWndAddr2 = np2clvga.VRAMWindowAddr2;
+			UINT32 vramWndAddr3 = np2clvga.VRAMWindowAddr3;
+			if(np2clvga.pciLFB_Addr && (address & np2clvga.pciLFB_Mask) == np2clvga.pciLFB_Addr){
+				UINT32 addrofs = address - np2clvga.pciLFB_Addr;
+				if(addrofs < 0x1000000){
+					return cirrus_linear_readb(cirrusvga_opaque, address);
+				}else if( addrofs < 0x1000000 + 0x400000){
+					return cirrus_linear_bitblt_readb(cirrusvga_opaque, address);
+				}else{
+					return 0xff;
+				}
+			}else if(np2clvga.pciMMIO_Addr && (address & np2clvga.pciMMIO_Mask) == np2clvga.pciMMIO_Addr){
+				if(np2clvga.gd54xxtype==CIRRUS_98ID_PCI || ((np2clvga.pciMMIO_Addr & 0xfff00000) != 0xf00000 || !(gdc.analog & ((1 << GDCANALOG_256) | (1 << GDCANALOG_256E)))))
+					return cirrus_mmio_read[0](cirrusvga_opaque, address);
+			}
+			if(np2clvga.gd54xxtype!=CIRRUS_98ID_PCI){
+				if(vramWndAddr){
+					if(vramWndAddr <= address){
+						if(address < vramWndAddr + VRAMWINDOW_SIZE){
+							return cirrus_linear_readb(cirrusvga_opaque, address);
+						}else if(address < vramWndAddr + VRAMWINDOW_SIZE + EXT_WINDOW_SIZE){
+							if(address >= vramWndAddr + VRAMWINDOW_SIZE + EXT_WINDOW_SHFT)
+								return cirrus_linear_readb(cirrusvga_opaque, address);
+						}
+					}
+				}
+				if(vramWndAddr3){
+					UINT32 addr3 = address;
+					if(vramWndAddr3 <= addr3 && addr3 < vramWndAddr3 + VRA3WINDOW_SIZEX && !(gdc.analog & ((1 << GDCANALOG_256) | (1 << GDCANALOG_256E)))){
+						return CIRRUS_VRAMWND3_FUNC_rb(cirrusvga_opaque, addr3);
+					}
+				}
+				if(vramWndAddr2 && (vramWndAddr2 != 0xE0000 || !(gdc.analog & ((1 << GDCANALOG_16) | (1 << GDCANALOG_256) | (1 << GDCANALOG_256E))))){
+					UINT32 addr2 = address;
+					if((vramWndAddr2 & 0xfff00000UL) == 0){
+						UINT32 addrtmp = addr2 & 0xfff80000UL;
+						if(addrtmp == 0xfff80000UL || addrtmp == 0x00f80000UL){
+							// XXX: 0xFFFA0000 - 0xFFFFFFFF or 0xFA0000 - 0xFFFFFF
+							addr2 = addr2 & 0xfffff;
+						}
+					}
+					if((addr2 & CIRRUS_VRAMWINDOW2MASK) == vramWndAddr2){
+						return CIRRUS_VRAMWND2_FUNC_rb(cirrusvga_opaque, addr2);
+					}
+				}
+			}
+		}
+#endif
 		address = address & CPU_ADRSMASK;
 		if (address < USE_HIMEM) {
 			return(memfn0.rd8[address >> 15](address));
@@ -361,6 +483,58 @@ REG16 MEMCALL memp_read16(UINT32 address) {
 		return(LOADINTELWORD(mem + address));
 	}
 	else if ((address + 1) & 0x7fff) {			// non 32kb boundary
+#if defined(SUPPORT_CL_GD5430)
+		/* ANDROID-WAB: NP21/W の memp_read16 と同じ (ウィンドウアクセラレータの VRAM 窓・MMIO)。オフのときは何もしない */
+			if(np2clvga.enabled && cirrusvga_opaque && (cirrusvga_wab_46e8 & 0x08)){
+				UINT32 vramWndAddr = np2clvga.VRAMWindowAddr;
+				UINT32 vramWndAddr2 = np2clvga.VRAMWindowAddr2;
+				UINT32 vramWndAddr3 = np2clvga.VRAMWindowAddr3;
+				if(np2clvga.pciLFB_Addr && (address & np2clvga.pciLFB_Mask) == np2clvga.pciLFB_Addr){
+					UINT32 addrofs = address - np2clvga.pciLFB_Addr;
+					if(addrofs < 0x1000000){
+						return cirrus_linear_readw(cirrusvga_opaque, address);
+					}else if( addrofs < 0x1000000 + 0x400000){
+						return cirrus_linear_bitblt_readw(cirrusvga_opaque, address);
+					}else{
+						return 0xffff;
+					}
+				}else if(np2clvga.pciMMIO_Addr && (address & np2clvga.pciMMIO_Mask) == np2clvga.pciMMIO_Addr){
+					if(np2clvga.gd54xxtype==CIRRUS_98ID_PCI || ((np2clvga.pciMMIO_Addr & 0xfff00000) != 0xf00000 || !(gdc.analog & ((1 << GDCANALOG_256) | (1 << GDCANALOG_256E)))))
+						return cirrus_mmio_read[1](cirrusvga_opaque, address);
+				}
+				if(np2clvga.gd54xxtype!=CIRRUS_98ID_PCI){
+					if(vramWndAddr){
+						if(vramWndAddr <= address){
+							if(address < vramWndAddr + VRAMWINDOW_SIZE){
+								return cirrus_linear_readw(cirrusvga_opaque, address);
+							}else if(address < vramWndAddr + VRAMWINDOW_SIZE + EXT_WINDOW_SIZE){
+								if(address >= vramWndAddr + VRAMWINDOW_SIZE + EXT_WINDOW_SHFT)
+									return cirrus_linear_readw(cirrusvga_opaque, address);
+							}
+						}
+					}
+					if(vramWndAddr3){
+						UINT32 addr3 = address;
+						if(vramWndAddr3 <= addr3 && addr3 < vramWndAddr3 + VRA3WINDOW_SIZEX && !(gdc.analog & ((1 << GDCANALOG_256) | (1 << GDCANALOG_256E)))){
+							return CIRRUS_VRAMWND3_FUNC_rw(cirrusvga_opaque, addr3);
+						}
+					}
+					if(vramWndAddr2 && (vramWndAddr2 != 0xE0000 || !(gdc.analog & ((1 << GDCANALOG_16) | (1 << GDCANALOG_256) | (1 << GDCANALOG_256E))))){
+						UINT32 addr2 = address;
+						if((vramWndAddr2 & 0xfff00000UL) == 0){
+							UINT32 addrtmp = addr2 & 0xfff80000UL;
+							if(addrtmp == 0xfff80000UL || addrtmp == 0x00f80000UL){
+								// XXX: 0xFFFA0000 - 0xFFFFFFFF or 0xFA0000 - 0xFFFFFF
+								addr2 = addr2 & 0xfffff;
+							}
+						}
+						if((addr2 & CIRRUS_VRAMWINDOW2MASK) == vramWndAddr2){
+							return CIRRUS_VRAMWND2_FUNC_rw(cirrusvga_opaque, addr2);
+						}
+					}
+				}
+			}
+#endif
 		address = address & CPU_ADRSMASK;
 		if (address < USE_HIMEM) {
 			return(memfn0.rd16[address >> 15](address));
@@ -406,7 +580,12 @@ UINT32 MEMCALL memp_read32(UINT32 address) {
 	}
 	else if (address >= USE_HIMEM) {
 		pos = address & CPU_ADRSMASK;
-		if ((pos >= USE_HIMEM) && ((pos + 3) < CPU_EXTLIMIT16)) {
+		if ((pos >= USE_HIMEM) && ((pos + 3) < CPU_EXTLIMIT16)
+#if defined(SUPPORT_CL_GD5430)
+			/* ANDROID-WAB: ウィンドウアクセラレータの窓にかかるところは近道を使わず、memp_read16・memp_write16 を通す */
+			&& (!memp_mmioblk[pos >> 16]) && (!memp_mmioblk[(pos + 3) >> 16])
+#endif
+			) {
 			return(LOADINTELDWORD(CPU_EXTMEMBASE + pos));
 		}
 	}
@@ -428,6 +607,79 @@ void MEMCALL memp_write8(UINT32 address, REG8 value) {
 		mem[address] = (UINT8)value;
 	}
 	else {
+#if defined(SUPPORT_CL_GD5430)
+		/* ANDROID-WAB: NP21/W の memp_write8 と同じ (ウィンドウアクセラレータの VRAM 窓・MMIO)。オフのときは何もしない */
+		if(np2clvga.enabled && cirrusvga_opaque && (cirrusvga_wab_46e8 & 0x08)){
+			UINT32 vramWndAddr = np2clvga.VRAMWindowAddr;
+			UINT32 vramWndAddr2 = np2clvga.VRAMWindowAddr2;
+			UINT32 vramWndAddr3 = np2clvga.VRAMWindowAddr3;
+			if(np2clvga.pciLFB_Addr && (address & np2clvga.pciLFB_Mask) == np2clvga.pciLFB_Addr){
+				UINT32 addrofs = address - np2clvga.pciLFB_Addr;
+				if(addrofs < 0x1000000){
+					cirrus_linear_writeb(cirrusvga_opaque, address, value);
+				}else if( addrofs < 0x1000000 + 0x400000){
+					cirrus_linear_bitblt_writeb(cirrusvga_opaque, address, value);
+				}
+				return;
+			}else if(np2clvga.pciMMIO_Addr && (address & np2clvga.pciMMIO_Mask) == np2clvga.pciMMIO_Addr){
+				cirrus_mmio_write[0](cirrusvga_opaque, address, value);
+				if(np2clvga.gd54xxtype==CIRRUS_98ID_PCI)
+					return;
+			}
+			//if(TEST_START_ADDR < address && address <= TEST_END_ADDR){
+			//	printf("%d: %d\n", address, value);
+			//}
+#if defined(SUPPORT_VGA_MODEX)
+			// PC/AT互換機 標準VGA相当 書き込み限定で許可
+			if(np2clvga.modex && vramWndAddr3==0xa0000){
+				UINT32 addr3 = address;
+				if(vramWndAddr3 <= addr3 && addr3 < vramWndAddr3 + VRA3WINDOW_SIZEX){
+					cirrus_vga_mem_writeb(cirrusvga_opaque, addr3, value);
+					vramWndAddr3 = 0;
+				}
+			}
+#endif
+			if(np2clvga.gd54xxtype!=CIRRUS_98ID_PCI){
+				if(vramWndAddr){
+					if(vramWndAddr <= address){
+						if(address < vramWndAddr + VRAMWINDOW_SIZE){
+							g_cirrus_linear_write[0](cirrusvga_opaque, address, value);
+							return;
+						}else if(address < vramWndAddr + VRAMWINDOW_SIZE + EXT_WINDOW_SIZE){
+							if(address >= vramWndAddr + VRAMWINDOW_SIZE + EXT_WINDOW_SHFT){
+								g_cirrus_linear_write[0](cirrusvga_opaque, address, value);
+								return;
+							}
+						}
+					}
+				}
+				if(vramWndAddr3){
+					UINT32 addr3 = address;
+					if(vramWndAddr3 <= addr3 && addr3 < vramWndAddr3 + VRA3WINDOW_SIZEX){
+						CIRRUS_VRAMWND3_FUNC_wb(cirrusvga_opaque, addr3, value);
+						//TRACEOUT(("mem (write8): %x", address));
+						//if(!(gdc.analog & ((1 << GDCANALOG_256) | (1 << GDCANALOG_256E))))
+						//	return;
+					}
+				}
+				if(vramWndAddr2 && (vramWndAddr2 != 0xE0000 || !(gdc.analog & ((1 << GDCANALOG_16) | (1 << GDCANALOG_256) | (1 << GDCANALOG_256E))))){
+					UINT32 addr2 = address;
+					if((vramWndAddr2 & 0xfff00000UL) == 0){
+						UINT32 addrtmp = addr2 & 0xfff80000UL;
+						if(addrtmp == 0xfff80000UL || addrtmp == 0x00f80000UL){
+							// XXX: 0xFFFA0000 - 0xFFFFFFFF or 0xFA0000 - 0xFFFFFF
+							addr2 = addr2 & 0xfffff;
+						}
+					}
+					if((addr2 & CIRRUS_VRAMWINDOW2MASK) == vramWndAddr2){
+						CIRRUS_VRAMWND2_FUNC_wb(cirrusvga_opaque, addr2, value);
+						//if((vramWndAddr2 != 0xE0000 || !(gdc.analog & ((1 << GDCANALOG_16) | (1 << GDCANALOG_256) | (1 << GDCANALOG_256E)))) && !(gdc.display & (1 << GDCDISP_31))) 
+						//	return;
+					}
+				}
+			}
+		}
+#endif
 		address = address & CPU_ADRSMASK;
 		if (address < USE_HIMEM) {
 			memfn0.wr8[address >> 15](address, value);
@@ -462,6 +714,79 @@ void MEMCALL memp_write16(UINT32 address, REG16 value) {
 		STOREINTELWORD(mem + address, value);
 	}
 	else if ((address + 1) & 0x7fff) {			// non 32kb boundary
+#if defined(SUPPORT_CL_GD5430)
+		/* ANDROID-WAB: NP21/W の memp_write16 と同じ (ウィンドウアクセラレータの VRAM 窓・MMIO)。オフのときは何もしない */
+			if(np2clvga.enabled && cirrusvga_opaque && (cirrusvga_wab_46e8 & 0x08)){
+				UINT32 vramWndAddr = np2clvga.VRAMWindowAddr;
+				UINT32 vramWndAddr2 = np2clvga.VRAMWindowAddr2;
+				UINT32 vramWndAddr3 = np2clvga.VRAMWindowAddr3;
+				if(np2clvga.pciLFB_Addr && (address & np2clvga.pciLFB_Mask) == np2clvga.pciLFB_Addr){
+					UINT32 addrofs = address - np2clvga.pciLFB_Addr;
+					if(addrofs < 0x1000000){
+						cirrus_linear_writew(cirrusvga_opaque, address, value);
+					}else if( addrofs < 0x1000000 + 0x400000){
+						cirrus_linear_bitblt_writew(cirrusvga_opaque, address, value);
+					}
+					return;
+				}else if(np2clvga.pciMMIO_Addr && (address & np2clvga.pciMMIO_Mask) == np2clvga.pciMMIO_Addr){
+					cirrus_mmio_write[1](cirrusvga_opaque, address, value);
+					if(np2clvga.gd54xxtype==CIRRUS_98ID_PCI)
+						return;
+				}
+				//if(TEST_START_ADDR < address && address <= TEST_END_ADDR){
+				//	printf("%d: %d\n", address, value);
+				//}
+#if defined(SUPPORT_VGA_MODEX)
+				// PC/AT互換機 標準VGA相当 書き込み限定で許可
+				if(np2clvga.modex && vramWndAddr3==0xa0000){
+					UINT32 addr3 = address;
+					if(vramWndAddr3 <= addr3 && addr3 < vramWndAddr3 + VRA3WINDOW_SIZEX){
+						cirrus_vga_mem_writew(cirrusvga_opaque, addr3, value);
+						vramWndAddr3 = 0;
+					}
+				}
+#endif
+				if(np2clvga.gd54xxtype!=CIRRUS_98ID_PCI){
+					if(vramWndAddr){
+						if(vramWndAddr <= address){
+							if(address < vramWndAddr + VRAMWINDOW_SIZE){
+								g_cirrus_linear_write[1](cirrusvga_opaque, address, value);
+								return;
+							}else if(address < vramWndAddr + VRAMWINDOW_SIZE + EXT_WINDOW_SIZE){
+								if(address >= vramWndAddr + VRAMWINDOW_SIZE + EXT_WINDOW_SHFT){
+									g_cirrus_linear_write[1](cirrusvga_opaque, address, value);
+									return;
+								}
+							}
+						}
+					}
+					if(vramWndAddr3){
+						UINT32 addr3 = address;
+						if(vramWndAddr3 <= addr3 && addr3 < vramWndAddr3 + VRA3WINDOW_SIZEX){
+							CIRRUS_VRAMWND3_FUNC_ww(cirrusvga_opaque, addr3, value);
+							//TRACEOUT(("mem (write16): %x", address));
+							//if(!(gdc.analog & ((1 << GDCANALOG_256) | (1 << GDCANALOG_256E))))
+							//	return;
+						}
+					}
+					if(vramWndAddr2 && (vramWndAddr2 != 0xE0000 || !(gdc.analog & ((1 << GDCANALOG_16) | (1 << GDCANALOG_256) | (1 << GDCANALOG_256E))))){
+						UINT32 addr2 = address;
+						if((vramWndAddr2 & 0xfff00000UL) == 0){
+							UINT32 addrtmp = addr2 & 0xfff80000UL;
+							if(addrtmp == 0xfff80000UL || addrtmp == 0x00f80000UL){
+								// XXX: 0xFFFA0000 - 0xFFFFFFFF or 0xFA0000 - 0xFFFFFF
+								addr2 = addr2 & 0xfffff;
+							}
+						}
+						if((addr2 & CIRRUS_VRAMWINDOW2MASK) == vramWndAddr2){
+							CIRRUS_VRAMWND2_FUNC_ww(cirrusvga_opaque, addr2, value);
+							//if((vramWndAddr2 != 0xE0000 || !(gdc.analog & ((1 << GDCANALOG_16) | (1 << GDCANALOG_256) | (1 << GDCANALOG_256E)))) && !(gdc.display & (1 << GDCDISP_31))) 
+							//	return;
+						}
+					}
+				}
+			}
+#endif
 		address = address & CPU_ADRSMASK;
 		if (address < USE_HIMEM) {
 			memfn0.wr16[address >> 15](address, value);
@@ -504,7 +829,12 @@ void MEMCALL memp_write32(UINT32 address, UINT32 value) {
 	}
 	else if (address >= USE_HIMEM) {
 		pos = address & CPU_ADRSMASK;
-		if ((pos >= USE_HIMEM) && ((pos + 3) < CPU_EXTLIMIT16)) {
+		if ((pos >= USE_HIMEM) && ((pos + 3) < CPU_EXTLIMIT16)
+#if defined(SUPPORT_CL_GD5430)
+			/* ANDROID-WAB: ウィンドウアクセラレータの窓にかかるところは近道を使わず、memp_read16・memp_write16 を通す */
+			&& (!memp_mmioblk[pos >> 16]) && (!memp_mmioblk[(pos + 3) >> 16])
+#endif
+			) {
 			STOREINTELDWORD(CPU_EXTMEMBASE + pos, value);
 			return;
 		}
@@ -532,7 +862,12 @@ void MEMCALL memp_reads(UINT32 address, void *dat, UINT leng) {
 		return;
 	}
 	address = address & CPU_ADRSMASK;
-	if ((address >= USE_HIMEM) && (address < CPU_EXTLIMIT16)) {
+	if ((address >= USE_HIMEM) && (address < CPU_EXTLIMIT16)
+#if defined(SUPPORT_CL_GD5430)
+		/* ANDROID-WAB: ウィンドウアクセラレータの窓にかかるところは近道を使わず、memp_read8・memp_write8 を通す */
+		&& !memp_mmio_range_hit(address, leng)
+#endif
+		) {
 		diff = CPU_EXTLIMIT16 - address;
 		if (diff >= leng) {
 			CopyMemory(dat, CPU_EXTMEMBASE + address, leng);
@@ -561,7 +896,12 @@ void MEMCALL memp_writes(UINT32 address, const void *dat, UINT leng) {
 		return;
 	}
 	address = address & CPU_ADRSMASK;
-	if ((address >= USE_HIMEM) && (address < CPU_EXTLIMIT16)) {
+	if ((address >= USE_HIMEM) && (address < CPU_EXTLIMIT16)
+#if defined(SUPPORT_CL_GD5430)
+		/* ANDROID-WAB: ウィンドウアクセラレータの窓にかかるところは近道を使わず、memp_read8・memp_write8 を通す */
+		&& !memp_mmio_range_hit(address, leng)
+#endif
+		) {
 		diff = CPU_EXTLIMIT16 - address;
 		if (diff >= leng) {
 			CopyMemory(CPU_EXTMEMBASE + address, dat, leng);

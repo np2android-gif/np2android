@@ -161,6 +161,16 @@ struct tagNP2Config
 	UINT8	sndwssid;
 	UINT8	sndwssdma;
 	UINT8	sndwssirq;
+
+#if defined(SUPPORT_CL_GD5430)
+	/* ANDROID-WAB: ウィンドウアクセラレータ。NP21/W と同じ名前 (USEGD5430・GD5430TYPE ほか)。
+	 * usegd5430 は使うか (リセットで反映される、既定は 0)、gd5430type は機種 (0x5B = PC-9821Xe10 内蔵) */
+	UINT8	usegd5430;
+	UINT16	gd5430type;
+	UINT8	gd5430fakecur;
+	UINT8	gd5430melofs;
+	UINT8	ga98nb_bigscrn_ex;
+#endif
 };
 typedef struct tagNP2Config  NP2CFG;		/*!< The define of config */
 

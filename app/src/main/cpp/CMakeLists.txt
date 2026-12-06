@@ -61,12 +61,17 @@ if(NP2_IA32)
         ${NP2}/i386c/ia32/instructions/*.c
         # x11 版と同じく FPU はダミー実装 (fpemul.c は USE_FPU 前提で未検証)
         ${NP2}/i386c/ia32/instructions/fpu/fpdummy.c
+        # ANDROID-WAB: ウィンドウアクセラレータ (PC-9821Xe10 内蔵 CL-GD5430)。NP21/W の wab/ から
+        # Cirrus のエミュレーション (QEMU 由来、MIT) と wab.c (修正 BSD) だけを取り込んだ
+        ${NP2}/wab/cirrus_vga.c
+        ${NP2}/wab/wab.c
     )
     set(NP2_CPU_INCLUDES
         ${NP2}/i386c
         ${NP2}/i386c/ia32
         ${NP2}/i386c/ia32/instructions
         ${NP2}/i386c/ia32/instructions/fpu
+        ${NP2}/wab
     )
     # IA32_REBOOT_ON_PANIC: ia32_panic (トリプルフォルトなど) でアプリを終了せずにリセットする
     # (np2kai と同じ定義。Android 向けの処理は interface.c の ANDROID-CPU)

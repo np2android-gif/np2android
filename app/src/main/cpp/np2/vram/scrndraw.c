@@ -6,6 +6,9 @@
 #include	"sdraw.h"
 #include	"dispsync.h"
 #include	"palettes.h"
+#if defined(SUPPORT_WAB)
+#include	"wab/wab.h"		/* ANDROID-WAB */
+#endif
 
 
 	UINT8	renewal_line[SURFACE_HEIGHT];
@@ -139,6 +142,13 @@ const SDRAWFN	*sdrawfn;
 	}
 
 	ret = 0;
+#if defined(SUPPORT_WAB)
+	/* ANDROID-WAB: 画面出力のリレーがウィンドウアクセラレータ側なら、その画面を描画先のバッファに描く
+	 * (NP21/W と同じ場所)。画面への表示はまだしないので、98 の画面はこのまま描く */
+	if (np2wab.relay & 0x3) {
+		np2wab_drawframe();
+	}
+#endif
 	surf = scrnmng_surflock();
 	if (surf == NULL) {
 		goto sddr_exit1;
