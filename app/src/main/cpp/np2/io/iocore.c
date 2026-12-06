@@ -588,6 +588,86 @@ REG8 IOINPCALL iocore_inp8(UINT port) {
 	return(ret);
 }
 
+#if defined(SUPPORT_CL_GD5430)
+/* ANDROID-WAB: NP21/W の iocore_out16・iocore_inp16・iocore_out32・iocore_inp32 に入っている
+ * ウィンドウアクセラレータの分かれ目 (中身は NP21/W と同じ)。オフのときに速い経路が重くならないよう、関数として外に出した。
+ * 書く関数は当たったら 1、iocore_wab_inp16 は当たったら値 (0 以上)・外れたら -1、
+ * iocore_wab_inp32 は当たったら 32 ビット目を立てた値・外れたら 0 を返す */
+#if defined(__GNUC__)
+#define WAB_UNLIKELY(x)	__builtin_expect(!!(x), 0)
+#define NOINLINE		__attribute__((noinline))
+#else
+#define WAB_UNLIKELY(x)	(x)
+#define NOINLINE
+#endif
+
+static int NOINLINE iocore_wab_out16(UINT port, REG16 dat) {
+
+	if (np2clvga.enabled && cirrusvga_opaque) {
+		if ((np2clvga.gd54xxtype & CIRRUS_98ID_WABMASK) == CIRRUS_98ID_WAB || (np2clvga.gd54xxtype & CIRRUS_98ID_GA98NBMASK) == CIRRUS_98ID_GA98NBIC) {
+			if (pc98_cirrus_isWABport(port)) {
+				cirrusvga_ioport_write_wrap16(port, (UINT16)dat);
+				return(1);
+			}
+		}
+		else if (np2clvga.gd54xxtype <= 0xff) {
+			if (port == 0xc44) {
+				if (dat == 0xffff) {
+					pc98_cirrus_vga_setVRAMWindowAddr3(0);
+				}
+				else {
+					pc98_cirrus_vga_setVRAMWindowAddr3(((UINT32)dat) << 16);
+				}
+				return(1);
+			}
+		}
+	}
+	return(0);
+}
+
+static SINT32 NOINLINE iocore_wab_inp16(UINT port) {
+
+	if (np2clvga.enabled && cirrusvga_opaque) {
+		if ((np2clvga.gd54xxtype & CIRRUS_98ID_WABMASK) == CIRRUS_98ID_WAB || (np2clvga.gd54xxtype & CIRRUS_98ID_GA98NBMASK) == CIRRUS_98ID_GA98NBIC) {
+			if (pc98_cirrus_isWABport(port)) {
+				return((SINT32)(UINT16)(cirrusvga_ioport_read_wrap16(port)));
+			}
+		}
+		else if (np2clvga.gd54xxtype <= 0xff) {
+			if (port == 0xc44) {
+				return((SINT32)(UINT16)((REG16)(np2clvga.VRAMWindowAddr3 >> 16)));
+			}
+		}
+	}
+	return(-1);
+}
+
+static int NOINLINE iocore_wab_out32(UINT port, UINT32 dat) {
+
+	if (np2clvga.enabled && cirrusvga_opaque) {
+		if ((np2clvga.gd54xxtype & CIRRUS_98ID_WABMASK) == CIRRUS_98ID_WAB || (np2clvga.gd54xxtype & CIRRUS_98ID_GA98NBMASK) == CIRRUS_98ID_GA98NBIC) {
+			if (pc98_cirrus_isWABport(port)) {
+				cirrusvga_ioport_write_wrap32(port, dat);
+				return(1);
+			}
+		}
+	}
+	return(0);
+}
+
+static UINT64 NOINLINE iocore_wab_inp32(UINT port) {
+
+	if (np2clvga.enabled && cirrusvga_opaque) {
+		if ((np2clvga.gd54xxtype & CIRRUS_98ID_WABMASK) == CIRRUS_98ID_WAB || (np2clvga.gd54xxtype & CIRRUS_98ID_GA98NBMASK) == CIRRUS_98ID_GA98NBIC) {
+			if (pc98_cirrus_isWABport(port)) {
+				return(((UINT64)1 << 32) | (UINT32)(cirrusvga_ioport_read_wrap32(port)));
+			}
+		}
+	}
+	return(0);
+}
+#endif
+
 void IOOUTCALL iocore_out16(UINT port, REG16 dat) {
 
 	IOFUNC	iof;
@@ -602,24 +682,8 @@ void IOOUTCALL iocore_out16(UINT port, REG16 dat) {
 #endif
 #if defined(SUPPORT_CL_GD5430)
 	/* ANDROID-WAB: NP21/W と同じ。オフ (np2clvga.enabled == 0) のときは何もしない */
-	if (np2clvga.enabled && cirrusvga_opaque) {
-		if ((np2clvga.gd54xxtype & CIRRUS_98ID_WABMASK) == CIRRUS_98ID_WAB || (np2clvga.gd54xxtype & CIRRUS_98ID_GA98NBMASK) == CIRRUS_98ID_GA98NBIC) {
-			if (pc98_cirrus_isWABport(port)) {
-				cirrusvga_ioport_write_wrap16(port, (UINT16)dat);
-				return;
-			}
-		}
-		else if (np2clvga.gd54xxtype <= 0xff) {
-			if (port == 0xc44) {
-				if (dat == 0xffff) {
-					pc98_cirrus_vga_setVRAMWindowAddr3(0);
-				}
-				else {
-					pc98_cirrus_vga_setVRAMWindowAddr3(((UINT32)dat) << 16);
-				}
-				return;
-			}
-		}
+	if ((WAB_UNLIKELY(np2clvga.enabled)) && (iocore_wab_out16(port, dat))) {
+		return;
 	}
 #endif
 	if ((port & 0xfff1) == 0x04a0) {
@@ -660,16 +724,10 @@ REG16 IOINPCALL iocore_inp16(UINT port) {
 #endif
 #if defined(SUPPORT_CL_GD5430)
 	/* ANDROID-WAB: NP21/W と同じ */
-	if (np2clvga.enabled && cirrusvga_opaque) {
-		if ((np2clvga.gd54xxtype & CIRRUS_98ID_WABMASK) == CIRRUS_98ID_WAB || (np2clvga.gd54xxtype & CIRRUS_98ID_GA98NBMASK) == CIRRUS_98ID_GA98NBIC) {
-			if (pc98_cirrus_isWABport(port)) {
-				return(cirrusvga_ioport_read_wrap16(port));
-			}
-		}
-		else if (np2clvga.gd54xxtype <= 0xff) {
-			if (port == 0xc44) {
-				return((REG16)(np2clvga.VRAMWindowAddr3 >> 16));
-			}
+	if (WAB_UNLIKELY(np2clvga.enabled)) {
+		SINT32 val = iocore_wab_inp16(port);
+		if (val >= 0) {
+			return((REG16)val);
 		}
 	}
 #endif
@@ -715,13 +773,8 @@ void IOOUTCALL iocore_out32(UINT port, UINT32 dat) {
 #endif
 #if defined(SUPPORT_CL_GD5430)
 	/* ANDROID-WAB: NP21/W と同じ */
-	if (np2clvga.enabled && cirrusvga_opaque) {
-		if ((np2clvga.gd54xxtype & CIRRUS_98ID_WABMASK) == CIRRUS_98ID_WAB || (np2clvga.gd54xxtype & CIRRUS_98ID_GA98NBMASK) == CIRRUS_98ID_GA98NBIC) {
-			if (pc98_cirrus_isWABport(port)) {
-				cirrusvga_ioport_write_wrap32(port, dat);
-				return;
-			}
-		}
+	if ((WAB_UNLIKELY(np2clvga.enabled)) && (iocore_wab_out32(port, dat))) {
+		return;
 	}
 #endif
 	iocore_out16(port, (UINT16)dat);
@@ -740,11 +793,10 @@ UINT32 IOINPCALL iocore_inp32(UINT port) {
 #endif
 #if defined(SUPPORT_CL_GD5430)
 	/* ANDROID-WAB: NP21/W と同じ */
-	if (np2clvga.enabled && cirrusvga_opaque) {
-		if ((np2clvga.gd54xxtype & CIRRUS_98ID_WABMASK) == CIRRUS_98ID_WAB || (np2clvga.gd54xxtype & CIRRUS_98ID_GA98NBMASK) == CIRRUS_98ID_GA98NBIC) {
-			if (pc98_cirrus_isWABport(port)) {
-				return(cirrusvga_ioport_read_wrap32(port));
-			}
+	if (WAB_UNLIKELY(np2clvga.enabled)) {
+		UINT64 val = iocore_wab_inp32(port);
+		if (val >> 32) {
+			return((UINT32)val);
 		}
 	}
 #endif

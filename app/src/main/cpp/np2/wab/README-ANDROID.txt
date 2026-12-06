@@ -34,12 +34,16 @@ Android 向けの変更 (変更箇所には ANDROID-WAB の印を付けている
 
 io/iocore.c
   - iocore_out16・iocore_inp16 に 0C44h (VRAM 窓の番地) を、16・32 ビットに MELCO WAB のポートを、
-    NP21/W と同じ形で足した。
+    NP21/W と同じ中身で足した。中身は iocore_wab_out16 などの関数として外に出し、オンのときだけ呼ぶ。
   - NP21/W の iocore_detachout・iocore_detachinp を足した (Cirrus が I/O を外すのに使う)。
 
 i386c/cpumem.c
   - memp_read8・16、memp_write8・16 に、NP21/W と同じ VRAM 窓・MMIO の分かれ目を足した
     (GDC の 256 色のビットの意味は xnp2 も同じ)。
+    NP21/W は分かれ目を関数の中に書いているが、そのままでは clang がメイン メモリを読み書きする速い経路にも
+    スタック フレームを作り、オフのときでも W2K の起動が 5% ほど遅くなった。そこで、分かれ目の中身
+    (NP21/W と同じ) を memp_wab_read8 などに外に出し、元の関数を memp_read8_main などにして、
+    memp_read8 などはオンで分かれ目にかかるときだけ memp_read8_wab などを呼ぶようにした。
   - NP21/W の memp_mmio_range_add・memp_mmio_range_remove は、NP21/W の速い経路の表に、
     直接読み書きしてはいけない範囲を登録するもの。このポートの速い経路は、拡張メモリを直接読み書きする
     memp_read32・memp_write32・memp_reads・memp_writes (16MB 未満) だけなので、16MB 未満を 64KB ごとに
