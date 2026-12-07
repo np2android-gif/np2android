@@ -158,5 +158,9 @@ static const SFENTRY np2tbl[] = {
 	/* ANDROID-HOSTDRV: Windows NT host drive (NP21/W). Written only while it is enabled (statsave.c) */
 	{"HOSTDRVNT",	0,	STATFLAG_HDRVNT,NULL,			0},
 #endif
+#if defined(SUPPORT_CL_GD5430)
+	/* ANDROID-WAB: window accelerator (CL-GD5430). Written only while it is enabled (statsave.c) */
+	{"WAB",			0,	STATFLAG_WAB,	NULL,			0},
+#endif
 	{"TERMINATE",	0,	STATFLAG_TERM,	NULL,			0}};
 

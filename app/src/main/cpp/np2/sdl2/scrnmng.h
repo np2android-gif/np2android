@@ -18,6 +18,9 @@ void scrnmng_setwidth(int posx, int width);
 #define scrnmng_setextend(e)
 void scrnmng_setheight(int posy, int height);
 int scrnmng_getdispheight(void);
+int scrnmng_getdispwidth(void);
+void scrnmng_bltwab(void);			/* ANDROID-WAB */
+void scrnmng_leavewab(void);		/* ANDROID-WAB */
 const SCRNSURF *scrnmng_surflock(void);
 void scrnmng_surfunlock(const SCRNSURF *surf);
 

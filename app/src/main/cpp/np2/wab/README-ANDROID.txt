@@ -61,6 +61,8 @@ wab.c・wab.h
     Windows の HDC・HBITMAP、ini の読み書き (wabwin_readini など)、BMP 保存、リレーの音、NPDISP・GA-1280A。
   - 描画は同期 (vram/scrndraw.c の scrndraw_draw から np2wab_drawframe を呼ぶ)。描画先は
     np2wabwnd.pBuffer (32bit、curWidth × curHeight)。バッファはオンのときだけ取る。
+  - np2wab_drawframe は、描画関数が「変わった」と返したときだけ sdl2/scrnmng.c の scrnmng_bltwab で
+    画面に出す。描き直しを頼まれたとき (np2wab_forceupdate) は paletteChanged を立てて全体を描かせる。
     大きさの上限は 1280×1024 (NP21/W は 4096×4096)。
   - NP2WAB (np2wab) の形は NP21/W と同じにしてある。
 
@@ -69,12 +71,27 @@ cirrus_vga.c・cirrus_vga.h・cirrus_vga_extern.h
   - int8_t などを自前で typedef していたのをやめ、<stdint.h> のものを使う (uint16_t_・uint32_t_ だけ残す)。
   - struct DisplayState を先に宣言した (clang では、宣言の前に関数ポインタの引数に書くと型が合わない)。
   - リセットで描画先 (Windows の hDCBuf) を消す BitBlt を、_WIN32 のときだけにした。
-  - 画面の絵を作る cirrusvga_drawGraphic は、Windows (_WIN32) と GTK (NP2_X11) の部分が外れるので、
-    今はまだ絵を作らない。画面への表示は、この先で Android 用に書く。
+  - 画面の絵を作る cirrusvga_drawGraphic に、Android 用 (__ANDROID__) の部分を足した。Windows では GDI に
+    任せている色の変換 (8 ビットはパレット、15・16・24・32 ビット) と、ハードウェアカーソル (32×32・64×64) の
+    重ね合わせを、pBuffer (0x00RRGGBB) に書く。Windows (_WIN32) と GTK (NP2_X11) の部分はそのまま。
+    NP2kai の汎用の部分は参考に読んだだけで、コードは取り込んでいない。
+  - pc98_cirrus_vga_save は書いた長さを返すようにした (statsave.c が節の大きさに使う)。
+  - pc98_cirrus_vga_load の終わりで、メモリの近道を使わない範囲 (i386c/cpumem.c) を作り直す。
   - 「cirrusvga_updated も palette も vramoffs も変わっていなければ描かない」の行は、NP21/W rev107 では
     生きている (コメントにしているのは NP2kai)。元のままにしてある。
 
-まだしていないこと
-  - ウィンドウアクセラレータの画面の表示 (リレーが切り替わっても 98 の画面のまま)。
-  - オンのときのステートの保存。今は、オンのままステートをロードすると、ウィンドウアクセラレータは
-    リセットしたときの状態から始まる。
+画面への表示 (sdl2/scrnmng.c・vram/scrndraw.c・pccore.c・port/taskmng.c)
+  - リレーがウィンドウアクセラレータ側の間は、pccore.c の drawscreen が 98 の画面を作らず、毎フレーム
+    scrndraw_draw を呼ぶ (NP21/W と同じ)。scrndraw_draw は np2wab_drawframe を呼んで戻る。
+  - アクセラレータの画面は、98 の画面 (640×480) とは別のテクスチャに、その解像度で置く。解像度が変わったら
+    テクスチャを作り直し、SDL の論理サイズもその解像度にする (縦画面では高さを幅の 3/4 以上にする)。
+  - リレーが 98 の画面に戻ったら、テクスチャを捨て、98 の画面を全部描き直す。
+  - メニューを開いている間は、アクセラレータの画面を 640×480 に縮めて 98 の描画面に写し、その上に
+    メニューを重ねる (メニューの座標は今までどおり 640×480)。閉じたら描き直して出す。
+  - タッチの移動量の換算は、画面に出している幅と高さ (scrnmng_getdispwidth・scrnmng_getdispheight) を使う。
+
+ステート (statsave.c・statsave.tbl)
+  - オンのときだけ "WAB" の節 (np2wab・np2clvga・pc98_cirrus_vga_save の中身) を書く。オフのときは書かない
+    ので、ステートは今までの版と同じになる。
+  - "WAB" の節があるステートは、オフの今は読まない (statsave_check が警告を返し、互換が無い扱いになる)。
+  - オンの今に "WAB" の節の無いステートを読むと、ウィンドウアクセラレータはリセットしたときの状態になる。

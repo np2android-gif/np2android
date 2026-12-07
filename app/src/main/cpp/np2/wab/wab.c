@@ -20,6 +20,7 @@
 #include "pccore.h"
 #include "iocore.h"
 #include "soundmng.h"
+#include "scrnmng.h"
 #include "wab.h"
 #if defined(SUPPORT_CL_GD5430)
 #include "cirrus_vga_extern.h"
@@ -130,11 +131,16 @@ void np2wab_drawframe(void)
 	if (!np2wabwnd.ready || (np2wab.relay & 0x3) == 0 || np2wabwnd.pBuffer == NULL) {
 		return;
 	}
-	drawFrameFunc = np2wabwnd.drawframe;
-	if (drawFrameFunc != NULL) {
-		drawFrameFunc();
+	// ANDROID-WAB: 描き直しを頼まれていたら、変化が無くても全体を描かせる
+	if (np2wab_forceupdateflag) {
+		np2wab.paletteChanged = 1;
+		np2wab_forceupdateflag = 0;
 	}
-	np2wab_forceupdateflag = 0;
+	drawFrameFunc = np2wabwnd.drawframe;
+	if (drawFrameFunc != NULL && drawFrameFunc()) {
+		// ANDROID-WAB: 変わったときだけ画面に出す
+		scrnmng_bltwab();
+	}
 }
 
 /**
@@ -164,6 +170,7 @@ void np2wab_init(void)
 	np2wabwnd.pBuffer = NULL;
 	np2wabwnd.curWidth = 0;
 	np2wabwnd.curHeight = 0;
+	np2wabwnd.shown = 0;
 }
 
 // リセット時に呼ばれる

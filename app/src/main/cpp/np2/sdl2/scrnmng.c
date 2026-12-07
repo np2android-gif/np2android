@@ -7,6 +7,10 @@
 #include	"vramhdl.h"
 #include	"menubase.h"
 #include	<android/log.h>		/* ANDROID-SCRN */
+#if defined(SUPPORT_WAB)
+#include	"pccore.h"
+#include	"wab/wab.h"			/* ANDROID-WAB */
+#endif
 
 static SDL_Window *s_sdlWindow;
 static SDL_Renderer *s_renderer;
@@ -43,6 +47,28 @@ static	int			s_disph = 400;
 static	int			s_logh = 400;		/* SDL の論理サイズの高さ (400 か 480) */
 static	int			s_outw = 0;			/* ANDROID-SCRN: 論理サイズを決めたときの描く先の幅と高さ */
 static	int			s_outh = 0;
+static	int			s_logw = 640;		/* ANDROID-WAB: SDL の論理サイズの幅 */
+
+#if defined(SUPPORT_WAB)
+/*
+ * ANDROID-WAB: ウィンドウアクセラレータの画面は、98 の画面 (s_texture、640x480) とは別のテクスチャに
+ * その解像度 (640x480 から 1280x1024) で置き、出している間は論理サイズもその解像度にする。
+ * 描くのも出すのも SDL_main のスレッド (エミュレーションと同じ) なので、作り直しはここで行う。
+ */
+static	SDL_Texture	*s_wabtex;
+static	int			s_wabtexw;			/* テクスチャの大きさ */
+static	int			s_wabtexh;
+static	int			s_wabw;				/* 出している絵の大きさ */
+static	int			s_wabh;
+
+static void wab_shrinktovram(void);
+
+/* アクセラレータの画面を出しているか (メニューを開いている間は 98 の描画面に縮めて出す) */
+static BOOL wab_showing(void) {
+
+	return((np2wabwnd.shown) && (s_wabtex != NULL) && (menuvram == NULL));
+}
+#endif
 
 typedef struct {
 	int		xalign;
@@ -195,7 +221,23 @@ void scrnmng_setheight(int posy, int height) {
 /* ANDROID-SCRN: 画面に出している高さ (400 か 480)。タッチの移動量の換算 (port/taskmng.c) に使う */
 int scrnmng_getdispheight(void) {
 
+#if defined(SUPPORT_WAB)
+	if (wab_showing()) {
+		return(s_wabh);		/* ANDROID-WAB */
+	}
+#endif
 	return(s_disph);
+}
+
+/* ANDROID-WAB: 画面に出している幅 (98 の画面は 640、アクセラレータの画面はその解像度) */
+int scrnmng_getdispwidth(void) {
+
+#if defined(SUPPORT_WAB)
+	if (wab_showing()) {
+		return(s_wabw);
+	}
+#endif
+	return(scrnmng.width);
 }
 
 /* ANDROID-SCRN: 描画面のうち、ゲストが使う高さの分だけを画面に出す。メニューを開いている間は
@@ -207,40 +249,65 @@ int scrnmng_getdispheight(void) {
 static void present(void) {
 
 	SDL_Rect	rect;
+	SDL_Texture	*tex;
 	int			h;
 	int			ww;
 	int			wh;
+	int			srcw;
+	int			srch;
+	int			logw;
 	int			logh;
 
-	if (menuvram == NULL) {
-		h = (scrnstat.height > 400) ? 480 : 400;
-		if (h != s_disph) {
-			s_disph = h;
+	tex = s_texture;
+	srcw = scrnmng.width;
+#if defined(SUPPORT_WAB)
+	if (wab_showing()) {
+		/* ANDROID-WAB: アクセラレータの画面をその解像度のまま出す */
+		tex = s_wabtex;
+		srcw = s_wabw;
+		srch = s_wabh;
+	}
+	else
+#endif
+	{
+		if (menuvram == NULL) {
+			h = (scrnstat.height > 400) ? 480 : 400;
+			if (h != s_disph) {
+				s_disph = h;
+			}
 		}
+		srch = s_disph;
 	}
 	ww = 0;
 	wh = 0;
 	SDL_GetRendererOutputSize(s_renderer, &ww, &wh);
-	logh = ((ww > 0) && (wh * scrnmng.width >= ww * 480)) ? 480 : s_disph;
+	/* ANDROID-WAB: 縦長の窓では、論理サイズの高さを幅の 3/4 以上にして絵を上に寄せる
+	   (98 の画面では今までどおり 640x480) */
+	logw = srcw;
+	logh = srch;
+	if ((ww > 0) && (wh * 4 >= ww * 3) && (logh < (srcw * 3 / 4))) {
+		logh = srcw * 3 / 4;
+	}
 	/* ANDROID-SCRN: 描く先の大きさが変わったときも設定し直す。起動の直後は窓が一度縦いっぱい
 	   (キーボードの分を引く前) で作られてから縮む。その知らせを SDL が取りこぼすと、絵が縦いっぱいの
 	   窓の真ん中に置かれたまま残り、下にずれる */
-	if ((logh != s_logh) || (ww != s_outw) || (wh != s_outh)) {
-		if ((ww != s_outw) || (wh != s_outh)) {
+	if ((logw != s_logw) || (logh != s_logh) || (ww != s_outw) || (wh != s_outh)) {
+		if ((ww != s_outw) || (wh != s_outh) || (logw != s_logw)) {
 			__android_log_print(ANDROID_LOG_INFO, "NP2SCRN", "output %dx%d -> %dx%d, logical %dx%d",
-								s_outw, s_outh, ww, wh, scrnmng.width, logh);
+								s_outw, s_outh, ww, wh, logw, logh);
 		}
+		s_logw = logw;
 		s_logh = logh;
 		s_outw = ww;
 		s_outh = wh;
-		SDL_RenderSetLogicalSize(s_renderer, scrnmng.width, logh);
+		SDL_RenderSetLogicalSize(s_renderer, logw, logh);
 	}
 	rect.x = 0;
 	rect.y = 0;
-	rect.w = scrnmng.width;
-	rect.h = s_disph;
+	rect.w = srcw;
+	rect.h = srch;
 	SDL_RenderClear(s_renderer);
-	SDL_RenderCopy(s_renderer, s_texture, &rect, &rect);
+	SDL_RenderCopy(s_renderer, tex, &rect, &rect);
 	SDL_RenderPresent(s_renderer);
 }
 
@@ -412,11 +479,22 @@ BRESULT scrnmng_entermenu(SCRNMENU *smenu) {
 		goto smem_err;
 	}
 	vram_destroy(scrnmng.vram);
+#if defined(SUPPORT_WAB)
+	if (np2wabwnd.shown) {
+		s_disph = 480;		/* ANDROID-WAB: メニューの下はアクセラレータの画面を 640x480 に縮めて出す */
+	}
+#endif
 	scrnmng.vram = vram_create(scrnmng.width, s_disph, FALSE,	/* ANDROID-SCRN */
 																scrnmng.bpp);
 	if (scrnmng.vram == NULL) {
 		goto smem_err;
 	}
+#if defined(SUPPORT_WAB)
+	if (np2wabwnd.shown) {
+		wab_shrinktovram();
+	}
+	else
+#endif
 	scrndraw_redraw();
 	smenu->width = scrnmng.width;
 	smenu->height = s_disph;		/* ANDROID-SCRN */
@@ -431,11 +509,104 @@ void scrnmng_leavemenu(void) {
 
 	VRAM_RELEASE(scrnmng.vram);
 	/* ANDROID-SCRN: メニューの間に描かなかった部分 (高さが 480 に変わったときの下の 80 ライン) が
-	   残らないよう、今の高さで全体を描き直す。終了の処理 (scrnmng_destroy の後) では描かない */
+	   残らないよう、今の高さで全体を描き直す。終了の処理 (scrnmng_destroy の後) では描かない
+	   (ANDROID-WAB: アクセラレータの画面のときは、その画面を描き直して出す) */
 	if (scrnmng.enable) {
 		scrndraw_redraw();
 	}
 }
+
+#if defined(SUPPORT_WAB)
+/* ANDROID-WAB: アクセラレータの画面が変わったとき (wab/wab.c の np2wab_drawframe から) に、
+   np2wabwnd.pBuffer をテクスチャに送って出す。メニューを開いている間は送るだけにする */
+void scrnmng_bltwab(void) {
+
+	int		w;
+	int		h;
+
+	w = np2wab.realWidth;
+	h = np2wab.realHeight;
+	if ((!scrnmng.enable) || (s_renderer == NULL) || (np2wabwnd.pBuffer == NULL) ||
+		(w <= 0) || (h <= 0) || (w > np2wabwnd.curWidth) || (h > np2wabwnd.curHeight)) {
+		return;
+	}
+	if ((s_wabtex == NULL) || (w != s_wabtexw) || (h != s_wabtexh)) {
+		if (s_wabtex != NULL) {
+			SDL_DestroyTexture(s_wabtex);
+		}
+		s_wabtex = SDL_CreateTexture(s_renderer, SDL_PIXELFORMAT_RGB888, SDL_TEXTUREACCESS_STATIC, w, h);
+		__android_log_print(ANDROID_LOG_INFO, "NP2SCRN", "wab texture %dx%d%s", w, h,
+							(s_wabtex != NULL) ? "" : " failed");
+		if (s_wabtex == NULL) {
+			s_wabtexw = 0;
+			s_wabtexh = 0;
+			return;
+		}
+		s_wabtexw = w;
+		s_wabtexh = h;
+	}
+	SDL_UpdateTexture(s_wabtex, NULL, np2wabwnd.pBuffer, w * 4);
+	s_wabw = w;
+	s_wabh = h;
+	np2wabwnd.shown = 1;
+	if (menuvram == NULL) {
+		present();
+	}
+}
+
+/* ANDROID-WAB: リレーが 98 の画面に戻ったとき (vram/scrndraw.c から)。この後 98 の画面を全部描き直す */
+void scrnmng_leavewab(void) {
+
+	np2wabwnd.shown = 0;
+	if (s_wabtex != NULL) {
+		SDL_DestroyTexture(s_wabtex);
+		s_wabtex = NULL;
+	}
+	s_wabtexw = 0;
+	s_wabtexh = 0;
+	/* メニューを開いている間なら、メニューの下に出していた縮めた絵を消す */
+	if (scrnmng.vram != NULL) {
+		ZeroMemory(scrnmng.vram->ptr, scrnmng.vram->scrnsize * scrnmng.vram->xalign);
+	}
+}
+
+/* ANDROID-WAB: メニューを開くとき、アクセラレータの画面を scrnmng.vram (640x480) に縮めて写す。
+   メニューの外側は描画面 (s_surface) に残っている絵がそのまま出るので、描画面にも写す */
+static void wab_shrinktovram(void) {
+
+	VRAMHDL		vram;
+	SDL_Surface	*surface;
+const UINT32	*src;
+	UINT8		*dst;
+	int			x;
+	int			y;
+	int			sy;
+
+	vram = scrnmng.vram;
+	surface = s_surface;
+	if ((vram == NULL) || (vram->bpp != 32) || (np2wabwnd.pBuffer == NULL) ||
+		(s_wabw <= 0) || (s_wabh <= 0)) {
+		return;
+	}
+	for (y = 0; y < vram->height; y++) {
+		sy = y * s_wabh / vram->height;
+		src = np2wabwnd.pBuffer + (sy * s_wabw);
+		dst = vram->ptr + (y * vram->yalign);
+		for (x = 0; x < vram->width; x++) {
+			*(UINT32 *)(dst + (x * 4)) = src[x * s_wabw / vram->width];
+		}
+	}
+	if ((surface != NULL) && (surface->format->BitsPerPixel == 32)) {
+		SDL_LockSurface(surface);
+		for (y = 0; (y < vram->height) && (y < surface->h); y++) {
+			CopyMemory((UINT8 *)surface->pixels + (y * surface->pitch),
+						vram->ptr + (y * vram->yalign), min(vram->width, surface->w) * 4);
+		}
+		SDL_UnlockSurface(surface);
+		SDL_UpdateTexture(s_texture, NULL, surface->pixels, surface->pitch);
+	}
+}
+#endif
 
 void scrnmng_menudraw(const RECT_T *rct) {
 

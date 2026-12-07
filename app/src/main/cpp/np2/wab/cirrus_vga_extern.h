@@ -217,7 +217,7 @@ void pc98_cirrus_vga_unbind(void);
 void pc98_cirrus_vga_shutdown(void);
 void pc98_cirrus_vga_resetresolution(void);
 
-void pc98_cirrus_vga_save(void);
+int pc98_cirrus_vga_save(void);	/* ANDROID-WAB: 書いた長さを返す */
 void pc98_cirrus_vga_load(void);
 
 /* ANDROID-WAB: __fastcall は MSVC のもの。このポートでは IOINPCALL・IOOUTCALL を使う */

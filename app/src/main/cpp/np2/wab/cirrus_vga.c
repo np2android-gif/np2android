@@ -5041,7 +5041,7 @@ CPUWriteMemoryFunc *cirrus_mmio_write[3] = {
 
 
 /* load/save state */
-void pc98_cirrus_vga_save()
+int pc98_cirrus_vga_save(void)	/* ANDROID-WAB: 書いた長さを返す */
 {
     CirrusVGAState *s = cirrusvga;
     int pos = 0;
@@ -5180,6 +5180,7 @@ void pc98_cirrus_vga_save()
 		MessageBox(NULL, _T("State save: Buffer Full"), _T("Warning"), 0);
 	}
 #endif
+	return pos;
 }
 
 void pc98_cirrus_vga_load()
@@ -5416,6 +5417,9 @@ void pc98_cirrus_vga_load()
 
 	np2wab.paletteChanged = 1; // パレット変えました
 	cirrusvga_updated = 1;
+
+	// ANDROID-WAB: ロードしたウィンドウの位置で、メモリの近道を使わない範囲を作り直す
+	pc98_cirrus_vga_update_memp_map();
 }
 
 /***************************************
@@ -5571,6 +5575,161 @@ static HPALETTE cirrusvga_hPalette = NULL;
 static HPALETTE cirrusvga_oldPalette = NULL;
 #endif
 
+#if defined(__ANDROID__)
+/*
+ * ANDROID-WAB: Android では GDI の代わりに、Cirrus の VRAM を np2wabwnd.pBuffer
+ * (32bit 0x00RRGGBB、1 ラインは width 画素で詰める) に色数ごとに変換して書く。
+ * 表示は scrnmng_bltwab (sdl2/scrnmng.c) が行う。
+ */
+static UINT32 cirrusvga_android_pal[256];
+static int cirrusvga_android_lastbpp = 0;
+
+static void cirrusvga_android_makepal(void)
+{
+	int i;
+	const uint8_t *pal = cirrusvga->palette;
+
+	for (i = 0; i < 256; i++) {
+		cirrusvga_android_pal[i] = rgb_to_pixel32(c6_to_8(pal[i * 3]), c6_to_8(pal[i * 3 + 1]), c6_to_8(pal[i * 3 + 2]));
+	}
+}
+
+/* VRAM (1 ラインは scanW バイト) を pBuffer に変換する。srcbpp は 8/15/16/24/32 */
+static int cirrusvga_android_draw(const uint8_t *vram_ptr, int width, int height, int srcbpp, int scanW)
+{
+	const uint8_t *vramend = vramptr + CIRRUS_VRAM_SIZE * 2;
+	const uint8_t *src;
+	UINT32 *dst;
+	int bytespp;
+	int x, y;
+	UINT32 c;
+
+	if (width <= 0 || height <= 0 || width > WAB_MAX_WIDTH || height > WAB_MAX_HEIGHT) {
+		return 0;
+	}
+	if (np2wabwnd.pBuffer == NULL || width > np2wabwnd.curWidth || height > np2wabwnd.curHeight) {
+		np2wab_setScreenSize(width, height);
+		if (np2wabwnd.pBuffer == NULL || width > np2wabwnd.curWidth || height > np2wabwnd.curHeight) {
+			return 0;
+		}
+	}
+	bytespp = (srcbpp + 7) / 8;
+	if (scanW < width * bytespp) {
+		scanW = width * bytespp;
+	}
+	/* VRAM の外を読まない (VRAM は CIRRUS_VRAM_SIZE の 2 倍を取ってある) */
+	if (vram_ptr < vramptr || vram_ptr + width * bytespp > vramend) {
+		return 0;
+	}
+	if (vram_ptr + (size_t)scanW * (height - 1) + width * bytespp > vramend) {
+		height = (int)((vramend - vram_ptr - width * bytespp) / scanW) + 1;
+	}
+	dst = np2wabwnd.pBuffer;
+	for (y = 0; y < height; y++) {
+		src = vram_ptr + (size_t)scanW * y;
+		switch (srcbpp) {
+		case 8:
+			for (x = 0; x < width; x++) {
+				dst[x] = cirrusvga_android_pal[src[x]];
+			}
+			break;
+		case 15:
+			for (x = 0; x < width; x++) {
+				c = src[x * 2] | (src[x * 2 + 1] << 8);
+				dst[x] = rgb_to_pixel32(((c >> 7) & 0xf8) | ((c >> 12) & 7),
+										((c >> 2) & 0xf8) | ((c >> 7) & 7),
+										((c << 3) & 0xf8) | ((c >> 2) & 7));
+			}
+			break;
+		case 16:
+			for (x = 0; x < width; x++) {
+				c = src[x * 2] | (src[x * 2 + 1] << 8);
+				dst[x] = rgb_to_pixel32(((c >> 8) & 0xf8) | ((c >> 13) & 7),
+										((c >> 3) & 0xfc) | ((c >> 9) & 3),
+										((c << 3) & 0xf8) | ((c >> 2) & 7));
+			}
+			break;
+		case 24:
+			for (x = 0; x < width; x++) {
+				dst[x] = rgb_to_pixel32(src[x * 3 + 2], src[x * 3 + 1], src[x * 3]);
+			}
+			break;
+		case 32:
+			for (x = 0; x < width; x++) {
+				dst[x] = rgb_to_pixel32(src[x * 4 + 2], src[x * 4 + 1], src[x * 4]);
+			}
+			break;
+		default:
+			return 0;
+		}
+		dst += width;
+	}
+	/* 読めなかった下の部分は黒 */
+	if (y < np2wab.realHeight) {
+		memset(dst, 0, (size_t)width * (np2wab.realHeight - y) * sizeof(UINT32));
+	}
+	return 1;
+}
+
+/* ハードウェアカーソル (32x32 / 64x64、2 プレーン) を pBuffer に重ねる */
+static void cirrusvga_android_drawcursor(int width, int height, int hwcur_x, int hwcur_y)
+{
+	const uint8_t *base, *src, *palette;
+	UINT32 color0, color1;
+	UINT32 *dst;
+	int cursize, poffset;
+	int x, y, px, py;
+	int b0, b1;
+
+	cursize = (cirrusvga->sr[0x12] & CIRRUS_CURSOR_LARGE) ? 64 : 32;
+	if(np2clvga.gd54xxtype == CIRRUS_98ID_PCI){
+		base = cirrusvga->vram_ptr + cirrusvga->real_vram_size - 16 * 1024;
+	}else if(np2clvga.gd54xxtype <= 0xff){
+		base = cirrusvga->vram_ptr + 1024 * 1024 - 16 * 1024;
+	}else{
+		base = cirrusvga->vram_ptr + cirrusvga->real_vram_size - 16 * 1024;
+	}
+	palette = cirrusvga->cirrus_hidden_palette;
+	color0 = rgb_to_pixel32(c6_to_8(palette[0x0 * 3]), c6_to_8(palette[0x0 * 3 + 1]), c6_to_8(palette[0x0 * 3 + 2]));
+	color1 = rgb_to_pixel32(c6_to_8(palette[0xf * 3]), c6_to_8(palette[0xf * 3 + 1]), c6_to_8(palette[0xf * 3 + 2]));
+	for (y = 0; y < cursize; y++) {
+		py = hwcur_y + y;
+		if (py < 0 || py >= height) {
+			continue;
+		}
+		if (cursize == 64) {
+			src = base + (cirrusvga->sr[0x13] & 0x3c) * 256 + y * 16;
+			poffset = 8;
+		} else {
+			src = base + (cirrusvga->sr[0x13] & 0x3f) * 256 + y * 4;
+			poffset = 128;
+		}
+		dst = np2wabwnd.pBuffer + (size_t)py * width;
+		for (x = 0; x < cursize; x++) {
+			px = hwcur_x + x;
+			if (px < 0 || px >= width) {
+				continue;
+			}
+			b0 = (src[x >> 3] >> (7 - (x & 7))) & 1;
+			b1 = (src[poffset + (x >> 3)] >> (7 - (x & 7))) & 1;
+			switch (b0 | (b1 << 1)) {
+			case 1:
+				dst[px] ^= 0xffffff;
+				break;
+			case 2:
+				dst[px] = color0;
+				break;
+			case 3:
+				dst[px] = color1;
+				break;
+			default:
+				break;
+			}
+		}
+	}
+}
+#endif	/* __ANDROID__ */
+
 //　画面表示(仮)　本当はQEMUのオリジナルのコードを移植すべきなんだけど･･･
 //  Cirrus VRAM (screen & cursor) -> GDI Device Independent Bitmap
 int cirrusvga_drawGraphic(){
@@ -5606,6 +5765,9 @@ int cirrusvga_drawGraphic(){
 	
 	int realWidth = 0;
 	int realHeight = 0;
+#if defined(__ANDROID__)
+	int srcbpp;	/* ANDROID-WAB */
+#endif
 
 	static int lastvramoffs = -1;
 
@@ -5776,6 +5938,9 @@ int cirrusvga_drawGraphic(){
 		ga_bmpInfo->bmiHeader.biCompression = BI_RGB;
 	}
 #endif
+#if defined(__ANDROID__)
+	srcbpp = bpp;	/* ANDROID-WAB: 15 (RGB555) と 16 (RGB565) を分けて変換する */
+#endif
 	// Windowsの16bitカラーは標準でRGB555なのでそのままbpp=16に変更
 	if(bpp==15){
 		bpp = 16;
@@ -5806,6 +5971,21 @@ int cirrusvga_drawGraphic(){
 	// WAB解像度更新
 	np2wab.realWidth = realWidth;
 	np2wab.realHeight = realHeight;
+#if defined(__ANDROID__)
+	/* ANDROID-WAB: pBuffer に変換し、カーソルを重ねる */
+	if (np2wab.paletteChanged || srcbpp != cirrusvga_android_lastbpp) {
+		cirrusvga_android_makepal();
+		cirrusvga_android_lastbpp = srcbpp;
+		np2wab.paletteChanged = 0;
+	}
+	if (!cirrusvga_android_draw(vram_ptr, width, height, srcbpp, scanW)) {
+		return 0;
+	}
+	if ((cirrusvga->sr[0x12] & CIRRUS_CURSOR_SHOW)) {
+		cirrusvga_android_drawcursor(width, height, cirrusvga->hw_cursor_x + cursot_ofs_x, cirrusvga->hw_cursor_y + cursot_ofs_y);
+	}
+	return 1;
+#endif
     
 #if defined(_WIN32)
 	if(ga_bmpInfo->bmiHeader.biBitCount!=8 && bpp==8){

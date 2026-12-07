@@ -143,10 +143,18 @@ const SDRAWFN	*sdrawfn;
 
 	ret = 0;
 #if defined(SUPPORT_WAB)
-	/* ANDROID-WAB: 画面出力のリレーがウィンドウアクセラレータ側なら、その画面を描画先のバッファに描く
-	 * (NP21/W と同じ場所)。画面への表示はまだしないので、98 の画面はこのまま描く */
+	/* ANDROID-WAB: 画面出力のリレーがウィンドウアクセラレータ側なら、その画面を描いて出し、
+	 * 98 の画面は描かない (NP21/W と同じ)。98 の画面の描き直しは戻ったときにまとめて行う */
 	if (np2wab.relay & 0x3) {
+		if (redraw) {
+			np2wab_forceupdate();
+		}
 		np2wab_drawframe();
+		return(1);
+	}
+	if (np2wabwnd.shown) {
+		scrnmng_leavewab();
+		updateallline(0x80808080);
 	}
 #endif
 	surf = scrnmng_surflock();

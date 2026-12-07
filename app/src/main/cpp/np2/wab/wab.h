@@ -50,6 +50,7 @@ typedef struct {
 	NP2WAB_DrawFrame drawframe; // 画面描画関数。pBuffer にアクセラレータ画面データを転送する。
 	int curWidth; // 実際に確保済み領域サイズ(幅)
 	int curHeight; // 実際に確保済み領域サイズ(高さ)
+	int shown; // ANDROID-WAB: 画面にアクセラレータの画面を出しているか (scrnmng が書く)
 } NP2WABWND;
 
 void np2wab_init(void);

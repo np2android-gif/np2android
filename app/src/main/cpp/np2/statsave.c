@@ -39,6 +39,10 @@
 #if defined(SUPPORT_HOSTDRVNT)
 #include "hostdrvnt.h"	/* ANDROID-HOSTDRV */
 #endif
+#if defined(SUPPORT_CL_GD5430)
+#include "wab/wab.h"					/* ANDROID-WAB */
+#include "wab/cirrus_vga_extern.h"	/* ANDROID-WAB */
+#endif
 #include "calendar.h"
 #include "keystat.h"
 #if defined(CPUCORE_IA32) && defined(USE_FPU) && defined(SUPPORT_FPU_SOFTFLOAT3)
@@ -95,6 +99,9 @@ enum
 #endif
 #if defined(SUPPORT_HOSTDRVNT)
 	STATFLAG_HDRVNT,	/* ANDROID-HOSTDRV: NP21/W と同じ名前 */
+#endif
+#if defined(SUPPORT_CL_GD5430)
+	STATFLAG_WAB,		/* ANDROID-WAB */
 #endif
 	STATFLAG_MEM,
 	STATFLAG_SXSI
@@ -757,6 +764,67 @@ static int flagload_ext(STFLAGH sfh, const SFENTRY *tbl) {
 }
 
 
+#if defined(SUPPORT_CL_GD5430)
+// ---- ANDROID-WAB: window accelerator
+
+/*
+ * ANDROID-WAB: ウィンドウアクセラレータがオンのときだけ "WAB" の節を書く。オフのときは書かないので、
+ * ステートは今までの版と同じになる。中身は np2wab・np2clvga と、NP21/W の pc98_cirrus_vga_save が
+ * 作る Cirrus の状態 (VRAM を含む)。読んだ Cirrus の状態は、I/O を作り直した後 (statsave_load の終わり) に戻す。
+ */
+static	BOOL	s_wabloaded;
+
+static int flagcheck_veronly(STFLAGH sfh, const SFENTRY *tbl);
+
+static int flagsave_wab(STFLAGH sfh, const SFENTRY *tbl) {
+
+	UINT32	size;
+	int		ret;
+
+	size = (UINT32)pc98_cirrus_vga_save();
+	ret = statflag_write(sfh, &np2wab, sizeof(np2wab));
+	ret |= statflag_write(sfh, &np2clvga, sizeof(np2clvga));
+	ret |= statflag_write(sfh, &size, sizeof(size));
+	ret |= statflag_write(sfh, cirrusvga_statsavebuf, size);
+	(void)tbl;
+	return(ret);
+}
+
+static int flagload_wab(STFLAGH sfh, const SFENTRY *tbl) {
+
+	NP2WAB		wab;
+	NP2CLVGA	clvga;
+	UINT32		size;
+
+	(void)tbl;
+	if (!np2clvga.enabled) {
+		return(STATFLAG_WARNING);
+	}
+	if ((statflag_read(sfh, &wab, sizeof(wab)) != STATFLAG_SUCCESS) ||
+		(statflag_read(sfh, &clvga, sizeof(clvga)) != STATFLAG_SUCCESS) ||
+		(statflag_read(sfh, &size, sizeof(size)) != STATFLAG_SUCCESS) ||
+		(size > sizeof(cirrusvga_statsavebuf)) ||
+		(statflag_read(sfh, cirrusvga_statsavebuf, size) != STATFLAG_SUCCESS)) {
+		return(STATFLAG_WARNING);
+	}
+	clvga.enabled = np2clvga.enabled;
+	np2wab = wab;
+	np2clvga = clvga;
+	s_wabloaded = TRUE;
+	return(STATFLAG_SUCCESS);
+}
+
+/* オンで保存したステートは、オフの今は読まない (Windows のドライバが無いボードを使い続けるため) */
+static int flagcheck_wab(STFLAGH sfh, const SFENTRY *tbl) {
+
+	if (!np2clvga.enabled) {
+		return(STATFLAG_WARNING);
+	}
+	return(flagcheck_veronly(sfh, tbl));
+}
+#endif
+
+
 // ---- gaiji
 
 static int flagsave_gij(STFLAGH sfh, const SFENTRY *tbl) {
@@ -1298,6 +1366,13 @@ const SFENTRY	*tblterm;
 			continue;
 		}
 #endif
+#if defined(SUPPORT_CL_GD5430)
+		/* ANDROID-WAB: ウィンドウアクセラレータがオフなら節を書かない (今までの版と行き来できる) */
+		if ((tbl->type == STATFLAG_WAB) && (!np2clvga.enabled)) {
+			tbl++;
+			continue;
+		}
+#endif
 		ret |= statflag_createsection(sffh, tbl);
 		switch(tbl->type) {
 			case STATFLAG_BIN:
@@ -1351,6 +1426,11 @@ const SFENTRY	*tblterm;
 #if defined(SUPPORT_HOSTDRVNT)
 			case STATFLAG_HDRVNT:		/* ANDROID-HOSTDRV */
 				ret |= hostdrvNT_sfsave(&sffh->sfh, tbl);
+				break;
+#endif
+#if defined(SUPPORT_CL_GD5430)
+			case STATFLAG_WAB:			/* ANDROID-WAB */
+				ret |= flagsave_wab(&sffh->sfh, tbl);
 				break;
 #endif
 
@@ -1423,6 +1503,12 @@ const SFENTRY	*tblterm;
 					ret |= flagcheck_veronly(&sffh->sfh, tbl);
 					break;
 
+#if defined(SUPPORT_CL_GD5430)
+				case STATFLAG_WAB:			/* ANDROID-WAB */
+					ret |= flagcheck_wab(&sffh->sfh, tbl);
+					break;
+#endif
+
 				case STATFLAG_FDD:
 					ret |= flagcheck_fdd(&sffh->sfh, tbl);
 					break;
@@ -1482,6 +1568,9 @@ const SFENTRY	*tblterm;
 #endif
 
 	ret |= flagload_common(&sffh->sfh, np2tbl);
+#if defined(SUPPORT_CL_GD5430)
+	s_wabloaded = FALSE;		/* ANDROID-WAB */
+#endif
 
 	CPU_RESET();
 	CPU_SETEXTSIZE((UINT32)pccore.extmem);
@@ -1565,6 +1654,11 @@ const SFENTRY	*tblterm;
 					ret |= hostdrvNT_sfload(&sffh->sfh, tbl);
 					break;
 #endif
+#if defined(SUPPORT_CL_GD5430)
+				case STATFLAG_WAB:			/* ANDROID-WAB */
+					ret |= flagload_wab(&sffh->sfh, tbl);
+					break;
+#endif
 
 				case STATFLAG_MEM:
 					ret |= flagload_mem(&sffh->sfh, tbl);
@@ -1603,6 +1697,14 @@ const SFENTRY	*tblterm;
 	iocore_bind();
 	cbuscore_bind();
 	fmboard_bind();
+#if defined(SUPPORT_CL_GD5430)
+	/* ANDROID-WAB: ステートに "WAB" の節があれば、I/O を作り直した後で Cirrus の状態を戻す (NP21/W と同じ順)。
+	   無ければ cbuscore_reset で初めの状態 (98 の画面) になっている */
+	if (s_wabloaded) {
+		s_wabloaded = FALSE;
+		pc98_cirrus_vga_load();
+	}
+#endif
 
 	gdcs.textdisp |= GDCSCRN_EXT;
 	gdcs.textdisp |= GDCSCRN_ALLDRAW2;

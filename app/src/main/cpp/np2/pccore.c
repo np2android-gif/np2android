@@ -492,6 +492,15 @@ static void drawscreen(void) {
 	if (!pcstat.drawframe) {
 		return;
 	}
+#if defined(SUPPORT_WAB)
+	/* ANDROID-WAB: 画面出力のリレーがウィンドウアクセラレータ側の間は、98 の画面を作らず、
+	 * 毎フレームその画面を描く (NP21/W と同じ) */
+	if (np2wab.relay & 0x3) {
+		pcstat.screenupdate = scrndraw_draw((UINT8)(pcstat.screenupdate & 2));
+		drawcount++;
+		return;
+	}
+#endif
 	if ((gdcs.textdisp & GDCSCRN_EXT) || (gdcs.grphdisp & GDCSCRN_EXT)) {
 		if (dispsync_renewalvertical()) {
 			gdcs.textdisp |= GDCSCRN_ALLDRAW2;

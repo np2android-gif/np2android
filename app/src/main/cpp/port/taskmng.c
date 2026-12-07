@@ -150,6 +150,7 @@ static void touch_topc98(const SDL_TouchFingerEvent *f, float *dx, float *dy) {
 	int			w = 0;
 	int			h = 0;
 	float		scale;
+	float		dispw;
 	float		disph;
 
 	win = SDL_GetWindowFromID(f->windowID);
@@ -159,15 +160,17 @@ static void touch_topc98(const SDL_TouchFingerEvent *f, float *dx, float *dy) {
 	if (win != NULL) {
 		SDL_GetWindowSize(win, &w, &h);
 	}
-	/* ANDROID-SCRN: 画面に出している高さは 400 か 480 (sdl2/scrnmng.c) */
+	/* ANDROID-SCRN: 画面に出している高さは 400 か 480 (sdl2/scrnmng.c)。
+	   ANDROID-WAB: ウィンドウアクセラレータの画面を出している間は、その解像度の幅と高さ */
+	dispw = (float)scrnmng_getdispwidth();
 	disph = (float)scrnmng_getdispheight();
 	if ((w <= 0) || (h <= 0)) {
-		*dx = f->dx * 640.0f;
+		*dx = f->dx * dispw;
 		*dy = f->dy * disph;
 		return;
 	}
-	/* 640x400 (または 640x480) をアスペクト維持で表示したときの 1 PC-98 画素あたりの画面画素 */
-	scale = min((float)w / 640.0f, (float)h / disph);
+	/* 640x400 (または 640x480・アクセラレータの解像度) をアスペクト維持で表示したときの 1 画素あたりの画面画素 */
+	scale = min((float)w / dispw, (float)h / disph);
 	*dx = f->dx * (float)w / scale;
 	*dy = f->dy * (float)h / scale;
 }
