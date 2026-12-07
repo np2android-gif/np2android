@@ -319,69 +319,99 @@ static const MEMFNF memfnf = {
 
 
 
+/* ANDROID-WAB: 拡張メモリ (16MB 未満) を直接読み書きする近道の上限 */
+#if defined(SUPPORT_CL_GD5430)
+#define	MEMP_EXTFASTLIMIT16	CPU_EXTFASTLIMIT16
+#else
+#define	MEMP_EXTFASTLIMIT16	CPU_EXTLIMIT16
+#endif
+
 #if defined(SUPPORT_CL_GD5430)
 /* ANDROID-WAB: NP21/W の memp_mmio_range_add・memp_mmio_range_remove の代わり。
- * このポートの近道 (拡張メモリを直接読み書きする memp_read32・memp_write32・memp_reads・memp_writes) は
- * 16MB 未満にしかないので、16MB 未満を 64KB ごとに数える。数が 0 でないところでは近道を使わない。
- * ウィンドウアクセラレータがオフなら何も登録されず、今までと同じに動く */
-static UINT8 memp_mmioblk[0x100];
+ * ウィンドウアクセラレータの窓 (cirrus_vga.c が登録する) を覚えておき、拡張メモリを直接読み書きする近道の上限
+ * (CPU_EXTFASTLIMIT16・CPU_EXTFASTLIMIT) を、窓の始まりより下にする。近道は、窓にかからないところだけになる。
+ * オフのときは何も登録されず、上限は CPU_EXTLIMIT16・CPU_EXTLIMIT と同じ (ウィンドウアクセラレータを入れる前と同じ速さ) */
+#define MEMP_MMIO_MAX	32
+
+typedef struct {
+	UINT32	address;
+	UINT32	leng;
+} MEMP_MMIO;
+
+static MEMP_MMIO	memp_mmio[MEMP_MMIO_MAX];
+static UINT			memp_mmio_count;
+static UINT			memp_mmio_overflow;
+
+void memp_update_extfastlimit(void) {
+
+	UINT32	limit16;
+	UINT32	limit4g;
+	UINT64	end;
+	UINT	i;
+
+	limit16 = CPU_EXTLIMIT16;
+	limit4g = CPU_EXTLIMIT;
+	if (memp_mmio_overflow) {
+		/* 覚えきれなかったときは近道を使わない */
+		if (limit16 > USE_HIMEM) {
+			limit16 = USE_HIMEM;
+		}
+		if (limit4g > 0x01000000) {
+			limit4g = 0x01000000;
+		}
+	}
+	for (i = 0; i < memp_mmio_count; i++) {
+		end = (UINT64)memp_mmio[i].address + memp_mmio[i].leng;
+		if ((end > USE_HIMEM) && (memp_mmio[i].address < limit16)) {
+			limit16 = (memp_mmio[i].address > USE_HIMEM) ? memp_mmio[i].address : USE_HIMEM;
+		}
+		if ((end > 0x01000000) && (memp_mmio[i].address < limit4g)) {
+			limit4g = (memp_mmio[i].address > 0x01000000) ? memp_mmio[i].address : 0x01000000;
+		}
+	}
+	CPU_EXTFASTLIMIT16 = limit16;
+	CPU_EXTFASTLIMIT = limit4g;
+}
 
 void MEMCALL memp_mmio_range_add(UINT32 address, UINT32 leng) {
 
-	UINT32	end;
-
-	if ((!leng) || (address >= 0x01000000)) {
+	if (!leng) {
 		return;
 	}
-	end = address + leng - 1;
-	if ((end < address) || (end >= 0x01000000)) {
-		end = 0x00ffffff;
+	if (memp_mmio_count < MEMP_MMIO_MAX) {
+		memp_mmio[memp_mmio_count].address = address;
+		memp_mmio[memp_mmio_count].leng = leng;
+		memp_mmio_count++;
 	}
-	for (address >>= 16, end >>= 16; address <= end; address++) {
-		if (memp_mmioblk[address] != 0xff) {
-			memp_mmioblk[address]++;
-		}
+	else {
+		memp_mmio_overflow++;
 	}
+	memp_update_extfastlimit();
 }
 
 void MEMCALL memp_mmio_range_remove(UINT32 address, UINT32 leng) {
 
-	UINT32	end;
-
-	if ((!leng) || (address >= 0x01000000)) {
-		return;
-	}
-	end = address + leng - 1;
-	if ((end < address) || (end >= 0x01000000)) {
-		end = 0x00ffffff;
-	}
-	for (address >>= 16, end >>= 16; address <= end; address++) {
-		if (memp_mmioblk[address] != 0) {
-			memp_mmioblk[address]--;
-		}
-	}
-}
-
-static int memp_mmio_range_hit(UINT32 address, UINT32 leng) {
-
-	UINT32	end;
+	UINT	i;
 
 	if (!leng) {
-		return(0);
+		return;
 	}
-	end = address + leng - 1;
-	if ((end < address) || (end >= 0x01000000)) {
-		end = 0x00ffffff;
-	}
-	if (address >= 0x01000000) {
-		return(0);
-	}
-	for (address >>= 16, end >>= 16; address <= end; address++) {
-		if (memp_mmioblk[address]) {
-			return(1);
+	for (i = 0; i < memp_mmio_count; i++) {
+		if ((memp_mmio[i].address == address) && (memp_mmio[i].leng == leng)) {
+			break;
 		}
 	}
-	return(0);
+	if (i < memp_mmio_count) {
+		memp_mmio_count--;
+		memp_mmio[i] = memp_mmio[memp_mmio_count];
+	}
+	else if (memp_mmio_overflow) {
+		memp_mmio_overflow--;
+	}
+	if (!memp_mmio_count) {
+		memp_mmio_overflow = 0;
+	}
+	memp_update_extfastlimit();
 }
 #endif
 
@@ -389,10 +419,13 @@ static int memp_mmio_range_hit(UINT32 address, UINT32 leng) {
 /* ANDROID-WAB: NP21/W の memp_read8・16、memp_write8・16 に入っているウィンドウアクセラレータの分かれ目を、
  * ここに関数として外に出した (中身は NP21/W と同じ)。読む関数は、当たったときは値 (0 以上)、当たらなかったときは -1 を、
  * 書く関数は、当たって元の書き込みをしないときは 1 を返す。
- * 元の memp_read8 などは memp_read8_main などにし、その後ろに置いた memp_read8 などが、オンのときだけ memp_read8_wab などを呼ぶ
- * (オフのときに速い経路が重くならないようにするため。NP21/W のように関数の中に書くと、clang がメイン メモリの経路にも
- * スタック フレームを作り、W2K の起動が 5% ほど遅くなった)。memp_read8 などは、memp_read32 などに取り込まれると
- * そちらの速い経路にスタック フレームができるので、取り込ませない (NOINLINE) */
+ * 元の memp_read8 などは memp_read8_main などにし、その後ろに置いた memp_read8 などが速い経路を受け持つ。
+ * メイン メモリと拡張メモリ (近道の上限 CPU_EXTFASTLIMIT16・CPU_EXTFASTLIMIT の下) は、元と同じ命令で読み書きし、
+ * オンかどうかは見ない (窓がかかるところは、上限が窓の始まりまで下がっている)。オンかどうかは、
+ * 0xA4000〜0x10FFFF の表引き、16MB 未満の近道より上、拡張メモリより上の、もともと遅いところでだけ見て、
+ * オンなら memp_read8_wab などを呼ぶ (オフのときに速い経路が重くならないようにするため。
+ * NP21/W のように関数の始めに書くと、メモリを読み書きするたびに判定を通り、W2K の起動が 4% ほど遅くなった)。
+ * memp_read8 などは、memp_read32 などに取り込まれるとそちらの速い経路にスタック フレームができるので、取り込ませない (NOINLINE) */
 #if defined(__GNUC__)
 #define WAB_UNLIKELY(x)	__builtin_expect(!!(x), 0)
 #define NOINLINE		__attribute__((noinline))
@@ -660,7 +693,7 @@ static int memp_wab_write16(UINT32 address, REG16 value) {
 // ----
 
 #if defined(SUPPORT_CL_GD5430)
-static REG8 MEMCALL memp_read8_main(UINT32 address) {	/* ANDROID-WAB: 元の memp_read8 */
+static REG8 NOINLINE MEMCALL memp_read8_main(UINT32 address) {	/* ANDROID-WAB: 元の memp_read8 */
 #else
 REG8 MEMCALL memp_read8(UINT32 address) {
 #endif
@@ -700,7 +733,7 @@ REG8 MEMCALL memp_read8(UINT32 address) {
 }
 
 #if defined(SUPPORT_CL_GD5430)
-/* ANDROID-WAB: ウィンドウアクセラレータがオンで、NP21/W が分かれ目を入れているところだけ memp_read8_wab へ */
+/* ANDROID-WAB: ウィンドウアクセラレータがオンのとき、NP21/W と同じに窓を調べてから元の読み書きをする */
 static REG8 NOINLINE MEMCALL memp_read8_wab(UINT32 address) {
 
 	SINT32	val;
@@ -712,9 +745,30 @@ static REG8 NOINLINE MEMCALL memp_read8_wab(UINT32 address) {
 	return(memp_read8_main(address));
 }
 
+/* ANDROID-WAB: メイン メモリと拡張メモリは元の memp_read8 と同じ命令。それ以外は、オンなら memp_read8_wab、オフなら元の memp_read8 */
 REG8 NOINLINE MEMCALL memp_read8(UINT32 address) {
 
-	if ((address >= I286_MEMREADMAX) && (WAB_UNLIKELY(np2clvga.enabled))) {
+	UINT32	pos;
+
+	if (address < I286_MEMREADMAX) {
+		return(mem[address]);
+	}
+	pos = address & CPU_ADRSMASK;
+	if (pos < USE_HIMEM) {
+		if (WAB_UNLIKELY(np2clvga.enabled)) {
+			return(memp_read8_wab(address));
+		}
+		return(memfn0.rd8[pos >> 15](pos));
+	}
+	else if (pos < CPU_EXTFASTLIMIT16) {
+		return(CPU_EXTMEMBASE[pos]);
+	}
+	else if (pos < 0x01000000) {
+	}
+	else if (pos < CPU_EXTFASTLIMIT) {
+		return(CPU_EXTMEMBASE[pos]);
+	}
+	if (WAB_UNLIKELY(np2clvga.enabled)) {
 		return(memp_read8_wab(address));
 	}
 	return(memp_read8_main(address));
@@ -722,7 +776,7 @@ REG8 NOINLINE MEMCALL memp_read8(UINT32 address) {
 #endif
 
 #if defined(SUPPORT_CL_GD5430)
-static REG16 MEMCALL memp_read16_main(UINT32 address) {	/* ANDROID-WAB: 元の memp_read16 */
+static REG16 NOINLINE MEMCALL memp_read16_main(UINT32 address) {	/* ANDROID-WAB: 元の memp_read16 */
 #else
 REG16 MEMCALL memp_read16(UINT32 address) {
 #endif
@@ -769,7 +823,7 @@ REG16 MEMCALL memp_read16(UINT32 address) {
 }
 
 #if defined(SUPPORT_CL_GD5430)
-/* ANDROID-WAB: ウィンドウアクセラレータがオンで、NP21/W が分かれ目を入れているところだけ memp_read16_wab へ */
+/* ANDROID-WAB: ウィンドウアクセラレータがオンのとき、NP21/W と同じに窓を調べてから元の読み書きをする */
 static REG16 NOINLINE MEMCALL memp_read16_wab(UINT32 address) {
 
 	SINT32	val;
@@ -781,10 +835,33 @@ static REG16 NOINLINE MEMCALL memp_read16_wab(UINT32 address) {
 	return(memp_read16_main(address));
 }
 
+/* ANDROID-WAB: メイン メモリと拡張メモリは元の memp_read16 と同じ命令。32KB の境目は元の memp_read16 (memp_read8 を 2 回) */
 REG16 NOINLINE MEMCALL memp_read16(UINT32 address) {
 
-	if (((address >= (I286_MEMREADMAX - 1)) && ((address + 1) & 0x7fff)) && (WAB_UNLIKELY(np2clvga.enabled))) {
-		return(memp_read16_wab(address));
+	UINT32	pos;
+
+	if (address < (I286_MEMREADMAX - 1)) {
+		return(LOADINTELWORD(mem + address));
+	}
+	else if ((address + 1) & 0x7fff) {			// non 32kb boundary
+		pos = address & CPU_ADRSMASK;
+		if (pos < USE_HIMEM) {
+			if (WAB_UNLIKELY(np2clvga.enabled)) {
+				return(memp_read16_wab(address));
+			}
+			return(memfn0.rd16[pos >> 15](pos));
+		}
+		else if (pos < CPU_EXTFASTLIMIT16) {
+			return(LOADINTELWORD(CPU_EXTMEMBASE + pos));
+		}
+		else if (pos < 0x01000000) {
+		}
+		else if (pos < CPU_EXTFASTLIMIT) {
+			return(LOADINTELWORD(CPU_EXTMEMBASE + pos));
+		}
+		if (WAB_UNLIKELY(np2clvga.enabled)) {
+			return(memp_read16_wab(address));
+		}
 	}
 	return(memp_read16_main(address));
 }
@@ -800,12 +877,8 @@ UINT32 MEMCALL memp_read32(UINT32 address) {
 	}
 	else if (address >= USE_HIMEM) {
 		pos = address & CPU_ADRSMASK;
-		if ((pos >= USE_HIMEM) && ((pos + 3) < CPU_EXTLIMIT16)
-#if defined(SUPPORT_CL_GD5430)
-			/* ANDROID-WAB: ウィンドウアクセラレータの窓にかかるところは近道を使わず、memp_read16・memp_write16 を通す */
-			&& (!memp_mmioblk[pos >> 16]) && (!memp_mmioblk[(pos + 3) >> 16])
-#endif
-			) {
+		/* ANDROID-WAB: 窓にかかるところは近道の上限より上になり、memp_read16・memp_write16 を通る */
+		if ((pos >= USE_HIMEM) && ((pos + 3) < MEMP_EXTFASTLIMIT16)) {
 			return(LOADINTELDWORD(CPU_EXTMEMBASE + pos));
 		}
 	}
@@ -822,7 +895,7 @@ UINT32 MEMCALL memp_read32(UINT32 address) {
 }
 
 #if defined(SUPPORT_CL_GD5430)
-static void MEMCALL memp_write8_main(UINT32 address, REG8 value) {	/* ANDROID-WAB: 元の memp_write8 */
+static void NOINLINE MEMCALL memp_write8_main(UINT32 address, REG8 value) {	/* ANDROID-WAB: 元の memp_write8 */
 #else
 void MEMCALL memp_write8(UINT32 address, REG8 value) {
 #endif
@@ -860,7 +933,7 @@ void MEMCALL memp_write8(UINT32 address, REG8 value) {
 }
 
 #if defined(SUPPORT_CL_GD5430)
-/* ANDROID-WAB: ウィンドウアクセラレータがオンで、NP21/W が分かれ目を入れているところだけ memp_write8_wab へ */
+/* ANDROID-WAB: ウィンドウアクセラレータがオンのとき、NP21/W と同じに窓を調べてから元の読み書きをする */
 static void NOINLINE MEMCALL memp_write8_wab(UINT32 address, REG8 value) {
 
 	if (!memp_wab_write8(address, value)) {
@@ -868,9 +941,35 @@ static void NOINLINE MEMCALL memp_write8_wab(UINT32 address, REG8 value) {
 	}
 }
 
+/* ANDROID-WAB: メイン メモリと拡張メモリは元の memp_write8 と同じ命令。それ以外は、オンなら memp_write8_wab、オフなら元の memp_write8 */
 void NOINLINE MEMCALL memp_write8(UINT32 address, REG8 value) {
 
-	if ((address >= I286_MEMWRITEMAX) && (WAB_UNLIKELY(np2clvga.enabled))) {
+	UINT32	pos;
+
+	if (address < I286_MEMWRITEMAX) {
+		mem[address] = (UINT8)value;
+		return;
+	}
+	pos = address & CPU_ADRSMASK;
+	if (pos < USE_HIMEM) {
+		if (WAB_UNLIKELY(np2clvga.enabled)) {
+			memp_write8_wab(address, value);
+			return;
+		}
+		memfn0.wr8[pos >> 15](pos, value);
+		return;
+	}
+	else if (pos < CPU_EXTFASTLIMIT16) {
+		CPU_EXTMEMBASE[pos] = (UINT8)value;
+		return;
+	}
+	else if (pos < 0x01000000) {
+	}
+	else if (pos < CPU_EXTFASTLIMIT) {
+		CPU_EXTMEMBASE[pos] = (UINT8)value;
+		return;
+	}
+	if (WAB_UNLIKELY(np2clvga.enabled)) {
 		memp_write8_wab(address, value);
 		return;
 	}
@@ -879,7 +978,7 @@ void NOINLINE MEMCALL memp_write8(UINT32 address, REG8 value) {
 #endif
 
 #if defined(SUPPORT_CL_GD5430)
-static void MEMCALL memp_write16_main(UINT32 address, REG16 value) {	/* ANDROID-WAB: 元の memp_write16 */
+static void NOINLINE MEMCALL memp_write16_main(UINT32 address, REG16 value) {	/* ANDROID-WAB: 元の memp_write16 */
 #else
 void MEMCALL memp_write16(UINT32 address, REG16 value) {
 #endif
@@ -921,7 +1020,7 @@ void MEMCALL memp_write16(UINT32 address, REG16 value) {
 }
 
 #if defined(SUPPORT_CL_GD5430)
-/* ANDROID-WAB: ウィンドウアクセラレータがオンで、NP21/W が分かれ目を入れているところだけ memp_write16_wab へ */
+/* ANDROID-WAB: ウィンドウアクセラレータがオンのとき、NP21/W と同じに窓を調べてから元の読み書きをする */
 static void NOINLINE MEMCALL memp_write16_wab(UINT32 address, REG16 value) {
 
 	if (!memp_wab_write16(address, value)) {
@@ -929,11 +1028,39 @@ static void NOINLINE MEMCALL memp_write16_wab(UINT32 address, REG16 value) {
 	}
 }
 
+/* ANDROID-WAB: メイン メモリと拡張メモリは元の memp_write16 と同じ命令。32KB の境目は元の memp_write16 (memp_write8 を 2 回) */
 void NOINLINE MEMCALL memp_write16(UINT32 address, REG16 value) {
 
-	if (((address >= (I286_MEMWRITEMAX - 1)) && ((address + 1) & 0x7fff)) && (WAB_UNLIKELY(np2clvga.enabled))) {
-		memp_write16_wab(address, value);
+	UINT32	pos;
+
+	if (address < (I286_MEMWRITEMAX - 1)) {
+		STOREINTELWORD(mem + address, value);
 		return;
+	}
+	else if ((address + 1) & 0x7fff) {			// non 32kb boundary
+		pos = address & CPU_ADRSMASK;
+		if (pos < USE_HIMEM) {
+			if (WAB_UNLIKELY(np2clvga.enabled)) {
+				memp_write16_wab(address, value);
+				return;
+			}
+			memfn0.wr16[pos >> 15](pos, value);
+			return;
+		}
+		else if (pos < CPU_EXTFASTLIMIT16) {
+			STOREINTELWORD(CPU_EXTMEMBASE + pos, value);
+			return;
+		}
+		else if (pos < 0x01000000) {
+		}
+		else if (pos < CPU_EXTFASTLIMIT) {
+			STOREINTELWORD(CPU_EXTMEMBASE + pos, value);
+			return;
+		}
+		if (WAB_UNLIKELY(np2clvga.enabled)) {
+			memp_write16_wab(address, value);
+			return;
+		}
 	}
 	memp_write16_main(address, value);
 }
@@ -949,12 +1076,8 @@ void MEMCALL memp_write32(UINT32 address, UINT32 value) {
 	}
 	else if (address >= USE_HIMEM) {
 		pos = address & CPU_ADRSMASK;
-		if ((pos >= USE_HIMEM) && ((pos + 3) < CPU_EXTLIMIT16)
-#if defined(SUPPORT_CL_GD5430)
-			/* ANDROID-WAB: ウィンドウアクセラレータの窓にかかるところは近道を使わず、memp_read16・memp_write16 を通す */
-			&& (!memp_mmioblk[pos >> 16]) && (!memp_mmioblk[(pos + 3) >> 16])
-#endif
-			) {
+		/* ANDROID-WAB: 窓にかかるところは近道の上限より上になり、memp_read16・memp_write16 を通る */
+		if ((pos >= USE_HIMEM) && ((pos + 3) < MEMP_EXTFASTLIMIT16)) {
 			STOREINTELDWORD(CPU_EXTMEMBASE + pos, value);
 			return;
 		}
@@ -982,13 +1105,9 @@ void MEMCALL memp_reads(UINT32 address, void *dat, UINT leng) {
 		return;
 	}
 	address = address & CPU_ADRSMASK;
-	if ((address >= USE_HIMEM) && (address < CPU_EXTLIMIT16)
-#if defined(SUPPORT_CL_GD5430)
-		/* ANDROID-WAB: ウィンドウアクセラレータの窓にかかるところは近道を使わず、memp_read8・memp_write8 を通す */
-		&& !memp_mmio_range_hit(address, leng)
-#endif
-		) {
-		diff = CPU_EXTLIMIT16 - address;
+	/* ANDROID-WAB: 窓にかかるところは近道の上限より上になり、memp_read8・memp_write8 を通る */
+	if ((address >= USE_HIMEM) && (address < MEMP_EXTFASTLIMIT16)) {
+		diff = MEMP_EXTFASTLIMIT16 - address;
 		if (diff >= leng) {
 			CopyMemory(dat, CPU_EXTMEMBASE + address, leng);
 			return;
@@ -1016,13 +1135,9 @@ void MEMCALL memp_writes(UINT32 address, const void *dat, UINT leng) {
 		return;
 	}
 	address = address & CPU_ADRSMASK;
-	if ((address >= USE_HIMEM) && (address < CPU_EXTLIMIT16)
-#if defined(SUPPORT_CL_GD5430)
-		/* ANDROID-WAB: ウィンドウアクセラレータの窓にかかるところは近道を使わず、memp_read8・memp_write8 を通す */
-		&& !memp_mmio_range_hit(address, leng)
-#endif
-		) {
-		diff = CPU_EXTLIMIT16 - address;
+	/* ANDROID-WAB: 窓にかかるところは近道の上限より上になり、memp_read8・memp_write8 を通る */
+	if ((address >= USE_HIMEM) && (address < MEMP_EXTFASTLIMIT16)) {
+		diff = MEMP_EXTFASTLIMIT16 - address;
 		if (diff >= leng) {
 			CopyMemory(CPU_EXTMEMBASE + address, dat, leng);
 			return;

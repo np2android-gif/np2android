@@ -111,6 +111,13 @@ ia32_setextsize(UINT32 size)
 	CPU_EMSPTR[1] = mem + 0xc4000;
 	CPU_EMSPTR[2] = mem + 0xc8000;
 	CPU_EMSPTR[3] = mem + 0xcc000;
+	/* ANDROID-WAB: 拡張メモリの近道の上限を、新しい大きさに合わせる */
+#if defined(SUPPORT_CL_GD5430)
+	memp_update_extfastlimit();
+#else
+	CPU_EXTFASTLIMIT16 = CPU_EXTLIMIT16;
+	CPU_EXTFASTLIMIT = CPU_EXTLIMIT;
+#endif
 }
 
 void

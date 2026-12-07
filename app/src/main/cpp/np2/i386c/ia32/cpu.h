@@ -326,6 +326,11 @@ typedef struct {
 	UINT32		extlimit4gb;	/* = extsize + 0x100000 */
 	UINT32		inport;
 	UINT8		*ems[4];
+	/* ANDROID-WAB: 拡張メモリを直接読み書きする近道の上限。ふだんは extlimit16mb・extlimit4gb と同じ値で、
+	   ウィンドウアクセラレータが拡張メモリに窓を置いたときだけ、その窓の始まりまで下げる (cpumem.c の memp_update_extfastlimit)。
+	   i386core.e はステートに入らない */
+	UINT32		extfastlimit16mb;
+	UINT32		extfastlimit4gb;
 } I386EXT;
 
 typedef struct {
@@ -364,6 +369,8 @@ extern I386FPU		i386fpu;
 #define	CPU_EXTMEMBASE	i386core.e.extbase
 #define	CPU_EXTLIMIT16	i386core.e.extlimit16mb
 #define	CPU_EXTLIMIT	i386core.e.extlimit4gb
+#define	CPU_EXTFASTLIMIT16	i386core.e.extfastlimit16mb	/* ANDROID-WAB */
+#define	CPU_EXTFASTLIMIT	i386core.e.extfastlimit4gb	/* ANDROID-WAB */
 #define	CPU_INPADRS	i386core.e.inport
 #define	CPU_EMSPTR	i386core.e.ems
 
@@ -686,6 +693,9 @@ do { \
 void ia32_init(void);
 void ia32_initreg(void);
 void ia32_setextsize(UINT32 size);
+#if defined(SUPPORT_CL_GD5430)
+void memp_update_extfastlimit(void);	/* ANDROID-WAB: cpumem.c */
+#endif
 void ia32_setemm(UINT frame, UINT32 addr);
 
 void ia32reset(void);

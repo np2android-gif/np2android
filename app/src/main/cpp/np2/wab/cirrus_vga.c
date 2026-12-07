@@ -7260,7 +7260,7 @@ static void pc98_cirrus_reset(CirrusVGAState * s, int device_id, int is_pci)
 	np2clvga.VRAMWindowAddr2 = 0;
 	np2clvga.VRAMWindowAddr3 = 0;
 
-	s_cirrus_memp_map_count = 0;
+	pc98_cirrus_vga_unregister_memp_map();	/* ANDROID-WAB: “o˜^‚µ‚½‘‹‚ğ cpumem.c ‚©‚ç‚àŠO‚· (‹ß“¹‚ÌãŒÀ‚ª‰º‚ª‚Á‚½‚Ü‚Ü‚É‚È‚ç‚È‚¢‚æ‚¤‚É) */
 	
 	pc98_cirrus_vga_initVRAMWindowAddr();
 	
