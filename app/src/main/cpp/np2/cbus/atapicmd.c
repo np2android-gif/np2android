@@ -142,7 +142,7 @@ void atapicmd_a0(IDEDRV drv) {
 		}
 		/* ANDROID-IDE: CD をその場で入れ替えたとき、保護モード (VM86 でない) のドライバ (Windows 2000 など) には
 		   ATAPI_SWAPWAIT 回「媒体が無い (3Ah)」と答えてから、今までどおり 28h を返す。Windows 2000 は
-		   約 4 秒ごとに TEST UNIT READY で CD を確かめ、空だと 0.2 秒ほどの間にもう 2 回確かめる。
+		   約 4 秒ごとに TEST UNIT READY で CD を確認し、空だと 0.2 秒ほどの間にもう 2 回確認する。
 		   その 3 回とも空のときだけ入れ替えに気づき、そうでないと前の CD の中身を見せ続ける。
 		   DOS のドライバ (NECCDD・PATACD。リアルモードか VM86) は 28h だけで気づくので、今までどおり。
 		   残りの回数は IDEDRV の swapwait (ステートに入る) に持つ。

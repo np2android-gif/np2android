@@ -641,7 +641,7 @@ laddr2paddr(UINT32 laddr, int ucrw)
 /*
  * ANDROID-HOSTDRV: laddr を ucrw で読み書きしたときに、ページフォールトにならないか。
  * paging() と同じ判定をするが、例外は起こさず、TLB と A/D ビットも変えない。
- * I/O の処理の中でゲストのメモリに触る前に確かめるため (generic/hostdrvnt.c)。
+ * I/O の処理の中でゲストのメモリに触る前に確認するため (generic/hostdrvnt.c)。
  * TLB に古い項目が残っていても、ここはページ表だけを見るので、だめと答える向きにしかずれない。
  */
 int MEMCALL

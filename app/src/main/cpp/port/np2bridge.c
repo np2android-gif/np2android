@@ -690,7 +690,7 @@ JNIEXPORT jstring JNICALL Java_jp_sawada_np2android_Np2Native_safRegister(JNIEnv
 /*
  * 空のディスクイメージを作る (np2 の newdisk.c)。ファイルを書くだけでエミュレータの状態には
  * 触れないので、呼び出し元のスレッド (Kotlin のワーカースレッド) でそのまま実行する。
- * newdisk_* は結果を返さないので、作ったファイルを開いてサイズで確かめる。
+ * newdisk_* は結果を返さないので、作ったファイルを開いてサイズで確認する。
  */
 JNIEXPORT jboolean JNICALL Java_jp_sawada_np2android_Np2Native_createDisk(JNIEnv *env, jclass cls,
 								jstring path, jint type, jint param)
@@ -1118,9 +1118,9 @@ static void syncdisks(void)
  * Windows 2000 はシャットダウンの後 (「電源を切ることができます」)、割り込みを止めたまま (IF=0) HLT し続ける。
  * 電源を切るための I/O ポートには書かない。IF=0 の HLT から抜けられるのはリセットと NMI だけなので、
  * これが実際の時間で HALT_TIME 続いたら「止まった」とする。DOS のキー待ち (NP2IDLE の STI・HLT) や
- * W2K の何もしていないときの HLT は IF=1 で、区別できる (調べて確かめた)。
+ * W2K の何もしていないときの HLT は IF=1 で、区別できる (調べて確認した)。
  * 数えるのはエミュレータが動いている間だけ。内蔵メニューを開いている間と、裏に回って止められていた間
- * (前に確かめてから HALT_GAP より空いたとき) は数えない。内蔵メニューを開いている間に止まったと
+ * (前に確認してから HALT_GAP より空いたとき) は数えない。内蔵メニューを開いている間に止まったと
  * 見分けたら、確認の画面はメニューを閉じてから出す。
  * 「止まった」は、HLT を抜けたとき (リセット・NMI など、理由を問わず) とステートのロードで解く。
  * 止まっている間はレジュームを書かず、np2sdl2.sav を消す (np2.c)
@@ -1131,7 +1131,7 @@ static void syncdisks(void)
 static BOOL		s_halted;		/* 止まったと見分けている */
 static BOOL		s_haltnotify;	/* 確認の画面をまだ出していない (内蔵メニューを閉じるのを待っている) */
 static UINT32	s_haltcount;	/* 条件がそろってから数えた時間 (ms) */
-static UINT32	s_haltlast;		/* 前に確かめた時刻 */
+static UINT32	s_haltlast;		/* 前に確認した時刻 */
 
 static void haltclear(void)
 {

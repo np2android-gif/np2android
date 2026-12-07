@@ -891,7 +891,7 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
      * スレッドは SDL が「フォーカスがある」と知ったときに始まるので ([SDLActivity.handleNativeState])、
      * その印を下ろしておく。「終了」なら C のコードを一度も動かさずに閉じるので、レジューム (np2sdl2.sav)
      * も np2.cfg も書かれない (空のドライブで良いレジュームを上書きしない)。
-     * SDL の Java 側の中身に頼っているので、SDL を更新したら確かめ直すこと (fdd/README-ANDROID.txt)。
+     * SDL の Java 側の中身に頼っているので、SDL を更新したら確認し直すこと (fdd/README-ANDROID.txt)。
      */
     private fun holdForUnavailable(unavailable: List<DiskImageSource.Entry>) {
         holdStart = true

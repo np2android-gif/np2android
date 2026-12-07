@@ -64,7 +64,7 @@
  * ページが無いと I/O の処理の途中でページフォールトを起こして siglongjmp で抜けるので、確保したメモリが
  * 漏れ、ファイルの表が中途半端に残る。ここでは先にページ表を見て (cpu_lmemory_probe。フォールトを起こさない)、
  * だめなら読まずに 0 を返し、書かずに捨てて s_memFault を立てる。要求の初めと、ファイルの読み書きの前には
- * 範囲を確かめ、だめなら何もせずに返す。
+ * 範囲を確認し、だめなら何もせずに返す。
  */
 static int s_memFault = 0;
 
@@ -1045,7 +1045,7 @@ static int hostdrvNT_hasInvalidWildcard(WCHAR* name)
 static void hostdrvNT_memread(UINT32 vaddr, void* buffer, UINT32 size)
 {
 #if defined(CPUCORE_IA32)
-	/* ANDROID-HOSTDRV: 範囲を先に確かめ、ページ単位でまとめて読む。だめなら 0 で埋めて返す */
+	/* ANDROID-HOSTDRV: 範囲を先に確認し、ページ単位でまとめて読む。だめなら 0 で埋めて返す */
 	if (!hostdrvNT_probe(vaddr, size, 0))
 	{
 		memset(buffer, 0, size);
@@ -1075,7 +1075,7 @@ static void hostdrvNT_memread(UINT32 vaddr, void* buffer, UINT32 size)
 static void hostdrvNT_memwrite(UINT32 vaddr, void* buffer, UINT32 size)
 {
 #if defined(CPUCORE_IA32)
-	/* ANDROID-HOSTDRV: 範囲を先に確かめ、ページ単位でまとめて書く。だめなら何も書かない */
+	/* ANDROID-HOSTDRV: 範囲を先に確認し、ページ単位でまとめて書く。だめなら何も書かない */
 	if (!hostdrvNT_probe(vaddr, size, 1))
 	{
 		return;
@@ -3595,7 +3595,7 @@ static void hostdrvNT_IRP_MJ_READ(HOSTDRVNT_INVOKEINFO* invokeInfo)
 		}
 
 		/* ANDROID-HOSTDRV: 元は要求の長さのまま確保して一度に読んでいた (最大 4GB)。書き込み先を先に
-		 * 確かめ、HOSTDRVNT_IOCHUNK ずつ読んでゲストに写す。返す長さは実際に読めた長さにする */
+		 * 確認し、HOSTDRVNT_IOCHUNK ずつ読んでゲストに写す。返す長さは実際に読めた長さにする */
 		if (invokeInfo->outBufferAddr == 0)
 		{
 			copySize = 0;
@@ -3764,7 +3764,7 @@ static void hostdrvNT_IRP_MJ_WRITE(HOSTDRVNT_INVOKEINFO* invokeInfo)
 		copySize = length;
 
 		/* ANDROID-HOSTDRV: 元は要求の長さのまま確保して一度に書いていた (最大 4GB)。読み出し元を先に
-		 * 確かめ (読めないまま書くと、ファイルに 0 が入る)、HOSTDRVNT_IOCHUNK ずつゲストから写して書く */
+		 * 確認し (読めないまま書くと、ファイルに 0 が入る)、HOSTDRVNT_IOCHUNK ずつゲストから写して書く */
 		{
 			UINT64 done = 0;
 			UINT32 chunk = (copySize < HOSTDRVNT_IOCHUNK) ? (UINT32)copySize : HOSTDRVNT_IOCHUNK;
@@ -3926,7 +3926,7 @@ static void hostdrvNT_invoke()
 #endif
 
 	/* ANDROID-HOSTDRV: 表が無い (NT 版を有効にしていない) なら何もしない。要求の初めに、ドライバが渡した
-	 * データ (最大 48 バイト)・要求の内容・結果を書く場所がページ表で読み書きできるかを確かめ、だめなら
+	 * データ (最大 48 バイト)・要求の内容・結果を書く場所がページ表で読み書きできるかを確認し、だめなら
 	 * 何もせずに返す (ゲストのドライバは結果を受け取れないが、エミュレータの状態は変えない) */
 	if (hostdrvNT.files == NULL)
 	{
@@ -4377,8 +4377,8 @@ int hostdrvNT_sfload(STFLAGH sfh, const SFENTRY* tbl)
 	if (ret != STATFLAG_SUCCESS) return ret;
 	if (sfVersion == 0)
 	{
-		/* ANDROID-HOSTDRV: 元は読み込みの失敗、件数・番号の範囲 (負の番号)、名前の長さと終端を確かめず、
-		 * 壊れたステートで表の外や確保した領域の外に書くことがあった。ここで確かめ、だめならロード全体を
+		/* ANDROID-HOSTDRV: 元は読み込みの失敗、件数・番号の範囲 (負の番号)、名前の長さと終端を確認せず、
+		 * 壊れたステートで表の外や確保した領域の外に書くことがあった。ここで確認し、だめならロード全体を
 		 * 失敗にする。表を確保していない (NT 版を使っていない) ときは、ファイルを戻さない */
 		if (statflag_read(sfh, &hostdrvNT.cmdInvokePos, sizeof(hostdrvNT.cmdInvokePos)) != STATFLAG_SUCCESS ||
 			statflag_read(sfh, &validDataCount, sizeof(validDataCount)) != STATFLAG_SUCCESS ||

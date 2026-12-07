@@ -88,12 +88,12 @@ CD-ROM (sxsicd)
     版を "4.09" から "1.0 " にした。":251" のままだと Windows 2000 の IDE ドライバが NEC の CD チェンジャー
     (ATAPI 2.5) と見なし、デバイスの開始に失敗して (コード 10) ドライブ文字が付かなかった。直したのはこちら。
     cbus/ideio.c の IDENTIFY の型名 (cdrom_model): "NEC CD-ROM DRIVE" を "NEC CD-ROM DRIVE:98" にした。
-    こちらは合わせただけで、これだけでは直らない (テストで確かめた)。
+    こちらは合わせただけで、これだけでは直らない (テストで確認した)。
     どちらも NP21/W rev107 と np2kai (wx_alpha 5939e0c6) の cbus/atapicmd.c・cbus/ideio.c と同じ値。
-    MODE SENSE のページ 2Ah は変えていない。DOS の NECCDD・PATACD でも読めることを確かめた。
+    MODE SENSE のページ 2Ah は変えていない。DOS の NECCDD・PATACD でも読めることを確認した。
   CD の入れ替え (/* ANDROID-IDE */ の印あり):
     xnp2 はメニューで CD を入れ替えると、その場で閉じて開き直す。Windows 2000 は約 4 秒ごとに
-    TEST UNIT READY で CD を確かめ、「媒体が無い」と答えられると 0.2 秒ほどの間にもう 2 回確かめて、
+    TEST UNIT READY で CD を確認し、「媒体が無い」と答えられると 0.2 秒ほどの間にもう 2 回確認して、
     3 回とも空のときだけ入れ替えに気づく。その場の入れ替えでは空の時が無く、前の CD の中身を見せ続けた。
     そこで、入っていた CD を閉じたとき (cbus/ideio.c の ideio_notify) に IDEDRV の swapwait を
     ATAPI_SWAPWAIT (3) にし、保護モード (VM86 でない) から来た TEST UNIT READY には、新しい CD が
@@ -119,7 +119,7 @@ CD-ROM (sxsicd)
   注意: DOS の HDD の読み書きは、xnp2 の互換 BIOS が HDD のイメージを直接読み書きするので、
     cbus/ideio.c のポートを通らない (DOS の COPY の間に IDE のポートを使うのは、NECCDD・PATACD の
     CD-ROM の ATAPI パケット A0h だけだった)。IDE の HDD のコマンドを変えたときは、DOS ではなく
-    Windows 2000 など自前の IDE ドライバを持つ OS で確かめる。
+    Windows 2000 など自前の IDE ドライバを持つ OS で確認する。
   fdd/sxsicd.c を中継ぎに書き替えた (xnp2 の元のコードは #else 側に残している):
     拡張子で np2kai の読み取りを選び (.cue・.ccd・.cdm・.mds、それ以外は ISO/生イメージ)、開いたあと
     np2kai のトラック表を xnp2 の形 (種類・番号・開始位置) に変換して ATAPI・CD-DA に渡す。
@@ -146,7 +146,7 @@ CD-ROM (sxsicd)
   sdl2/np2.c から np2bridge_startupcd() で入れ直す (/* ANDROID-SAF */ の印あり)。
   ゲスト側の例 (MS-DOS 6.2): CONFIG.SYS に DEVICE=NECCDD.SYS /D:CD101 と LASTDRIVE=Z、
   起動後に MSCDEX /D:CD101 /L:Q
-  FreeDOS(98) では PATACD.SYS と SHSUCDX.COM で動くことを確かめている。
+  FreeDOS(98) では PATACD.SYS と SHSUCDX.COM で動くことを確認している。
 
 ステートのロードとディスク (statsave)
   ロードはセーブ時のディスクを開き直す (statsave_load の sxsi_alltrash のあと flagload_sxsi)。
@@ -187,7 +187,7 @@ SD カードなどが今は開けないとき (Kotlin の DiskImageSource・Np2A
     np2.cfg も書かれない。スレッドを止めておくのに SDL の Java 側の中身 (SDLActivity の mHasFocus と、
     それを見てスレッドを始める handleNativeState) に頼っている。SDL を更新したら、SD カードを外して
     起動し、このダイアログが出ている間に SDL_main が始まらないこと (logcat に「Running main function」
-    が出ないこと)、「終了」で np2sdl2.sav と np2.cfg が変わらないことを確かめること。
+    が出ないこと)、「終了」で np2sdl2.sav と np2.cfg が変わらないことを確認すること。
   - 前回の CD-ROM の記録は、今は開けない CD なら起動時に入れに行かず、消さない。
   - 「今は開けない」の印は保存しない。
   - レジュームの確認の差分の行には、C の側 (port/np2bridge.c の addline) が名前のほかに仮想パスの ID も
@@ -203,7 +203,7 @@ SD カードなどが今は開けないとき (Kotlin の DiskImageSource・Np2A
   ファイルを入れて両方から書くとイメージが壊れるので、FDD・HDD (SASI・IDE・SCSI) の間では、仮想パスが
   違っても fd の実体のパスが同じなら止める (Np2Menu.usedByOtherDrive)。実体のパスは、上の「vol」と同じく
   /storage/… の形にそろえて比べる。fstat の st_dev・st_ino は、
-  マウントの見え方で値が変わるかを確かめていないので使っていない。CD-ROM は読むだけなので、今までどおり
+  マウントの見え方で値が変わるかを確認していないので使っていない。CD-ROM は読むだけなので、今までどおり
   仮想パスが同じときだけ止める。FDD と HDD は拡張子が重ならないので、同じファイルが両方に入ることはない。
 
 新しいディスクイメージ (newdisk.c、印 ANDROID-HDD)

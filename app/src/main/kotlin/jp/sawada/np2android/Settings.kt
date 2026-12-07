@@ -363,7 +363,7 @@ object SettingsDialog {
             setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small)
             text = context.getString(R.string.hostdrv_note)
         })
-        // 削除・名前の変更 (Windows NT 用だけに効く)。書き込みを許可しているときだけ選べ、オンにするときは確かめる
+        // 削除・名前の変更 (Windows NT 用だけに効く)。書き込みを許可しているときだけ選べ、オンにするときは確認する
         val hdDelete = Switch(context).apply {
             text = context.getString(R.string.hostdrv_delete)
             isChecked = settings.hostDrvDelete

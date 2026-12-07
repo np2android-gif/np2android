@@ -14,7 +14,7 @@ xnp2 の CS4231 では動かなかった。
 
 Neko Project 21/W rev107 (NP2 developer team、修正 BSD ライセンス) の CS4231 を取り込んだ。
 Sawada が PC の NP21/W 0.86 rev107 で、「Mate-X PCM」と「PC-9801-86 + Mate-X PCM(B460)」の両方で
-Windows 2000 の音が出ることを確かめている。
+Windows 2000 の音が出ることを確認している。
 
 取り込んだもの
   - sound/cs4231.h・cs4231c.c・cs4231g.c: NP21/W のもの。マルチスレッドの部分は外した。

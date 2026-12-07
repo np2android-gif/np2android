@@ -16,7 +16,7 @@ val keystoreProps = Properties().apply {
 
 /**
  * font16.bin を作り直したのに FontGlyphs.VERSION を上げ忘れると、もう作った font.tmp が作り直されない。
- * 今の font16.bin の SHA-256 が、tools/font16/versions.txt の今の VERSION の行と合うかを確かめる。
+ * 今の font16.bin の SHA-256 が、tools/font16/versions.txt の今の VERSION の行と合うかを確認する。
  */
 val checkFont16 = tasks.register("checkFont16") {
     val bin = file("src/main/assets/font16.bin")

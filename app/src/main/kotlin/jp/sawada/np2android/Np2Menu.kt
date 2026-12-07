@@ -197,7 +197,7 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
                 .show()
             return
         }
-        // ANDROID-HDD: 大きなイメージは作る前に空きを確かめる。足りなければ作らない。
+        // ANDROID-HDD: 大きなイメージは作る前に空きを確認する。足りなければ作らない。
         // 作り終えても少し空きが残るよう、64MB を余分に見る
         val bytes = newDiskBytes(t, param.second)
         val free = runCatching { android.os.StatFs(dest.parentFile!!.path).availableBytes }.getOrDefault(Long.MAX_VALUE)

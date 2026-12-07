@@ -27,7 +27,7 @@ Android 向けの変更 (変更箇所には /* ANDROID-HOSTDRV */ の印を付�
     ディレクトリの判定は d_type ではなく st_mode で行う。np2 内蔵メニューのファイル選択
     (embed/menu/filesel.c) も同じ関数を使う。
   - hostdrv.c (最小限の修正。NP21/W・np2kai の hostdrv に置き換えるときは、その版でも
-    直っているかを確かめる。NP21/W rev107 ではどちらも直っている)
+    直っているかを確認する。NP21/W rev107 ではどちらも直っている)
     read_data / write_data / close_file: ハンドルが無効 (ステートロードで開き直せなかった
       ファイル) なら何もしない。元は fseek(NULL)・fclose(NULL) で落ちた。
     hostdrv_sfload: 検索の一覧 (flist) が無ければ作る。元は DIR の途中でセーブしたステートを、
@@ -60,10 +60,10 @@ Android 向けの変更 (変更箇所には /* ANDROID-HOSTDRV */ の印を付�
     ゲストのメモリの読み書き: cpu_kmemory* を、先にページ表を見る形に置き換える (cpu_lmemory_probe。
       i386c/ia32/paging.c に足した)。元はページが無いと I/O の処理の途中でページフォールトになり、
       siglongjmp で抜けて確保したメモリが漏れ、ファイルの表が中途半端に残った。要求の初めに、
-      ドライバが渡したデータ・要求の内容・結果を書く場所を確かめ、だめなら何もせずに返す。途中で
-      読み書きできなかったら結果をエラーにする。hostdrvNT_memread / memwrite は範囲を先に確かめて、
+      ドライバが渡したデータ・要求の内容・結果を書く場所を確認し、だめなら何もせずに返す。途中で
+      読み書きできなかったら結果をエラーにする。hostdrvNT_memread / memwrite は範囲を先に確認して、
       ページ単位でまとめて読み書きする。
-    READ / WRITE: 要求の長さのまま確保していた (最大 4GB) のをやめ、相手の範囲を先に確かめてから
+    READ / WRITE: 要求の長さのまま確保していた (最大 4GB) のをやめ、相手の範囲を先に確認してから
       HOSTDRVNT_IOCHUNK (1MB) ずつ読み書きする。Windows 2000 の copy が送る長さは最大 65,024 バイト
       だった (100MB のファイルで確認) ので、ふつうは分かれない。返す長さは実際に読み書きできた長さ。
     ファイルの表 (65536 件、arm64 で 6MB): 構造体の配列をポインタにし、NT 版を初めて有効にしたとき
@@ -72,7 +72,7 @@ Android 向けの変更 (変更箇所には /* ANDROID-HOSTDRV */ の印を付�
     空き容量: ドライバの UseRealCapacity (既定 0、容量 2GB・空き 1GB の仮の値) に関係なく、HOSTDRV のある場所の
       実の値 (hostdrvwincompat.c の GetDiskFreeSpaceExW、statvfs) を返す。取れなければ仮の値。
   - hostdrvwincompat.c
-    CreateFileW: open に O_NOFOLLOW を足す (確かめてから開くまでの間にシンボリックリンクに替えられても辿らない)。
+    CreateFileW: open に O_NOFOLLOW を足す (確認してから開くまでの間にシンボリックリンクに替えられても辿らない)。
     SetFileTime: 時刻が 0 (とすべて 1) なら変えない (Win32 / FILE_BASIC_INFORMATION と同じ)。元は
       Windows 2000 から写したファイルの日付が 1601-01-01 になった。
   - hostdrvsfn.h・hostdrvsfn.c
@@ -101,14 +101,14 @@ Android 向けの変更 (変更箇所には /* ANDROID-HOSTDRV */ の印を付�
     知らない節があるとステートを読めないので、使っていなければ今までどおり行き来できる。
     statsave_load の初めに hostdrvNT_reset を呼ぶ (節が無いステートでも、前の状態が残らない)。
     終わりで NT 版を使っていなければ、もう一度 hostdrvNT_reset を呼ぶ (DOS 版の #1 と同じ)。
-    hostdrvNT_sfload: 読み込みの失敗、件数と番号の範囲 (元は負の番号を確かめず表の外に書けた)、名前の長さと
-      終端を確かめ、だめならロード全体を失敗にする。ホストのパスは読み捨て、ゲストのパスから作り直す (元と同じ)。
+    hostdrvNT_sfload: 読み込みの失敗、件数と番号の範囲 (元は負の番号を確認せず表の外に書けた)、名前の長さと
+      終端を確認し、だめならロード全体を失敗にする。ホストのパスは読み捨て、ゲストのパスから作り直す (元と同じ)。
       表を確保していなければファイルを戻さない。
     NP21/W と同じく、「閉じたら消す」予約はステートに保存せず、セーブした時点で外れる。
 
 設定と同梱のドライバ (Kotlin)
   - 「Windows NT/2000 からも使う」(hdrvntenable)、「削除・名前の変更を許可」(hdrvacc の 4。書き込みを許可して
-    いるときだけ渡す。オンにするときに確かめる)。削除は NT 版だけに効く (DOS 版は削除に対応していない)。
+    いるときだけ渡す。オンにするときに確認する)。削除は NT 版だけに効く (DOS 版は削除に対応していない)。
   - ゲスト用のドライバは ISO (assets/hostdrvnt/hstdrvnt.iso) で同梱し、CD-ROM のメニューから入れる
     (作業フォルダの hostdrvnt/ に写す)。a18 の時点では Windows 2000 から FD が読めなかったので FD (hstdrvnt.hdm) にはしなかった (a19 で読めるようになったが、CD のままにしている)。
     ISO の中身と作り方は tools/hostdrvnt_iso/README.md。
