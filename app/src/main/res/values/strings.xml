@@ -132,7 +132,7 @@
     <string name="screen_wab">ウィンドウアクセラレータ (PC-9821Xe10 内蔵 CL-GD5430)</string>
     <string name="screen_wab_on">オン</string>
     <string name="screen_wab_off">オフ</string>
-    <string name="screen_wab_note">リセットで反映されます。Windows 2000 にドライバを入れると、ウィンドウアクセラレータの画面 (640×480・256 色) で使えます。オンのときは、少し遅くなります。</string>
+    <string name="screen_wab_note">リセットで反映されます。Windows 2000 にドライバを入れると、ウィンドウアクセラレータの画面 (1024×768 まで) で使えます。オンのときは、少し遅くなります。</string>
 
     <!-- I/O ポート (np2cfg.sysiomsk) -->
     <string name="io_port16_title">I/O ポート</string>

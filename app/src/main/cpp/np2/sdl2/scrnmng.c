@@ -571,16 +571,27 @@ void scrnmng_leavewab(void) {
 }
 
 /* ANDROID-WAB: メニューを開くとき、アクセラレータの画面を scrnmng.vram (640x480) に縮めて写す。
-   メニューの外側は描画面 (s_surface) に残っている絵がそのまま出るので、描画面にも写す */
+   メニューの外側は描画面 (s_surface) に残っている絵がそのまま出るので、描画面にも写す。
+   800x600 や 1024x768 の文字がつぶれないよう、縮めた 1 画素に入る元の画素の色を平均する */
 static void wab_shrinktovram(void) {
 
 	VRAMHDL		vram;
 	SDL_Surface	*surface;
 const UINT32	*src;
 	UINT8		*dst;
+	UINT32		c;
+	UINT32		r;
+	UINT32		g;
+	UINT32		b;
+	UINT32		n;
 	int			x;
 	int			y;
+	int			sx;
 	int			sy;
+	int			sx0;
+	int			sx1;
+	int			sy0;
+	int			sy1;
 
 	vram = scrnmng.vram;
 	surface = s_surface;
@@ -589,11 +600,32 @@ const UINT32	*src;
 		return;
 	}
 	for (y = 0; y < vram->height; y++) {
-		sy = y * s_wabh / vram->height;
-		src = np2wabwnd.pBuffer + (sy * s_wabw);
+		sy0 = y * s_wabh / vram->height;
+		sy1 = (y + 1) * s_wabh / vram->height;
+		if (sy1 <= sy0) {
+			sy1 = sy0 + 1;
+		}
 		dst = vram->ptr + (y * vram->yalign);
 		for (x = 0; x < vram->width; x++) {
-			*(UINT32 *)(dst + (x * 4)) = src[x * s_wabw / vram->width];
+			sx0 = x * s_wabw / vram->width;
+			sx1 = (x + 1) * s_wabw / vram->width;
+			if (sx1 <= sx0) {
+				sx1 = sx0 + 1;
+			}
+			r = 0;
+			g = 0;
+			b = 0;
+			for (sy = sy0; sy < sy1; sy++) {
+				src = np2wabwnd.pBuffer + (sy * s_wabw);
+				for (sx = sx0; sx < sx1; sx++) {
+					c = src[sx];
+					r += (c >> 16) & 0xff;
+					g += (c >> 8) & 0xff;
+					b += c & 0xff;
+				}
+			}
+			n = (UINT32)((sx1 - sx0) * (sy1 - sy0));
+			*(UINT32 *)(dst + (x * 4)) = ((r / n) << 16) | ((g / n) << 8) | (b / n);
 		}
 	}
 	if ((surface != NULL) && (surface->format->BitsPerPixel == 32)) {
