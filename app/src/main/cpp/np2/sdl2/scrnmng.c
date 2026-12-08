@@ -542,6 +542,9 @@ void scrnmng_bltwab(void) {
 			s_wabtexh = 0;
 			return;
 		}
+		/* ANDROID-WAB: 800x600 や 1024x768 を画面の枠に合わせると倍率が整数にならず、最近傍では
+		   線の太さがそろわない。アクセラレータの画面だけ線形で拡大縮小する */
+		SDL_SetTextureScaleMode(s_wabtex, SDL_ScaleModeLinear);
 		s_wabtexw = w;
 		s_wabtexh = h;
 	}
