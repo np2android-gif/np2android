@@ -43,6 +43,10 @@
 #include "wab/wab.h"					/* ANDROID-WAB */
 #include "wab/cirrus_vga_extern.h"	/* ANDROID-WAB */
 #endif
+#if defined(SUPPORT_LGY98)
+#include "network/lgy98.h"			/* ANDROID-LAN */
+#include "network/lgy98dev.h"		/* ANDROID-LAN */
+#endif
 #include "calendar.h"
 #include "keystat.h"
 #if defined(CPUCORE_IA32) && defined(USE_FPU) && defined(SUPPORT_FPU_SOFTFLOAT3)
@@ -102,6 +106,9 @@ enum
 #endif
 #if defined(SUPPORT_CL_GD5430)
 	STATFLAG_WAB,		/* ANDROID-WAB */
+#endif
+#if defined(SUPPORT_LGY98)
+	STATFLAG_LGY98,		/* ANDROID-LAN */
 #endif
 	STATFLAG_MEM,
 	STATFLAG_SXSI
@@ -825,6 +832,63 @@ static int flagcheck_wab(STFLAGH sfh, const SFENTRY *tbl) {
 #endif
 
 
+#if defined(SUPPORT_LGY98)
+// ---- ANDROID-LAN: LAN board (LGY-98)
+
+/*
+ * ANDROID-LAN: LAN がオンのときだけ "LGY98" の節を書く (NP21/W の LGY98・LGY98CFG と同じ中身を 1 つの節に)。
+ * オフのときは書かないので、ステートは今までの版と同じになる。オンで保存したステートは、オフの今は読まない
+ * (Windows のドライバがボードを見失うため)。オンの今に節の無いステートを読むと、ボードはリセットした状態になる。
+ * 読んだ中身は、I/O を付け直した後 (statsave_load の終わり) に戻す (lgy98_bind がボードをリセットするため)。
+ * NAT の接続 (libslirp) はステートに入らない。ロードで作り直されるので、ゲストの接続は切れる。
+ */
+static	BOOL	s_lgy98loaded;
+static	LGY98	s_lgy98load;
+
+static int flagsave_lgy98(STFLAGH sfh, const SFENTRY *tbl) {
+
+	int		ret;
+
+	ret = statflag_write(sfh, &lgy98, sizeof(lgy98));
+	ret |= statflag_write(sfh, &lgy98cfg, sizeof(lgy98cfg));
+	(void)tbl;
+	return(ret);
+}
+
+static int flagload_lgy98(STFLAGH sfh, const SFENTRY *tbl) {
+
+	LGY98CFG	cfg;
+
+	(void)tbl;
+	if (!lgy98cfg.enabled) {
+		return(STATFLAG_WARNING);
+	}
+	if ((statflag_read(sfh, &s_lgy98load, sizeof(s_lgy98load)) != STATFLAG_SUCCESS) ||
+		(statflag_read(sfh, &cfg, sizeof(cfg)) != STATFLAG_SUCCESS)) {
+		return(STATFLAG_WARNING);
+	}
+	/* I/O は保存したときの番地・IRQ で付ける (ゲストのドライバはその値で動いている) */
+	lgy98cfg.baseaddr = cfg.baseaddr;
+	lgy98cfg.irq = cfg.irq;
+	lgy98.base = s_lgy98load.base;
+	lgy98.irq = s_lgy98load.irq;
+	s_lgy98loaded = TRUE;
+	return(STATFLAG_SUCCESS);
+}
+
+static int flagcheck_lgy98(STFLAGH sfh, const SFENTRY *tbl) {
+
+	if (!lgy98cfg.enabled) {
+		return(STATFLAG_WARNING);
+	}
+	if ((sfh->hdr.ver == tbl->ver) && (sfh->hdr.size == sizeof(LGY98) + sizeof(LGY98CFG))) {
+		return(STATFLAG_SUCCESS);
+	}
+	return(STATFLAG_FAILURE);
+}
+#endif
+
+
 // ---- gaiji
 
 static int flagsave_gij(STFLAGH sfh, const SFENTRY *tbl) {
@@ -1373,6 +1437,13 @@ const SFENTRY	*tblterm;
 			continue;
 		}
 #endif
+#if defined(SUPPORT_LGY98)
+		/* ANDROID-LAN: LAN がオフなら節を書かない (今までの版と行き来できる) */
+		if ((tbl->type == STATFLAG_LGY98) && (!lgy98cfg.enabled)) {
+			tbl++;
+			continue;
+		}
+#endif
 		ret |= statflag_createsection(sffh, tbl);
 		switch(tbl->type) {
 			case STATFLAG_BIN:
@@ -1431,6 +1502,11 @@ const SFENTRY	*tblterm;
 #if defined(SUPPORT_CL_GD5430)
 			case STATFLAG_WAB:			/* ANDROID-WAB */
 				ret |= flagsave_wab(&sffh->sfh, tbl);
+				break;
+#endif
+#if defined(SUPPORT_LGY98)
+			case STATFLAG_LGY98:		/* ANDROID-LAN */
+				ret |= flagsave_lgy98(&sffh->sfh, tbl);
 				break;
 #endif
 
@@ -1508,6 +1584,11 @@ const SFENTRY	*tblterm;
 					ret |= flagcheck_wab(&sffh->sfh, tbl);
 					break;
 #endif
+#if defined(SUPPORT_LGY98)
+				case STATFLAG_LGY98:		/* ANDROID-LAN */
+					ret |= flagcheck_lgy98(&sffh->sfh, tbl);
+					break;
+#endif
 
 				case STATFLAG_FDD:
 					ret |= flagcheck_fdd(&sffh->sfh, tbl);
@@ -1570,6 +1651,9 @@ const SFENTRY	*tblterm;
 	ret |= flagload_common(&sffh->sfh, np2tbl);
 #if defined(SUPPORT_CL_GD5430)
 	s_wabloaded = FALSE;		/* ANDROID-WAB */
+#endif
+#if defined(SUPPORT_LGY98)
+	s_lgy98loaded = FALSE;		/* ANDROID-LAN */
 #endif
 
 	CPU_RESET();
@@ -1659,6 +1743,11 @@ const SFENTRY	*tblterm;
 					ret |= flagload_wab(&sffh->sfh, tbl);
 					break;
 #endif
+#if defined(SUPPORT_LGY98)
+				case STATFLAG_LGY98:		/* ANDROID-LAN */
+					ret |= flagload_lgy98(&sffh->sfh, tbl);
+					break;
+#endif
 
 				case STATFLAG_MEM:
 					ret |= flagload_mem(&sffh->sfh, tbl);
@@ -1703,6 +1792,14 @@ const SFENTRY	*tblterm;
 	if (s_wabloaded) {
 		s_wabloaded = FALSE;
 		pc98_cirrus_vga_load();
+	}
+#endif
+#if defined(SUPPORT_LGY98)
+	/* ANDROID-LAN: ステートに "LGY98" の節があれば、I/O を付け直した後でボードの状態を戻す。
+	   無ければ cbuscore_reset・cbuscore_bind でリセットした状態になっている */
+	if (s_lgy98loaded) {
+		s_lgy98loaded = FALSE;
+		lgy98 = s_lgy98load;
 	}
 #endif
 

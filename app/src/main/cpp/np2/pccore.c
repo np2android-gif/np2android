@@ -52,6 +52,9 @@
 #if defined(SUPPORT_CL_GD5430)
 #include	"wab/cirrus_vga_extern.h"	/* ANDROID-WAB */
 #endif
+#if defined(SUPPORT_NET)
+#include	"network/netandroid.h"	/* ANDROID-LAN */
+#endif
 #include	"np2ver.h"
 #include	"calendar.h"
 #include	"timing.h"
@@ -93,6 +96,9 @@ const OEMCHAR np2version[] = OEMTEXT(NP2VER_CORE);
 				0x70, 1, 3,									/* ANDROID-WSS: sndwssid, sndwssdma, sndwssirq */
 #if defined(SUPPORT_CL_GD5430)
 				0, 0x5B, 0, 0, 0,							/* ANDROID-WAB: usegd5430, gd5430type (Xe10), gd5430fakecur, gd5430melofs, ga98nb_bigscrn_ex */
+#endif
+#if defined(SUPPORT_LGY98)
+				0, 0, 0, {0, 0, 0, 0, 0, 0},				/* ANDROID-LAN: uselgy98, lgy98io (0 = 10D0h), lgy98irq (0 = 6), lgy98mac (0 = まだ作っていない) */
 #endif
 				};
 
@@ -295,10 +301,16 @@ void pccore_init(void) {
 #if defined(SUPPORT_CL_GD5430)
 	pc98_cirrus_vga_init();		/* ANDROID-WAB */
 #endif
+#if defined(SUPPORT_NET)
+	np2net_init();				/* ANDROID-LAN */
+#endif
 }
 
 void pccore_term(void) {
 
+#if defined(SUPPORT_NET)
+	np2net_shutdown();			/* ANDROID-LAN: NAT のスレッドを止める */
+#endif
 #if defined(SUPPORT_CL_GD5430)
 	pc98_cirrus_vga_shutdown();	/* ANDROID-WAB */
 #endif
@@ -726,6 +738,10 @@ void pccore_exec(BOOL draw) {
 	}
 	artic_callback();
 	mpu98ii_callback();
+#if defined(SUPPORT_NET)
+	/* ANDROID-LAN: NAT から届いたパケットを LGY-98 に渡す (1 フレームに 1 回。オフのときは何もしない) */
+	np2net_android_poll();
+#endif
 	diskdrv_callback();
 	calendar_inc();
 	S98_sync();

@@ -66,13 +66,21 @@ if(NP2_IA32)
         ${NP2}/wab/cirrus_vga.c
         ${NP2}/wab/wab.c
     )
+    # ANDROID-LAN: LAN ボード (MELCO LGY-98)。NP21/W の network/ から lgy98.c だけを取り込み (QEMU の NE2000 由来、MIT)、
+    # 外とつなぐ所 (NP21/W の net.c は Windows の TAP) は net_android.c (アプリの中の NAT、下の libslirp) に替えた
+    list(APPEND NP2_CPU_SOURCES
+        ${NP2}/network/lgy98.c
+        ${NP2}/network/net_android.c
+    )
     set(NP2_CPU_INCLUDES
         ${NP2}/i386c
         ${NP2}/i386c/ia32
         ${NP2}/i386c/ia32/instructions
         ${NP2}/i386c/ia32/instructions/fpu
         ${NP2}/wab
+        ${NP2}/network
     )
+    set(NP2_USE_SLIRP ON)
     # IA32_REBOOT_ON_PANIC: ia32_panic (トリプルフォルトなど) でアプリを終了せずにリセットする
     # (np2kai と同じ定義。Android 向けの処理は interface.c の ANDROID-CPU)
     set(NP2_CPU_DEFINES CPUCORE_IA32 IA32_REBOOT_ON_PANIC)
@@ -147,3 +155,16 @@ target_compile_options(main PRIVATE $<$<NOT:$<CONFIG:Debug>>:-O3>)
 target_link_options(main PRIVATE -Wl,-Bsymbolic)
 
 target_link_libraries(main PRIVATE SDL2 log android)
+
+# ---- ANDROID-LAN: libslirp (アプリの中の NAT・DHCP・DNS、BSD-3-Clause) -----------------------
+# libslirp 4.9.8 の src/ をそのまま取り込み、glib は使う所だけを libslirp/glib/ の代わりで済ませる
+# (glib.h・glib_shim.c)。Android 用の修正 (DNS、家の LAN へ届かない) は SLIRP_ANDROID_LAN の所 (ANDROID-LAN の印)。
+if(NP2_USE_SLIRP)
+    set(SLIRP ${CMAKE_CURRENT_SOURCE_DIR}/libslirp)
+    file(GLOB SLIRP_SOURCES CONFIGURE_DEPENDS ${SLIRP}/src/*.c)
+    add_library(slirp STATIC ${SLIRP_SOURCES} ${SLIRP}/glib/glib_shim.c)
+    target_include_directories(slirp PRIVATE ${SLIRP}/glib ${SLIRP}/src)
+    target_compile_definitions(slirp PRIVATE BUILDING_LIBSLIRP G_LOG_DOMAIN="Slirp" SLIRP_ANDROID_LAN)
+    target_compile_options(slirp PRIVATE -std=gnu99 -Wno-unused-parameter)
+    target_link_libraries(main PRIVATE slirp)
+endif()

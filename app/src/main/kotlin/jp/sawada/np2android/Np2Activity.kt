@@ -79,6 +79,8 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
         settings.applyHostDrv()
         // I/O ポートの見分け方 (np2.cfg には保存しない)。最初のリセットより前に反映される
         settings.applySysIoMask()
+        // ANDROID-LAN: 端末の DNS サーバーを LAN の NAT に渡す (ネットワークが変わるたびに渡し直す)
+        LanDns.start(applicationContext)
         // a22 までの「?」の font.tmp は消して、端末の日本語フォントで作り直させる
         FontGlyphs.prepare(this, DiskImages.dataDir(this), settings)
         FontGlyphs.progress = { show -> runOnUiThread { showFontProgress(show) } }
@@ -145,6 +147,7 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
         }
         Np2Native.listener = null
         val finishing = isFinishing
+        if (finishing) LanDns.stop(applicationContext)
         super.onDestroy()
         // np2 のコアは C の静的変数で状態を持ち、同じプロセスでの再起動を想定していない。
         // ユーザーがメニューから終了したときだけプロセスごと終わらせ、次回はまっさらな状態から起動する。

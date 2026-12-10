@@ -166,6 +166,34 @@ object Np2Native {
 
     fun screenCfg(): ScreenCfg? = getScreenCfg()?.takeIf { it.size >= 3 }?.let { ScreenCfg(it) }
 
+    /**
+     * ANDROID-LAN: LAN (MELCO LGY-98) の設定 (np2.cfg の USELGY98。NP21/W と同じ名前)。[LanCfg] の順の配列を返す。
+     * UI スレッドから呼んでよい
+     */
+    @JvmStatic external fun getLanCfg(): IntArray?
+    /** LAN を使うかを np2.cfg に保存する。次のリセットで反映される */
+    @JvmStatic external fun setLanCfg(enabled: Boolean)
+    /**
+     * 端末の DNS サーバー (IPv4。4 バイトずつ、ネットワークのバイト順) を NAT に渡す。null か空なら「無い」。
+     * どのスレッドから呼んでもよい
+     */
+    @JvmStatic external fun setDnsServers(addrs: ByteArray?)
+
+    /** [getLanCfg] の中身 */
+    class LanCfg(a: IntArray) {
+        /** np2.cfg の値 (次のリセットで反映される) */
+        val enabled = a[0] != 0
+        /** 今動いているか (リセットかステートロードのときに決まる) */
+        val running = a[1] != 0
+        /** このビルドで使えるか (IA-32 版だけ) */
+        val supported = a[2] != 0
+        /** I/O ポート (10D0h など) と IRQ */
+        val io = a[3]
+        val irq = a[4]
+    }
+
+    fun lanCfg(): LanCfg? = getLanCfg()?.takeIf { it.size >= 5 }?.let { LanCfg(it) }
+
     /** 使用中 (またはリセット後に使う) ディスクイメージのパス。要素は null のことがある */
     @JvmStatic external fun getDisksInUse(): Array<String?>?
 

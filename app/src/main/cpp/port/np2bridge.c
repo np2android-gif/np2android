@@ -36,6 +36,10 @@
 #if defined(SUPPORT_CL_GD5430)
 #include "wab/cirrus_vga_extern.h"	/* ANDROID-WAB */
 #endif
+#if defined(SUPPORT_LGY98)
+#include "network/lgy98.h"			/* ANDROID-LAN */
+#include "network/netandroid.h"		/* ANDROID-LAN */
+#endif
 #include <errno.h>
 #include <sys/stat.h>
 
@@ -476,6 +480,86 @@ JNIEXPORT jintArray JNICALL Java_jp_sawada_np2android_Np2Native_getScreenCfg(JNI
 NP2JNI(setScreenCfg)(JNIEnv *env, jclass cls, jboolean wab)
 {
 	push(NP2CMD_SETSCREEN, (wab) ? 1 : 0, 0);
+}
+
+/*
+ * ANDROID-LAN: アプリの「設定」の「LAN」。設定の正は np2.cfg (np2cfg.uselgy98、NP21/W と同じ USELGY98)。
+ * 戻り値は {LAN を使う設定か (0/1), 今動いているか (0/1), このビルドで使えるか (0/1), I/O, IRQ}
+ */
+JNIEXPORT jintArray JNICALL Java_jp_sawada_np2android_Np2Native_getLanCfg(JNIEnv *env, jclass cls)
+{
+	jint v[5];
+	jintArray ret;
+
+#if defined(SUPPORT_LGY98)
+	v[0] = (np2cfg.uselgy98) ? 1 : 0;
+	v[1] = (lgy98cfg.enabled) ? 1 : 0;
+	v[2] = 1;
+	v[3] = (np2cfg.lgy98io) ? np2cfg.lgy98io : 0x10d0;
+	v[4] = (np2cfg.lgy98irq) ? np2cfg.lgy98irq : 6;
+#else
+	v[0] = v[1] = v[2] = v[3] = v[4] = 0;
+#endif
+	ret = (*env)->NewIntArray(env, 5);
+	if (ret != NULL) {
+		(*env)->SetIntArrayRegion(env, ret, 0, 5, v);
+	}
+	return ret;
+}
+
+/* 値を np2cfg に入れるのはエミュレータのスレッドで行う。次のリセットで反映される */
+NP2JNI(setLanCfg)(JNIEnv *env, jclass cls, jboolean enabled)
+{
+	push(NP2CMD_SETLAN, (enabled) ? 1 : 0, 0);
+}
+
+static void setlan(int enabled)
+{
+#if defined(SUPPORT_LGY98)
+	UINT8 v = (enabled) ? 1 : 0;
+
+	if (v) {
+		np2net_android_ensuremac();		/* MAC アドレスが無ければ作る (net_android.c) */
+	}
+	if (np2cfg.uselgy98 != v) {
+		np2cfg.uselgy98 = v;
+		sysmng_update(SYS_UPDATECFG);		/* np2.cfg を書く */
+	}
+	__android_log_print(ANDROID_LOG_INFO, LOG_TAG, "lan cfg: uselgy98=%u (running %u)",
+						(UINT)np2cfg.uselgy98, (UINT)lgy98cfg.enabled);
+#else
+	(void)enabled;
+#endif
+}
+
+/*
+ * ANDROID-LAN: 端末の DNS サーバー (IPv4) を NAT に渡す。Kotlin が ConnectivityManager で見ていて、
+ * 端末のネットワークが変わるたびに呼ぶ (UI スレッドなど、どのスレッドからでもよい)。
+ * addrs は IPv4 アドレスを 4 バイトずつ並べたもの (ネットワークのバイト順)。null か空なら「無い」
+ */
+NP2JNI(setDnsServers)(JNIEnv *env, jclass cls, jbyteArray addrs)
+{
+#if defined(SUPPORT_NET)
+	UINT32 dns[4];
+	jbyte buf[16];
+	jsize len = 0;
+	int count, i;
+
+	if (addrs != NULL) {
+		len = (*env)->GetArrayLength(env, addrs);
+		if (len > 16) {
+			len = 16;
+		}
+		(*env)->GetByteArrayRegion(env, addrs, 0, len, buf);
+	}
+	count = len / 4;
+	for (i=0; i<count; i++) {
+		memcpy(&dns[i], buf + i * 4, 4);
+	}
+	np2net_android_setdns(dns, count);
+#else
+	(void)addrs;
+#endif
 }
 
 static void setscreen(int wab)
@@ -1523,6 +1607,10 @@ BOOL np2bridge_handle(const SDL_Event *e)
 
 		case NP2CMD_SETSCREEN:		/* ANDROID-WAB */
 			setscreen((int)(intptr_t)u->data1);
+			break;
+
+		case NP2CMD_SETLAN:			/* ANDROID-LAN */
+			setlan((int)(intptr_t)u->data1);
 			break;
 
 		default:

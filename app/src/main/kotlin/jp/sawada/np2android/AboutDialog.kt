@@ -22,6 +22,8 @@ object AboutDialog {
         Component("NP2kai (FDD・HDD・CD-ROM イメージの処理)", "MIT ライセンス / BSD ライセンス", "np2kai.txt"),
         Component("Neko Project 21/W (Windows NT 用ホストドライブ・hstdrvnt、FDC、ウィンドウアクセラレータ)", "修正 BSD ライセンス (3 条項)", "np21w.txt"),
         Component("Cirrus CL-GD54xx エミュレーション (QEMU 由来、NP21/W のウィンドウアクセラレータ)", "MIT ライセンス (Fabrice Bellard、Makoto Suzuki)", "gd54xx.txt"),
+        Component("LAN ボード MELCO LGY-98 エミュレーション (QEMU の NE2000 由来、NP21/W から取り込み)", "MIT ライセンス (Fabrice Bellard)", "lgy98.txt"),
+        Component("libslirp (LAN の NAT・DHCP・DNS)", "BSD ライセンス (3 条項) / MIT ライセンス", "libslirp.txt"),
         Component("SDL2", "zlib ライセンス", "sdl2.txt"),
         Component("zlib", "zlib ライセンス", "zlib.txt"),
         Component("東雲フォント・JFドットJISKan16s (漢字のフォント)", "パブリックドメイン", "fonts.txt"),

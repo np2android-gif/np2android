@@ -171,6 +171,16 @@ struct tagNP2Config
 	UINT8	gd5430melofs;
 	UINT8	ga98nb_bigscrn_ex;
 #endif
+
+#if defined(SUPPORT_LGY98)
+	/* ANDROID-LAN: LAN ボード (MELCO LGY-98)。NP21/W と同じ名前 (USELGY98・LGY98_IO・LGY98IRQ・LGY98MAC)。
+	 * uselgy98 は使うか (リセットで反映される、既定は 0)。lgy98io・lgy98irq が 0 なら 10D0h・IRQ 6 (lgy98_reset)。
+	 * lgy98mac が全部 0 なら、初めてオンにしたときに作る (np2bridge.c) */
+	UINT8	uselgy98;
+	UINT16	lgy98io;
+	UINT8	lgy98irq;
+	UINT8	lgy98mac[6];
+#endif
 };
 typedef struct tagNP2Config  NP2CFG;		/*!< The define of config */
 

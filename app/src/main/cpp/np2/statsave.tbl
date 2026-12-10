@@ -162,5 +162,9 @@ static const SFENTRY np2tbl[] = {
 	/* ANDROID-WAB: window accelerator (CL-GD5430). Written only while it is enabled (statsave.c) */
 	{"WAB",			0,	STATFLAG_WAB,	NULL,			0},
 #endif
+#if defined(SUPPORT_LGY98)
+	/* ANDROID-LAN: LAN board (LGY-98). Written only while it is enabled (statsave.c) */
+	{"LGY98",		0,	STATFLAG_LGY98,	NULL,			0},
+#endif
 	{"TERMINATE",	0,	STATFLAG_TERM,	NULL,			0}};
 

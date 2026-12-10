@@ -133,6 +133,13 @@
     <string name="screen_wab_on">オン</string>
     <string name="screen_wab_off">オフ</string>
     <string name="screen_wab_note">リセットで反映されます。Windows 2000 にドライバを入れると、ウィンドウアクセラレータの画面 (1024×768 まで) で使えます。オンのときは、少し遅くなります。</string>
+    <!-- ANDROID-LAN: LAN (MELCO LGY-98) -->
+    <string name="settings_reset_lan">LAN</string>
+    <string name="lan_title">LAN</string>
+    <string name="lan_enable">LAN ボード (MELCO LGY-98)</string>
+    <string name="lan_on">オン</string>
+    <string name="lan_off">オフ</string>
+    <string name="lan_note">リセットで反映されます。Windows 2000 に CD のドライバ (VALUEADD\3RDPARTY\DRIVERS.JPN\NEC98\MELCO\LGY98) を入れ、I/O %1$04Xh・IRQ %2$d に合わせると、インターネットにつながります (家の LAN の機器と、この端末の中にはつながりません)。外から PC-98 の中へは入れません。\nWindows 2000 は更新が止まっていて、保護が古いままです。ゲストから開いたサイトやファイルが悪いものだと被害を受けます。使わないときはオフにしてください。</string>
 
     <!-- I/O ポート (np2cfg.sysiomsk) -->
     <string name="io_port16_title">I/O ポート</string>

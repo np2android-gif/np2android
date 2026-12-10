@@ -178,6 +178,11 @@ typedef	char				TCHAR;
  * オフのときは I/O もメモリも今までと同じに動く */
 #define	SUPPORT_WAB
 #define	SUPPORT_CL_GD5430
+/* ANDROID-LAN: LAN ボード (MELCO LGY-98、NE2000 互換)。NP21/W の network/ から取り込み、外とは
+ * アプリの中の NAT (libslirp) でつなぐ (network/net_android.c)。使うかどうかは「設定」の np2cfg.uselgy98 で
+ * 決まり (既定はオフ、リセットで反映される)、オフのときは I/O もスレッドも作らない */
+#define	SUPPORT_NET
+#define	SUPPORT_LGY98
 #define	msgbox(title, msg)	SDL_Log("%s: %s", (title), (msg))
 #else
 /* PC-9801 (i286) 構成 */

@@ -14,6 +14,9 @@
 #if defined(SUPPORT_CL_GD5430)
 #include	"wab/cirrus_vga_extern.h"	/* ANDROID-WAB */
 #endif
+#if defined(SUPPORT_LGY98)
+#include	"network/lgy98.h"	/* ANDROID-LAN */
+#endif
 
 
 	_ARTIC		artic;
@@ -680,6 +683,13 @@ void IOOUTCALL iocore_out16(UINT port, REG16 dat) {
 		return;
 	}
 #endif
+#if defined(SUPPORT_LGY98)
+	/* ANDROID-LAN: LGY-98 のデータポート (base+200h) の 16 ビット (NP21/W と同じ)。オフのときは何もしない */
+	if ((__builtin_expect(lgy98cfg.enabled, 0)) && (port == lgy98cfg.baseaddr + 0x200)) {
+		lgy98_ob200_16(port, dat);
+		return;
+	}
+#endif
 #if defined(SUPPORT_CL_GD5430)
 	/* ANDROID-WAB: NP21/W と同じ。オフ (np2clvga.enabled == 0) のときは何もしない */
 	if ((WAB_UNLIKELY(np2clvga.enabled)) && (iocore_wab_out16(port, dat))) {
@@ -720,6 +730,12 @@ REG16 IOINPCALL iocore_inp16(UINT port) {
 #if defined(SUPPORT_IDEIO)
 	if (port == 0x0640) {
 		return(ideio_r16(port));
+	}
+#endif
+#if defined(SUPPORT_LGY98)
+	/* ANDROID-LAN: NP21/W と同じ */
+	if ((__builtin_expect(lgy98cfg.enabled, 0)) && (port == lgy98cfg.baseaddr + 0x200)) {
+		return(lgy98_ib200_16(port));
 	}
 #endif
 #if defined(SUPPORT_CL_GD5430)

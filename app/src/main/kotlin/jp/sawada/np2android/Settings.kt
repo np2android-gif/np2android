@@ -353,6 +353,42 @@ object SettingsDialog {
             root.addView(pending)
         }
 
+        // ---- LAN (np2.cfg の USELGY98。リセットで反映される) ----- ANDROID-LAN
+        val lan = Np2Native.lanCfg()?.takeIf { it.supported }
+        var lanOn = lan?.enabled ?: false
+        if (lan != null) {
+            root.addView(TextView(context).apply {
+                setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Medium)
+                text = context.getString(R.string.lan_title)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = (16 * dp).toInt() })
+            val pending = TextView(context).apply {
+                setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small)
+            }
+            fun updatePending() {
+                val differs = lanOn != lan.running
+                pending.text = if (!differs) "" else context.getString(R.string.machine_pending,
+                    context.getString(if (lan.running) R.string.lan_on else R.string.lan_off))
+                pending.visibility = if (differs) View.VISIBLE else View.GONE
+            }
+            root.addView(Switch(context).apply {
+                text = context.getString(R.string.lan_enable)
+                isChecked = lanOn
+                gravity = Gravity.CENTER_VERTICAL
+                setOnCheckedChangeListener { _, b ->
+                    lanOn = b
+                    Np2Native.setLanCfg(b)
+                    updatePending()
+                }
+            })
+            root.addView(TextView(context).apply {
+                setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small)
+                text = context.getString(R.string.lan_note, lan.io, lan.irq)
+            })
+            updatePending()
+            root.addView(pending)
+        }
+
         // ---- ホストドライブ ----
         root.addView(TextView(context).apply {
             setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Medium)
@@ -483,6 +519,9 @@ object SettingsDialog {
             }
             if (screen != null && wab != screen.wab && wab != screen.runningWab) {
                 parts += context.getString(R.string.settings_reset_screen)
+            }
+            if (lan != null && lanOn != lan.enabled && lanOn != lan.running) {
+                parts += context.getString(R.string.settings_reset_lan)
             }
             if (parts.isEmpty()) return@setOnDismissListener
             val message = if (parts.size == 1 && machine != null && parts[0] == context.getString(R.string.settings_reset_machine)) {

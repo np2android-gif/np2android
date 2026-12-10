@@ -13,11 +13,24 @@
 #if defined(SUPPORT_CL_GD5430)
 #include	"wab/cirrus_vga_extern.h"	/* ANDROID-WAB */
 #endif
+#if defined(SUPPORT_NET)
+#include	"network/net.h"				/* ANDROID-LAN */
+#endif
+#if defined(SUPPORT_LGY98)
+#include	"network/lgy98.h"			/* ANDROID-LAN */
+#endif
 
 
 static const FNIORESET resetfn[] = {
 #if defined(SUPPORT_IDEIO)
 			ideio_reset,
+#endif
+			/* ANDROID-LAN: NP21/W と同じ順。オフのときは NAT を止め、I/O を付けない */
+#if defined(SUPPORT_NET)
+			np2net_reset,
+#endif
+#if defined(SUPPORT_LGY98)
+			lgy98_reset,
 #endif
 			/* ANDROID-WAB: NP21/W と同じ順。オフのときは I/O を付けない */
 #if defined(SUPPORT_CL_GD5430)
@@ -41,6 +54,13 @@ static const FNIORESET resetfn[] = {
 static const FNIOBIND bindfn[] = {
 #if defined(SUPPORT_IDEIO)
 			ideio_bind,
+#endif
+			/* ANDROID-LAN: NP21/W と同じ順 */
+#if defined(SUPPORT_NET)
+			np2net_bind,
+#endif
+#if defined(SUPPORT_LGY98)
+			lgy98_bind,
 #endif
 			/* ANDROID-WAB: NP21/W と同じ順 */
 #if defined(SUPPORT_WAB)

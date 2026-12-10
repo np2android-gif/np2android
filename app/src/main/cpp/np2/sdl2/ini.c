@@ -345,6 +345,14 @@ static const INITBL iniitem[] = {
 	 * 機種 (GD5430TYPE) は PC-9821Xe10 内蔵 (0x5B) だけを扱うので、np2.cfg には置かない */
 	{"USEGD5430", INITYPE_BOOL,		&np2cfg.usegd5430,		0},
 #endif
+#if defined(SUPPORT_LGY98)
+	/* ANDROID-LAN: LAN ボード (LGY-98)。NP21/W と同じ名前。LGY98_IO・LGY98IRQ が 0 (項目が無い) なら 10D0h・IRQ 6。
+	 * LGY98MAC は初めてオンにしたときに作る (np2bridge.c) */
+	{"USELGY98", INITYPE_BOOL,		&np2cfg.uselgy98,		0},
+	{"LGY98_IO", INITYPE_HEX16,	&np2cfg.lgy98io,		0},
+	{"LGY98IRQ", INITYPE_UINT8,	&np2cfg.lgy98irq,		0},
+	{"LGY98MAC", INITYPE_BYTEARG,	np2cfg.lgy98mac,		6},
+#endif
 
 	{"volume_F", INITYPE_UINT8,		&np2cfg.vol_fm,			0},
 	{"volume_S", INITYPE_UINT8,		&np2cfg.vol_ssg,		0},
