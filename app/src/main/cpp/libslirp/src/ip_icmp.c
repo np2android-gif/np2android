@@ -377,6 +377,13 @@ void icmp_input(struct mbuf *m, int hlen)
             icmp_reflect(m);
         } else if (slirp->restricted) {
             goto freeit;
+#if defined(SLIRP_ANDROID_LAN)
+        } else if (!slirp_android_dest_allowed(ip->ip_dst)) {
+            /* ANDROID-LAN: ping does not go through sotranslate_out. Keep the
+             * guest's ping off the home LAN, the phone itself and multicast too. */
+            icmp_send_error(m, ICMP_UNREACH, ICMP_UNREACH_HOST, 0, "blocked");
+            goto freeit;
+#endif
         } else {
             struct socket *so;
             struct sockaddr_storage addr;

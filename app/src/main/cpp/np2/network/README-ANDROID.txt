@@ -56,7 +56,7 @@ net_android.c (NP21/W の net.c の代わり)
       IPv6 は使わない (in6_enabled をオフ)。
       家の LAN などへ行かせない: slirp_android_dest_allowed が、0/8・10/8・100.64/10・127/8・169.254/16・172.16/12・
       192.0.0/24・192.168/16・198.18/15・224/4 (マルチキャスト)・240/4 を断る。libslirp の socket.c
-      (sotranslate_out4。TCP・UDP・ICMP の外への宛先はすべてここを通る) から呼ぶ。DNS の転送先だけは、
+      (sotranslate_out4。TCP・UDP の外への宛先はここを通る) と ip_icmp.c (icmp_input。ping) から呼ぶ。DNS の転送先だけは、
       私用のアドレス (家のルーターなど) でも通す。
       TFTP は使わない (tftp_path を渡さない)。
   - DNS: Android には /etc/resolv.conf が無いので、Kotlin の LanDns.kt (ConnectivityManager) が端末の

@@ -26,6 +26,8 @@ src/ の変更 (SLIRP_ANDROID_LAN を定義したときだけ効く。CMakeLists
     (slirp_android_get_dns。np2/network/net_android.c)。get_dns6_addr は失敗を返す (IPv6 は使わない)。
   - socket.c sotranslate_out4: DNS の転送の後に、宛先が家の LAN などなら断る (slirp_android_dest_allowed)。
     sotranslate_out6 はいつも断る。
+  - ip_icmp.c icmp_input: ping (ICMP echo) は sotranslate_out4 を通らないので、ここでも同じように断り、
+    ICMP の到達不能を返す。
   - slirp.h: 上の 2 つの関数の宣言。
 
 ビルド

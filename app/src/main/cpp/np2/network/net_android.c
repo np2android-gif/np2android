@@ -173,7 +173,7 @@ int slirp_android_get_dns(struct in_addr *pdns_addr, uint16_t *pdns_port) {
 
 // ---- 行き先の制限 (家の LAN・端末の中・マルチキャストへは行かせない)
 
-/* libslirp (socket.c の sotranslate_out4) から呼ばれる。addr はネットワークのバイト順 */
+/* libslirp (socket.c の sotranslate_out4 と ip_icmp.c の icmp_input) から呼ばれる。addr はネットワークのバイト順 */
 bool slirp_android_dest_allowed(struct in_addr addr) {
 
 	static const struct {
