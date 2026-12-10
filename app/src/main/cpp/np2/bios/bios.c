@@ -178,6 +178,11 @@ static void bios_reinitbyswitch(void) {
 	mem[MEMB_CRT_BIOS] |= 0x04;		// 05/02/03
 	mem[0x45c] = 0x40;
 #endif
+#if defined(__ANDROID__)	/* ANDROID-BIOS: 0045Bh の bit2 は I/O 5Ch のカウンタ (ARTIC) があることを示す。ARTIC はいつも付いているので立てる。
+							   Windows 98 のセットアップは、これが 0 だと別の方法で CPU の速さを測り、
+							   速い CPU では測った時間が 0 になって「0 で除算」になる */
+	mem[0x45b] |= 0x04;
+#endif
 
 	// FDC
 	if (fdc.support144) {
