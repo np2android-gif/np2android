@@ -183,6 +183,9 @@ static void bios_reinitbyswitch(void) {
 							   速い CPU では測った時間が 0 になって「0 で除算」になる */
 	mem[0x45b] |= 0x04;
 #endif
+#if defined(__ANDROID__)	/* ANDROID-HRTIMER: 0000:04F1～04F3 に今の時刻 (高分解能タイマー、NP21/W と同じ) */
+	uPD4990_hrtimer_biosinit();
+#endif
 
 	// FDC
 	if (fdc.support144) {

@@ -1659,6 +1659,7 @@ const SFENTRY	*tblterm;
 	CPU_RESET();
 	CPU_SETEXTSIZE((UINT32)pccore.extmem);
 	nevent_allreset();
+	uPD4990_hrtimer_statreset();		/* ANDROID-HRTIMER: ステートに無いときはリセットの値 */
 
 	sound_changeclock();
 	beep_changeclock();

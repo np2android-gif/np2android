@@ -41,6 +41,7 @@
 	_RS232C		rs232c;
 	_SYSPORT	sysport;
 	_UPD4990	uPD4990;
+	_UPD4990HRT	uPD4990HRT;		/* ANDROID-HRTIMER */
 
 #if defined(SUPPORT_PC9821)
 	_PCIDEV		pcidev;

@@ -42,6 +42,21 @@ void bios0x1c(void) {
 			}
 			pic.pi[0].imr &= ~(PIC_SYSTEMTIMER);
 			break;
+
+		/* ANDROID-HRTIMER: 高分解能タイマーの時刻 (NP21/W rev107 の bios1c.c から)
+		 * AL は 0000:04F3 の上 2 ビットをそのまま返す (NP21/W は 1 を引く)。
+		 * 1 を引くと、Windows 98 の日付が初めの値によって 1〜2 日ずれた。
+		 * AH=81h で書いた値とも合う。 */
+		case 0x80:					// hrtimer read
+			CPU_AL = (mem[0x04f3] >> 6) & 0x3;			// 経過日数
+			CPU_CX = (UINT16)(mem[0x04f3] & 0x3f);
+			CPU_DX = LOADINTELWORD(mem + 0x04f1);
+			break;
+
+		case 0x81:					// hrtimer write
+			mem[0x04f3] = (UINT8)((CPU_CX & 0x3f) | ((CPU_AL & 0x3) << 6));
+			STOREINTELWORD(mem + 0x04f1, CPU_DX);
+			break;
 	}
 }
 

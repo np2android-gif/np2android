@@ -68,6 +68,7 @@ extern	_PIT		pit;
 extern	_RS232C		rs232c;
 extern	_SYSPORT	sysport;
 extern	_UPD4990	uPD4990;
+extern	_UPD4990HRT	uPD4990HRT;		/* ANDROID-HRTIMER */
 
 #if defined(SUPPORT_PC9821)
 extern	_PCIDEV		pcidev;

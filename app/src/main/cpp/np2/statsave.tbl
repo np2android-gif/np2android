@@ -18,6 +18,7 @@ static const PROCTBL evtproc[] = {
 			{PROCID('e','g','s','w'), gdcslavewait},
 			{PROCID('e','f','b','o'), fdbiosout},
 			{PROCID('e','f','i','w'), fdc_intwait},
+			{PROCID('e','h','r','t'), upd4990_hrtimer_proc},	/* ANDROID-HRTIMER */
 			{PROCID('e','m','d','0'), midiwaitout},
 			{PROCID('e','m','d','1'), midiint},
 #if !defined(DISABLE_SOUND)
@@ -67,6 +68,7 @@ static const ENUMTBL evtnum[] = {
 			{PROCID('p','c','m','8'), NEVENT_86PCM},
 			{PROCID('s','a','s','i'), NEVENT_SASIIO},
 			{PROCID('s','c','s','i'), NEVENT_SCSIIO},
+			{PROCID('h','r','t','m'), NEVENT_HRTIMER},		/* ANDROID-HRTIMER */
 };
 
 static const PROCTBL dmaproc[] = {
@@ -123,6 +125,8 @@ static const SFENTRY np2tbl[] = {
 	{"RS232C",		0,	STATFLAG_BIN,	&rs232c,		sizeof(rs232c)},
 	{"SYSTEMPORT",	0,	STATFLAG_BIN,	&sysport,		sizeof(sysport)},
 	{"uPD4990",		0,	STATFLAG_BIN,	&uPD4990,		sizeof(uPD4990)},
+	/* ANDROID-HRTIMER: 0.86-a36 までのステートには無い。無いときはリセットの値 (statsave_load で先に入れる) */
+	{"uPD4990HRT",	0,	STATFLAG_BIN,	&uPD4990HRT,	sizeof(uPD4990HRT)},
 	{"VRAMCTRL",	0,	STATFLAG_BIN,	&vramop,		sizeof(vramop)},
 	{"TEXTRAM",		0,	STATFLAG_BIN,	&tramflag,		sizeof(tramflag)},
 	{"GAIJI",		0,	STATFLAG_GIJ,	NULL,			0},
