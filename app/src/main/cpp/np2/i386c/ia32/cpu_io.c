@@ -32,6 +32,32 @@
 
 static void CPUCALL check_io(UINT port, UINT len);
 
+/* ANDROID-W98TIMER: from NP21/W (i386c/ia32/cpu_io.c).
+ * TRUE when an I/O to the port from VM86 mode would be trapped by the TSS I/O permission bitmap,
+ * the same test as check_io(). Used by the BIOS (bios1c.c) so that it does not write to ports
+ * that a VM86 monitor (Windows) has protected. */
+BOOL CPUCALL
+cpu_io_is_trapped_vm86(UINT port, UINT len)
+{
+	UINT off;
+	UINT16 map;
+	UINT16 mask;
+
+	if (!CPU_STAT_PM || !CPU_STAT_VM86) {
+		return FALSE;
+	}
+	if (CPU_STAT_IOLIMIT == 0) {
+		return TRUE;
+	}
+	if ((port + len) / 8 >= CPU_STAT_IOLIMIT) {
+		return TRUE;
+	}
+	off = port / 8;
+	mask = ((1 << len) - 1) << (port % 8);
+	map = cpu_kmemoryread_w(CPU_STAT_IOADDR + off);
+	return (map & mask) != 0;
+}
+
 static void CPUCALL
 check_io(UINT port, UINT len) 
 {

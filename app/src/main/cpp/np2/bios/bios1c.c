@@ -9,6 +9,22 @@
 #include	"biosmem.h"
 
 
+/* ANDROID-W98TIMER: V86 のとき、タイマー (I/O 71h・77h) が TSS の I/O 許可ビットマップで
+ * 保護されていれば TRUE (判定は NP21/W の BIOS I/O エミュレーションと同じ)。
+ * この BIOS は x86 のコードではないので、実機なら V86 のモニタ (Windows の VTD) に捕まる OUT が、
+ * そのままタイマーに届く。Windows 98 では、VTD が設定した周期 (3002h) が 6000h に戻され、
+ * QueryPerformanceCounter が進まなくなって「ようこそ」が 0 で除算で終了した。
+ * 保護されているときは、タイマーにも IRQ0 のマスク (IMR) にも触らない。
+ * ワークエリア (001Ch・001Eh・058Ah) は今までどおり書く。 */
+static BOOL bios1c_timer_trapped(void) {
+
+#if defined(CPUCORE_IA32)
+	return (cpu_io_is_trapped_vm86(0x71, 1) || cpu_io_is_trapped_vm86(0x77, 1));
+#else
+	return FALSE;
+#endif
+}
+
 void bios0x1c(void) {
 
 	UINT8	buf[6];
@@ -29,10 +45,16 @@ void bios0x1c(void) {
 			SETBIOSMEM16(0x0001c, CPU_BX);
 			SETBIOSMEM16(0x0001e, CPU_ES);
 			SETBIOSMEM16(0x0058a, CPU_CX);
+			if (bios1c_timer_trapped()) {		// ANDROID-W98TIMER
+				break;
+			}
 			iocore_out8(0x77, 0x36);
 			/*FALLTHROUGH*/
 
 		case 0x03:					// continue interval timer
+			if (bios1c_timer_trapped()) {		// ANDROID-W98TIMER
+				break;
+			}
 			iocore_out8(0x71, 0x00);
 			if (pccore.cpumode & CPUMODE_8MHZ) {
 				iocore_out8(0x71, 0x4e);				// 4MHz
