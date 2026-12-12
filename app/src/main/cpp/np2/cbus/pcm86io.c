@@ -175,7 +175,10 @@ static REG8 IOINPCALL pcm86_ia466(UINT port) {
 	if (g_pcm86.virbuf >= PCM86_LOGICALBUF) {			// バッファフル
 		ret |= 0x80;
 	}
-	else if (!g_pcm86.virbuf) {						// バッファ０
+	/* ANDROID-PCM86: virbuf can stay at 1..stepmask (RECALC_NOWCLKWAIT masks it with stepmask),
+	   and the empty bit never set (Windows 98 waited for it with interrupts off).
+	   Treat it as empty, the same as NP21/W and np2kai. */
+	else if (g_pcm86.virbuf <= (SINT32)g_pcm86.stepmask) {						// バッファ０
 		ret |= 0x40;								// ちと変…
 	}
 	(void)port;
