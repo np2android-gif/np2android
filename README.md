@@ -12,7 +12,7 @@ FDD・HDD・CD-ROM のイメージの処理には **NP2kai** のコードを、W
 - 対応: Android 7.0 以上（arm64-v8a・x86_64）
 - エミュレートする CPU: 486DX 相当（FPU 付き）
 - 動作確認: Xperia XZ3（Android 10）、Pixel 9a（Android 17）
-- 最新版: v0.86-a37
+- 最新版: v0.86-a38
 
 ## 目次
 
@@ -237,9 +237,11 @@ Service Pack 4 と Update Rollup 1（どちらも NEC98 版）を当てて動く
 
 ## Windows 98 SE のインストール
 
-Windows 98 Second Edition（PC-98 版）は、v0.86-a37 から、新しいイメージにセットアップしてデスクトップを使えるところまで入ります（XZ3 の CPU 倍率 16 倍で確認）。デスクトップとタスクバーが出て、フォルダはダブルクリックで開き、「Windows の終了」の確認も出ます。ただし、ログオンのたびに「ようこそ」の画面（Welcome）が「0 で除算」で終了します（[既知の制限](#既知の制限)）。
+Windows 98 Second Edition（PC-98 版）は、v0.86-a37 から、新しいイメージにセットアップしてデスクトップを使えるところまで入ります（XZ3 の CPU 倍率 16 倍で確認）。デスクトップとタスクバーが出て、フォルダはダブルクリックで開き、「Windows の終了」の確認も出ます。ログオンの後の「ようこそ」の画面（Welcome）は、v0.86-a38 から CPU 倍率 24 倍以下ならたいてい開きます。32 倍では「0 で除算」で終了することが多く、24 倍以下でもときどき終了します（[既知の制限](#既知の制限)）。
 
 v0.86-a36 までは、再起動した後の最後の設定（「日付と時刻」など）で補助のプログラムが応答しなくなり、デスクトップが背景だけになりました。セットアップの済んだイメージでも、フォルダをダブルクリックするとエクスプローラーが応答しなくなりました。Windows 98 は、PC-9821 の高分解能タイマー（I/O 22h・128h、IRQ 15、INT 1Ch の AH=80h・81h）で時間を測ります。このタイマーが無かったので、待ちが終わりませんでした。v0.86-a37 から、Neko Project 21/W rev107 と同じ高分解能タイマーが全機種で動きます。BIOS のワークエリア 0000:04F3 の上 2 ビット（経過日数）は、Windows 98 の日付がカレンダーと合う値にしています（NP21/W とは 1 つ違います）。
+
+v0.86-a37 では、ログオンのたびに Welcome が「0 で除算」で終了しました。Welcome は CPU の速さを測るとき QueryPerformanceCounter（Windows のタイマー）を読みます。Windows 98 が設定したタイマーの周期を、互換 BIOS（INT 1Ch）が元に戻していたので、この値が進まず、測った時間が 0 になっていました。v0.86-a38 から、V86 モードでタイマーのポートが Windows に保護されているときは、互換 BIOS はタイマーに書きません（Neko Project 21/W と同じ判定）。同じ版で、PC-9801-86 の PCM の「バッファが空」の印を NP21/W と同じ条件で立てるようにしました（Windows 98 が割り込みを止めたままこの印を待ち続けることがありました）。
 
 v0.86-a36 で、セットアップで出ていた「0 で除算」を修正しました（XZ3 の CPU 倍率 16 倍と 32 倍で確認）。
 
@@ -322,6 +324,7 @@ LAN ボード（MELCO LGY-98、NE2000 互換）を使えます（v0.86-a35 か�
 メニューの「設定」の「LAN」で「LAN ボード (MELCO LGY-98)」をオンにします。既定はオフです。リセットで反映されます。Windows 2000 が動いているときは、先に Windows をシャットダウンしてからリセットしてください。
 
 - I/O ポートは 10D0h、IRQ は 6（INT2）です。np2.cfg に NP21/W と同じ名前（USELGY98・LGY98_IO・LGY98IRQ・LGY98MAC）で保存します。I/O と IRQ は「設定」の画面では変えられません。
+- np2.cfg で LGY98IRQ を 15 にしないでください。IRQ 15 は高分解能タイマー（v0.86-a37 から）が使うので、重なります。
 - MAC アドレスは、初めてオンにしたときに作ります（前半は MELCO の 00:40:26、後半は乱数）。
 
 ### ドライバの入れ方
@@ -473,7 +476,7 @@ Windows 2000 で WAV の音（ログオンの音、サウンド レコーダー�
 | N88-BASIC 形式の BKDSK（.HDB・.DDB） | 形式の判定だけ確認済み |
 | サブチャンネル付き CD（.mds + .mdf の 2448 バイト/セクタ）の音楽トラック | 未確認（データトラックは確認済み） |
 | .nrg（Nero） | 未対応 |
-| Windows 98 SE | セットアップからデスクトップまで入る（v0.86-a37 から。フォルダのダブルクリック、「Windows の終了」も確認済み）。ログオンのたびに「ようこそ」の画面（Welcome）が「0 で除算」で終了する。2 回目のログオンでは、その前に「例外 0E」の画面が出て、その後マウスが効かなくなった。調べている |
+| Windows 98 SE | セットアップからデスクトップまで入る（v0.86-a37 から。フォルダのダブルクリック、「Windows の終了」も確認済み）。ログオンの後の「ようこそ」の画面（Welcome）が「0 で除算」で終了することがある（v0.86-a38 で減った。XZ3 で一から起動した最初のログオンで、16 倍は 5 回中 1 回、24 倍は 3 回中 0 回、32 倍は 5 回中 3 回。2 回目・3 回目のログオンでも出ることがある）。Windows 98 がディスクを互換モード（BIOS 経由）で使っているとき、Windows のタイマーの値がしばらく止まるためで、調べている。v0.86-a37 で 2 回目のログオンに出た「例外 0E」は、v0.86-a38 の確認（13 回の起動と、2 回目・3 回目のログオン）では出ていない |
 | 拡張メモリ | 63MB まで（「設定」で選ぶ。v0.86-a26 から。内蔵メニューの設定では 7MB まで） |
 | CPU 倍率 | 128 倍まで（「設定」で選ぶ。v0.86-a26 から。内蔵メニューのスライダーは 16 倍まで。内蔵メニューでスライダーを動かさずに OK を押しても、倍率は変わらない） |
 | Windows 2000 の音 | 鳴る（v0.86-a32 から。音源ボードを「PC-9801-86 + Mate-X PCM」か「Mate-X PCM」にし、Mate-X PCM のドライバを手で入れる。[Windows 2000 の音](#windows-2000-の音mate-x-pcm)を参照）。v0.86-a31 までは、ドライバは入るが「このデバイスを開始できません（コード 10）」になった |
@@ -510,7 +513,7 @@ Android 版のために書いたコードは修正 BSD ライセンスです（[
 | FPU エミュレーション（NP2kai、NONAKA Kimihiro 氏・SimK 氏） | BSD ライセンス |
 | Berkeley SoftFloat 3e（The Regents of the University of California） | BSD ライセンス（3 条項） |
 | NP2kai（AZO234 氏ほか） | MIT ライセンス |
-| Neko Project 21/W の Windows NT 用ホストドライブと、そのゲスト用ドライバ hstdrvnt、FDC（io/fdc.c）と DMA の番地の上位 8 ビット（io/dmac.c の一部）、BIOS の機能フラグ 1 か所（bios/bios.c）、CS4231（sound/cs4231*.c・cbus/cs4231io.c）、ウィンドウアクセラレータの共通部分（wab/wab.c・wab.h）、LAN の送受信の宣言（network/net.h）、高分解能タイマー（io/upd4990.c・bios/bios1c.c・bios/bios.c の一部）（SimK 氏、NP2 developer team） | 修正 BSD ライセンス（3 条項） |
+| Neko Project 21/W の Windows NT 用ホストドライブと、そのゲスト用ドライバ hstdrvnt、FDC（io/fdc.c）と DMA の番地の上位 8 ビット（io/dmac.c の一部）、BIOS の機能フラグ 1 か所（bios/bios.c）、CS4231（sound/cs4231*.c・cbus/cs4231io.c）、ウィンドウアクセラレータの共通部分（wab/wab.c・wab.h）、LAN の送受信の宣言（network/net.h）、高分解能タイマー（io/upd4990.c・bios/bios1c.c・bios/bios.c の一部）、V86 の I/O 許可ビットマップの判定（i386c/ia32/cpu_io.c の一部）（SimK 氏、NP2 developer team） | 修正 BSD ライセンス（3 条項） |
 | Cirrus CL-GD54xx エミュレーション（wab/cirrus_vga*.c・*.h、vga_int.h。QEMU 由来、Fabrice Bellard 氏・Makoto Suzuki 氏。NP21/W から取り込み） | MIT ライセンス |
 | LAN ボード MELCO LGY-98 のエミュレーション（network/lgy98.c・lgy98.h・lgy98dev.h。QEMU の NE2000 由来、Fabrice Bellard 氏。SimK 氏が LGY-98 に作り変えたものを NP21/W から取り込み） | MIT ライセンス |
 | LAN を外とつなぐ所（network/net_android.c・netandroid.h。Android 版のために書いたもの） | 修正 BSD ライセンス |
