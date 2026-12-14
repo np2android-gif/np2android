@@ -29,6 +29,27 @@
 
 #include "string_inst.h"
 
+#if defined(SUPPORT_IDEIO)
+#include "pccore.h"
+#include "iocore.h"
+#include "cbus/ideio.h"
+
+/*
+ * ANDROID-IDE: REP INSW・INSD・OUTSW・OUTSD で IDE のデータポート (640h) を写すときは、
+ * ideio のバッファと、セクタの残りの最後の 1 ワードの手前までをまとめて写す。
+ * Windows 98 の保護モードのドライバは 1 セクタを REP INSW・OUTSW で写すので、
+ * 1 ワードずつ命令とバスクロックを引くと、1 セクタに約 7,000 クロックかかっていた。
+ * まとめて写す間は、1 回分の重さを命令 1 クロックにし、バスクロックは引かない (実機より速い)。
+ * I/O の保護を見る要があるとき (V86、CPL > IOPL) は入らず、今の 1 回ずつの処理を通る。
+ * CX・DI (SI) は 1 回ごとに進めるので、途中でページフォールトが起きたり、クロックが尽きて
+ * REP を抜けたりしても、1 回ずつ写すときと同じ所から続く。
+ * 読みは「ポートから取ってからメモリに書く」順で、メモリに書くときにページフォールトが起きると
+ * そのワードは失われる。これは今の 1 回ずつの INSW と同じ順なので、まとめても悪くはならない。
+ */
+#define	IDE_FASTREP()	((CPU_DX == 0x0640) && (CPU_INST_REPUSE) && \
+						 (!(CPU_STAT_PM && (CPU_STAT_VM86 || (CPU_STAT_CPL > CPU_STAT_IOPL)))))
+#endif
+
 
 /* movs */
 void
@@ -345,6 +366,28 @@ INSW_YwDX(void)
 {
 	UINT16 data;
 
+#if defined(SUPPORT_IDEIO)
+	if (IDE_FASTREP()) {	/* ANDROID-IDE */
+		UINT32 cnt = (CPU_INST_AS32) ? CPU_ECX : CPU_CX;
+		UINT avail = ideio_fastwords(FALSE);
+		while ((cnt > 1) && (avail > 1) && (CPU_REMCLOCK > 0)) {
+			CPU_WORKCLOCK(1);
+			data = ideio_fastr16();
+			if (!CPU_INST_AS32) {
+				cpu_vmemorywrite_w(CPU_ES_INDEX, CPU_DI, data);
+				CPU_DI += STRING_DIRx2;
+				CPU_CX--;
+			} else {
+				cpu_vmemorywrite_w(CPU_ES_INDEX, CPU_EDI, data);
+				CPU_EDI += STRING_DIRx2;
+				CPU_ECX--;
+			}
+			cnt--;
+			avail--;
+		}
+	}
+#endif
+
 	CPU_WORKCLOCK(12);
 	data = cpu_in_w(CPU_DX);
 	if (!CPU_INST_AS32) {
@@ -360,6 +403,29 @@ void
 INSD_YdDX(void)
 {
 	UINT32 data;
+
+#if defined(SUPPORT_IDEIO)
+	if (IDE_FASTREP()) {	/* ANDROID-IDE */
+		UINT32 cnt = (CPU_INST_AS32) ? CPU_ECX : CPU_CX;
+		UINT avail = ideio_fastwords(FALSE) >> 1;
+		while ((cnt > 1) && (avail > 1) && (CPU_REMCLOCK > 0)) {
+			CPU_WORKCLOCK(1);
+			data = ideio_fastr16();
+			data |= (UINT32)ideio_fastr16() << 16;
+			if (!CPU_INST_AS32) {
+				cpu_vmemorywrite_d(CPU_ES_INDEX, CPU_DI, data);
+				CPU_DI += STRING_DIRx4;
+				CPU_CX--;
+			} else {
+				cpu_vmemorywrite_d(CPU_ES_INDEX, CPU_EDI, data);
+				CPU_EDI += STRING_DIRx4;
+				CPU_ECX--;
+			}
+			cnt--;
+			avail--;
+		}
+	}
+#endif
 
 	CPU_WORKCLOCK(12);
 	data = cpu_in_d(CPU_DX);
@@ -397,6 +463,32 @@ OUTSW_DXXw(void)
 {
 	UINT16 data;
 
+#if defined(SUPPORT_IDEIO)
+	if (IDE_FASTREP()) {	/* ANDROID-IDE */
+		UINT32 cnt = (CPU_INST_AS32) ? CPU_ECX : CPU_CX;
+		UINT avail = ideio_fastwords(TRUE);
+		CPU_INST_SEGREG_INDEX = DS_FIX;
+		while ((cnt > 1) && (avail > 1) && (CPU_REMCLOCK > 0)) {
+			CPU_WORKCLOCK(1);
+			if (!CPU_INST_AS32) {
+				data = cpu_vmemoryread_w(CPU_INST_SEGREG_INDEX, CPU_SI);
+			} else {
+				data = cpu_vmemoryread_w(CPU_INST_SEGREG_INDEX, CPU_ESI);
+			}
+			ideio_fastw16((REG16)data);
+			if (!CPU_INST_AS32) {
+				CPU_SI += STRING_DIRx2;
+				CPU_CX--;
+			} else {
+				CPU_ESI += STRING_DIRx2;
+				CPU_ECX--;
+			}
+			cnt--;
+			avail--;
+		}
+	}
+#endif
+
 	CPU_WORKCLOCK(14);
 	CPU_INST_SEGREG_INDEX = DS_FIX;
 	if (!CPU_INST_AS32) {
@@ -414,6 +506,33 @@ void
 OUTSD_DXXd(void)
 {
 	UINT32 data;
+
+#if defined(SUPPORT_IDEIO)
+	if (IDE_FASTREP()) {	/* ANDROID-IDE */
+		UINT32 cnt = (CPU_INST_AS32) ? CPU_ECX : CPU_CX;
+		UINT avail = ideio_fastwords(TRUE) >> 1;
+		CPU_INST_SEGREG_INDEX = DS_FIX;
+		while ((cnt > 1) && (avail > 1) && (CPU_REMCLOCK > 0)) {
+			CPU_WORKCLOCK(1);
+			if (!CPU_INST_AS32) {
+				data = cpu_vmemoryread_d(CPU_INST_SEGREG_INDEX, CPU_SI);
+			} else {
+				data = cpu_vmemoryread_d(CPU_INST_SEGREG_INDEX, CPU_ESI);
+			}
+			ideio_fastw16((REG16)data);
+			ideio_fastw16((REG16)(data >> 16));
+			if (!CPU_INST_AS32) {
+				CPU_SI += STRING_DIRx4;
+				CPU_CX--;
+			} else {
+				CPU_ESI += STRING_DIRx4;
+				CPU_ECX--;
+			}
+			cnt--;
+			avail--;
+		}
+	}
+#endif
 
 	CPU_WORKCLOCK(14);
 	CPU_INST_SEGREG_INDEX = DS_FIX;

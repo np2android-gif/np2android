@@ -177,6 +177,10 @@ void ideio_reset(const NP2CFG *pConfig);
 void ideioint(NEVENTITEM item);		/* ANDROID-IDE: FLUSH CACHE の完了 */
 void ideio_bind(void);
 void ideio_notify(REG8 sxsidrv, UINT action);
+/* ANDROID-IDE: REP INS・OUTS でデータポートをまとめて写す (string_inst.c) */
+UINT ideio_fastwords(BOOL out);
+REG16 ideio_fastr16(void);
+void ideio_fastw16(REG16 value);
 
 #ifdef __cplusplus
 }

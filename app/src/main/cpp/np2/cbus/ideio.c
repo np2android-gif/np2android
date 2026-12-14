@@ -1215,5 +1215,60 @@ do_notify:
 	}
 }
 
+/*
+ * ANDROID-IDE: REP INSW・INSD・OUTSW・OUTSD でデータポートをまとめて写すための関数 (string_inst.c から呼ぶ)。
+ * HDD の READ SECTOR(S)・READ MULTIPLE・WRITE SECTOR(S)・WRITE MULTIPLE で DRQ が立っている間だけ、
+ * セクタの残りのワード数を返す。ATAPI (CD) などのほかのコマンドでは 0 を返し、今の 1 ワードずつの処理を通る。
+ * まとめて写すのは残りの最後の 1 ワードの手前までなので、最後の 1 ワードは ideio_r16・ideio_w16 を通り、
+ * セクタの終わりの処理 (次のセクタ、書き込み、割り込み) は今と同じになる。
+ */
+UINT ideio_fastwords(BOOL out) {
+
+	IDEDRV	drv;
+
+	drv = getidedrv();
+	if ((drv == NULL) || (drv->device != IDETYPE_HDD) ||
+		(!(drv->status & IDESTAT_DRQ)) || (drv->bufpos >= drv->bufsize)) {
+		return(0);
+	}
+	if (out) {
+		if ((drv->bufdir != IDEDIR_OUT) ||
+			((drv->cmd != 0x30) && (drv->cmd != 0x31) && (drv->cmd != 0xc5))) {
+			return(0);
+		}
+	}
+	else {
+		if ((drv->bufdir != IDEDIR_IN) ||
+			((drv->cmd != 0x20) && (drv->cmd != 0x21) && (drv->cmd != 0xc4))) {
+			return(0);
+		}
+	}
+	return((drv->bufsize - drv->bufpos) >> 1);
+}
+
+/* ideio_fastwords が 2 以上を返した後にだけ呼ぶ。セクタの終わりの処理はしない */
+REG16 ideio_fastr16(void) {
+
+	IDEDRV	drv;
+	UINT8	*p;
+
+	drv = getidedrv();
+	p = drv->buf + drv->bufpos;
+	drv->bufpos += 2;
+	return((REG16)(p[0] + (p[1] << 8)));
+}
+
+void ideio_fastw16(REG16 value) {
+
+	IDEDRV	drv;
+	UINT8	*p;
+
+	drv = getidedrv();
+	p = drv->buf + drv->bufpos;
+	p[0] = (UINT8)value;
+	p[1] = (UINT8)(value >> 8);
+	drv->bufpos += 2;
+}
+
 #endif	/* SUPPORT_IDEIO */
 
