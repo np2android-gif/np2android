@@ -2,10 +2,14 @@
 #include	"parts.h"
 #include	"timemng.h"
 #include	"pccore.h"
+#include	"iocore.h"
 #include	"calendar.h"
 
 
 	_CALENDAR	cal;
+#if defined(__ANDROID__)
+static	UINT64	calrem;		/* ANDROID-CALENDAR: 1 step に足りない端数 (保存しない) */
+#endif
 
 
 static const UINT8 days[12] = {	31, 28, 31, 30, 31, 30,
@@ -93,6 +97,9 @@ void calendar_initialize(void) {
 
 	timemng_gettime(&cal.dt);
 	cal.steps = 0;
+#if defined(__ANDROID__)
+	calrem = 0;
+#endif
 	cal.realchg = 1;
 }
 
@@ -100,6 +107,20 @@ void calendar_inc(void) {
 
 	cal.realchg = 1;
 
+#if defined(__ANDROID__)	/* ANDROID-CALENDAR: 1 フレームを 1/56.4 秒と決め打ちせず、そのフレームの実際の長さ
+							   (gdc.dispclock + gdc.vsyncclock) を 1 秒のクロック数 (pccore.realclock) と比べて数える。
+							   31kHz (60.1Hz) の画面でも時計が速く進まない。steps の範囲 (0～563) は同じ */
+	if (pccore.realclock) {
+		calrem += (UINT64)(gdc.dispclock + gdc.vsyncclock) * 564;
+		cal.steps += (UINT)(calrem / pccore.realclock);
+		calrem %= pccore.realclock;
+		while (cal.steps >= 564) {
+			cal.steps -= 564;
+			secinc(&cal.dt);
+		}
+		return;
+	}
+#endif
 	// 56.4Hzだから…
 	cal.steps += 10;
 	if (cal.steps < 564) {
