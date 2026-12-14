@@ -69,6 +69,11 @@ void bios0x1a_prt(void);
 
 void bios0x1b(void);
 UINT bios0x1b_wait(void);
+#if defined(__ANDROID__)	/* ANDROID-W98IDE: BIOS I/O エミュレーション (bios.c) */
+BOOL biosioemu_trapped(UINT port);
+void biosioemu_push8(UINT port, REG8 data);
+void biosioemu_push8_read(UINT port);
+#endif
 void fddbios_equip(REG8 type, BOOL clear);
 
 REG16 bootstrapload(void);

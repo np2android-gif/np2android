@@ -15,6 +15,7 @@
 #include "vram.h"
 #include "fdd/fddfile.h"
 #include "fdd/fdd_mtr.h"
+#include "fdd/sxsi.h"
 #include "fdfmt.h"
 #include "dosio.h"
 #include "keytable.res"
@@ -197,7 +198,28 @@ static void bios_reinitbyswitch(void) {
 		mem[MEMB_SYS_TYPE] |= 0x80;		// IDE
 		CPU_AX = 0x8300;
 		sasibios_operate();
+#if defined(__ANDROID__)	/* ANDROID-W98IDE: NP2kai (bios/bios.c) と同じ。0000:05BAh に IDE の装置のつながりを書く。
+							   Windows 98 の IDE ドライバ (ESDI_506) は、これが 0 だと IDE を使わず、互換モードになる。
+							   旧機種互換 (HDD 0・1 が CD でなく、2 が CD) のときは HDD だけ */
+		{
+			const int compmode = (sxsi_getdevtype(0) != SXSIDEV_CDROM && sxsi_getdevtype(1) != SXSIDEV_CDROM &&
+								sxsi_getdevtype(2) == SXSIDEV_CDROM && sxsi_getdevtype(3) != SXSIDEV_CDROM);
+			if (compmode) {
+				mem[0x05ba] = (sxsi_getdevtype(3) == SXSIDEV_HDD ? 0x8 : 0x0) | (sxsi_getdevtype(2) == SXSIDEV_HDD ? 0x4 : 0x0) |
+							(sxsi_getdevtype(1) == SXSIDEV_HDD ? 0x2 : 0x0) | (sxsi_getdevtype(0) == SXSIDEV_HDD ? 0x1 : 0x0);
+			}
+			else {
+				mem[0x05ba] = (sxsi_getdevtype(3) != SXSIDEV_NC ? 0x8 : 0x0) | (sxsi_getdevtype(2) != SXSIDEV_NC ? 0x4 : 0x0) |
+							(sxsi_getdevtype(1) != SXSIDEV_NC ? 0x2 : 0x0) | (sxsi_getdevtype(0) != SXSIDEV_NC ? 0x1 : 0x0);
+			}
+		}
+#endif
 	}
+#if defined(__ANDROID__)	/* ANDROID-W98IDE: NP2kai と同じ */
+	else {
+		mem[0x05ba] &= ~0x0f;
+	}
+#endif
 }
 
 static void bios_vectorset(void) {
@@ -341,6 +363,12 @@ void bios_initialize(void) {
 	}
 #endif
 
+#if defined(__ANDROID__)	/* ANDROID-W98IDE: NP2kai の BIOS I/O エミュレーションと同じ形。INT 1Bh の入口を
+							   「NOP(フック) OUT DX,AL NOP(フック) IRET」にする。出す I/O が無いときは IRET へ飛ぶ */
+	mem[BIOS_BASE + BIOSOFST_1b + 1] = 0xee;
+	mem[BIOS_BASE + BIOSOFST_1b + 2] = 0x90;
+	mem[BIOS_BASE + BIOSOFST_1b + 3] = 0xcf;
+#endif
 	CopyMemory(mem + 0x1c0000, mem + ITF_ADRS, 0x08000);
 	CopyMemory(mem + 0x1e8000, mem + 0x0e8000, 0x10000);
 }
@@ -374,6 +402,98 @@ static void bios_itfcall(void) {
 	}
 }
 
+
+#if defined(__ANDROID__)
+/* ANDROID-W98IDE: NP2kai (bios/bios.c) の BIOS I/O エミュレーション (NP21/W ver0.86 rev46 由来) を、
+ * INT 1Bh の 8 ビットの I/O だけに絞ったもの。
+ * Windows 98 の IDE ドライバは、実モードの INT 1Bh でディスクを読ませ、そのあいだ IDE のポートに罠を掛けて、
+ * BIOS が IDE を使っているかを見る。C の BIOS は IDE のポートを通らないので、同じ I/O を
+ * INT 1Bh の入口で実際に出す (罠の掛かった V86 のときだけ。積むのは sxsibios.c)。 */
+#define BIOSIOEMU_DATA_MAX	20
+#define BIOSIOEMU_FLAG_READ	0x02
+static struct {
+	int		active;
+	int		count;
+	UINT32	oldEAX;
+	UINT32	oldEDX;
+	struct {
+		UINT8	flag;
+		UINT8	data;
+		UINT16	port;
+	} data[BIOSIOEMU_DATA_MAX];
+} biosioemu;
+
+BOOL biosioemu_trapped(UINT port) {
+
+	if (!biosioemu.active) {
+		return(FALSE);
+	}
+	return(cpu_io_is_trapped_vm86(port, 1));
+}
+
+void biosioemu_push8(UINT port, REG8 data) {
+
+	if (biosioemu.count < BIOSIOEMU_DATA_MAX) {
+		biosioemu.data[biosioemu.count].flag = 0;
+		biosioemu.data[biosioemu.count].port = (UINT16)port;
+		biosioemu.data[biosioemu.count].data = data;
+		biosioemu.count++;
+	}
+}
+
+void biosioemu_push8_read(UINT port) {
+
+	if (biosioemu.count < BIOSIOEMU_DATA_MAX) {
+		biosioemu.data[biosioemu.count].flag = BIOSIOEMU_FLAG_READ;
+		biosioemu.data[biosioemu.count].port = (UINT16)port;
+		biosioemu.data[biosioemu.count].data = 0;
+		biosioemu.count++;
+	}
+}
+
+static void biosioemu_setop(void) {
+
+	const int idx = biosioemu.count - 1;
+
+	CPU_DX = biosioemu.data[idx].port;
+	if (biosioemu.data[idx].flag & BIOSIOEMU_FLAG_READ) {
+		mem[CPU_EIP + (CPU_CS << 4)] = 0xec;		// IN AL,DX
+	}
+	else {
+		CPU_AL = biosioemu.data[idx].data;
+		mem[CPU_EIP + (CPU_CS << 4)] = 0xee;		// OUT DX,AL
+	}
+	biosioemu.count--;
+}
+
+static void biosioemu_begin(void) {
+
+	if (biosioemu.count == 0) {
+		biosioemu.oldEAX = 0;
+		biosioemu.oldEDX = 0;
+		CPU_EIP += 2;				// IRET へ
+	}
+	else {
+		biosioemu.oldEAX = CPU_EAX;
+		biosioemu.oldEDX = CPU_EDX;
+		biosioemu_setop();
+	}
+}
+
+static void biosioemu_proc(void) {
+
+	if (biosioemu.count == 0) {
+		CPU_EAX = biosioemu.oldEAX;
+		CPU_EDX = biosioemu.oldEDX;
+		biosioemu.oldEAX = 0;
+		biosioemu.oldEDX = 0;
+	}
+	else {
+		CPU_EIP -= 2;				// もう一度 I/O の命令へ
+		biosioemu_setop();
+	}
+}
+#endif
 
 UINT MEMCALL biosfunc(UINT32 adrs) {
 
@@ -475,8 +595,27 @@ UINT MEMCALL biosfunc(UINT32 adrs) {
 		case BIOS_BASE + BIOSOFST_1b:
 			CPU_STI;
 			CPU_REMCLOCK -= 200;
+#if defined(__ANDROID__)	/* ANDROID-W98IDE: NP2kai と同じ。入口が古い形 (前の版のレジューム) なら I/O は出さない */
+			{
+				const UINT32 oldEIP = CPU_EIP;
+				biosioemu.count = 0;
+				biosioemu.active = (mem[BIOS_BASE + BIOSOFST_1b + 1] == 0xee) && (mem[BIOS_BASE + BIOSOFST_1b + 3] == 0xcf);
+				bios0x1b();
+				if (biosioemu.active && (oldEIP == CPU_EIP)) {
+					biosioemu_begin();
+				}
+				biosioemu.active = 0;
+			}
+#else
 			bios0x1b();
+#endif
 			return(1);
+
+#if defined(__ANDROID__)	/* ANDROID-W98IDE */
+		case BIOS_BASE + BIOSOFST_1b + 2:
+			biosioemu_proc();
+			return(1);
+#endif
 
 		case BIOS_BASE + BIOSOFST_1c:
 			CPU_REMCLOCK -= 200;

@@ -910,6 +910,12 @@ void bios0x1b(void) {
 	UINT	sp;
 
 	seg = mem[MEMX_DISK_XROM + (CPU_AL >> 4)];
+#if defined(__ANDROID__)	/* ANDROID-W98IDE: NP2kai と同じく、エミュレーションの SASI・IDE (00h・80h) は
+							   IDE BIOS (D000:0018) に回さず、この INT 1Bh で扱う (I/O を出せるように) */
+	if (((CPU_AL & 0xf0) == 0x80) || ((CPU_AL & 0xf0) == 0x00)) {
+		seg = 0;
+	}
+#endif
 	if (seg) {
 		sp = CPU_SP;
 		MEMR_WRITE16(CPU_SS, sp - 2, CPU_DS);

@@ -6,6 +6,7 @@
 #include "compiler.h"
 #include "sxsibios.h"
 #include "biosmem.h"
+#include "bios.h"
 #include	"cpucore.h"
 #include	"pccore.h"
 #include	"scsicmd.h"
@@ -82,6 +83,9 @@ static REG8 sxsibios_write(UINT type, SXSIDEV sxsi) {
 static REG8 sxsibios_read(UINT type, SXSIDEV sxsi) {
 
 	REG8	ret;
+#if defined(__ANDROID__)
+	long	posbase;
+#endif
 	UINT	size;
 	long	pos;
 	UINT32	addr;
@@ -93,6 +97,9 @@ static REG8 sxsibios_read(UINT type, SXSIDEV sxsi) {
 		size = 0x10000;
 	}
 	ret = sxsi_pos(type, sxsi, &pos);
+#if defined(__ANDROID__)
+	posbase = pos;
+#endif
 	if (!ret) {
 		addr = (CPU_ES << 4) + CPU_BP;
 		while(size) {
@@ -107,6 +114,31 @@ static REG8 sxsibios_read(UINT type, SXSIDEV sxsi) {
 			pos++;
 		}
 	}
+#if defined(__ANDROID__)	/* ANDROID-W98IDE: NP2kai (bios/sxsibios.c) と同じ I/O を積む (Windows 9x の IDE ドライバのため)。
+							   HDD だけで、IDE の I/O に罠が掛かった V86 のときだけ。LIFO なので逆の順に積む */
+	if ((type == SXSIBIOS_IDE) && ((CPU_AL & 0xf0) == 0x80) &&
+		(biosioemu_trapped(0x430) || biosioemu_trapped(0x432) || biosioemu_trapped(0x644) || biosioemu_trapped(0x646) ||
+		 biosioemu_trapped(0x648) || biosioemu_trapped(0x64a) || biosioemu_trapped(0x64c) || biosioemu_trapped(0x64e))) {
+		const UINT drv = CPU_AL & 0x03;
+		UINT8 sn;
+		UINT8 hd;
+		UINT16 cy;
+		sn = (UINT8)((posbase % sxsi->sectors) + 1);
+		posbase /= sxsi->sectors;
+		hd = (UINT8)(posbase % sxsi->surfaces);
+		posbase /= sxsi->surfaces;
+		cy = (UINT16)(posbase & 0xffff);
+		biosioemu_push8(0x644, (REG8)((CPU_BX / 512) & 0xff));
+		biosioemu_push8(0x646, sn);
+		biosioemu_push8(0x64a, (REG8)((cy >> 8) & 0xff));
+		biosioemu_push8(0x648, (REG8)(cy & 0xff));
+		biosioemu_push8_read(0x64e);
+		biosioemu_push8(0x64c, (REG8)(0xa0 | ((drv & 1) << 4) | (hd & 0x0f)));
+		biosioemu_push8_read(0x432);
+		biosioemu_push8(0x432, (REG8)((drv >= 2) ? 0x01 : 0x00));		// バンク
+		biosioemu_push8_read(0x430);
+	}
+#endif
 	return(ret);
 }
 
