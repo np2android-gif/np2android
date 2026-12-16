@@ -706,6 +706,11 @@ static void IOOUTCALL ideio_o64e(UINT port, REG8 dat) {
 				drv->error = 0;
 				setintr(drv);
 			}
+			else if (drv->device == IDETYPE_CDROM) {	/* ANDROID-IDE: CD-ROM は ATA の決まりどおり、アボートの前に ATAPI のしるし (cy=EB14h) を置く
+												   (NP21/W rev107・np2kai と同じ)。Windows 98 の IDE ドライバがこれを見て CD を保護モードで使う */
+				drvreset(drv);
+				cmdabort(drv);
+			}
 			else {
 				cmdabort(drv);
 			}
