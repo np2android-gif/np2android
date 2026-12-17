@@ -391,6 +391,46 @@ CALLfar_pm(UINT16 selector, UINT32 new_ip)
 	VERBOSE(("CALLfar_pm: new EIP = %04x:%08x, new ESP = %04x:%08x", CPU_CS, CPU_EIP, CPU_SS, CPU_ESP));
 }
 
+/*
+ * Push to the current stack through a temporary stack pointer.
+ * ESP (SP) is changed only by commit_current_stack_pointer(), after every
+ * push that can fault has succeeded, so that a page fault on the second
+ * push restarts the instruction with the original ESP (same as NP2kai).
+ */
+static void
+current_stack_push16(UINT32 *sp, UINT16 value)
+{
+	UINT32 mask;
+	UINT32 new_sp;
+
+	mask = CPU_STAT_SS32 ? 0xffffffff : 0x0000ffff;
+	new_sp = (*sp - 2) & mask;
+	cpu_vmemorywrite_w(CPU_SS_INDEX, new_sp, value);
+	*sp = new_sp;
+}
+
+static void
+current_stack_push32(UINT32 *sp, UINT32 value)
+{
+	UINT32 mask;
+	UINT32 new_sp;
+
+	mask = CPU_STAT_SS32 ? 0xffffffff : 0x0000ffff;
+	new_sp = (*sp - 4) & mask;
+	cpu_vmemorywrite_d(CPU_SS_INDEX, new_sp, value);
+	*sp = new_sp;
+}
+
+static void
+commit_current_stack_pointer(UINT32 sp)
+{
+	if (CPU_STAT_SS32) {
+		CPU_ESP = sp;
+	} else {
+		CPU_SP = (UINT16)sp;
+	}
+}
+
 /*---
  * CALLfar_pm: code segment
  */
@@ -398,6 +438,7 @@ static void CPUCALL
 CALLfar_pm_code_segment(const selector_t *cs_sel, UINT32 new_ip)
 {
 	UINT32 sp;
+	UINT32 tmp_sp;
 
 	VERBOSE(("CALLfar_pm: CODE-SEGMENT"));
 
@@ -442,8 +483,9 @@ CALLfar_pm_code_segment(const selector_t *cs_sel, UINT32 new_ip)
 			EXCEPTION(GP_EXCEPTION, 0);
 		}
 
-		PUSH0_32(CPU_CS);
-		PUSH0_32(CPU_EIP);
+		tmp_sp = sp;
+		current_stack_push32(&tmp_sp, CPU_CS);
+		current_stack_push32(&tmp_sp, CPU_EIP);
 	} else {
 		SS_PUSH_CHECK(sp, 4);
 
@@ -453,10 +495,13 @@ CALLfar_pm_code_segment(const selector_t *cs_sel, UINT32 new_ip)
 			EXCEPTION(GP_EXCEPTION, 0);
 		}
 
-		PUSH0_16(CPU_CS);
-		PUSH0_16(CPU_IP);
+		tmp_sp = sp;
+		current_stack_push16(&tmp_sp, CPU_CS);
+		current_stack_push16(&tmp_sp, CPU_IP);
 	}
 
+	/* Commit only after all faultable stack writes succeeded. */
+	commit_current_stack_pointer(tmp_sp);
 	load_cs(cs_sel->selector, &cs_sel->desc, CPU_STAT_CPL);
 	CPU_EIP = new_ip;
 }
@@ -540,6 +585,7 @@ static void CPUCALL
 CALLfar_pm_call_gate_same_privilege(const selector_t *callgate_sel, selector_t *cs_sel)
 {
 	UINT32 sp;
+	UINT32 tmp_sp;
 
 	VERBOSE(("CALLfar_pm: SAME-PRIVILEGE"));
 
@@ -551,15 +597,19 @@ CALLfar_pm_call_gate_same_privilege(const selector_t *callgate_sel, selector_t *
 	if (callgate_sel->desc.type == CPU_SYSDESC_TYPE_CALL_32) {
 		SS_PUSH_CHECK(sp, 8);
 
-		PUSH0_32(CPU_CS);
-		PUSH0_32(CPU_EIP);
+		tmp_sp = sp;
+		current_stack_push32(&tmp_sp, CPU_CS);
+		current_stack_push32(&tmp_sp, CPU_EIP);
 	} else {
 		SS_PUSH_CHECK(sp, 4);
 
-		PUSH0_16(CPU_CS);
-		PUSH0_16(CPU_IP);
+		tmp_sp = sp;
+		current_stack_push16(&tmp_sp, CPU_CS);
+		current_stack_push16(&tmp_sp, CPU_IP);
 	}
 
+	/* Commit only after all faultable stack writes succeeded. */
+	commit_current_stack_pointer(tmp_sp);
 	load_cs(cs_sel->selector, &cs_sel->desc, CPU_STAT_CPL);
 	CPU_EIP = callgate_sel->desc.u.gate.offset;
 }
