@@ -53,8 +53,8 @@ android {
         applicationId = "jp.sawada.np2android"
         minSdk = 24
         targetSdk = 37
-        versionCode = 20261149
-        versionName = "0.86-a41"
+        versionCode = 20261150
+        versionName = "0.86-a42"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
