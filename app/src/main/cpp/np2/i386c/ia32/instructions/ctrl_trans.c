@@ -1425,6 +1425,23 @@ BOUND_GdMa(void)
 /*
  * STACK
  */
+/*
+ * ENTER: check the final stack pointer before EBP and ESP are changed, so that
+ * a fault leaves EBP as it was (ESP is restored by the exception).
+ */
+static void
+enter_final_check(UINT16 dimsize, UINT len)
+{
+	UINT32 sp;
+
+	if (CPU_STAT_SS32) {
+		sp = CPU_ESP - dimsize;
+	} else {
+		sp = (UINT16)(CPU_SP - dimsize);
+	}
+	cpu_stack_write_check(sp, len);
+}
+
 void
 ENTER16_IwIb(void)
 {
@@ -1442,6 +1459,7 @@ ENTER16_IwIb(void)
 	PUSH0_16(CPU_BP);
 	if (level == 0) {			/* enter level=0 */
 		CPU_WORKCLOCK(11);
+		enter_final_check(dimsize, 2);
 		CPU_BP = CPU_SP;
 		if (!CPU_STAT_SS32) {
 			CPU_SP -= dimsize;
@@ -1454,6 +1472,7 @@ ENTER16_IwIb(void)
 			CPU_WORKCLOCK(15);
 			sp = CPU_SP;
 			PUSH0_16(sp);
+			enter_final_check(dimsize, 2);
 			CPU_BP = (UINT16)sp;
 			if (!CPU_STAT_SS32) {
 				CPU_SP -= dimsize;
@@ -1472,6 +1491,7 @@ ENTER16_IwIb(void)
 					cpu_vmemorywrite_w(CPU_SS_INDEX, CPU_SP, (UINT16)val);
 				}
 				REGPUSH0(new_bp);
+				enter_final_check(dimsize, 2);
 				CPU_BP = new_bp;
 				CPU_SP -= dimsize;
 			} else {
@@ -1484,6 +1504,7 @@ ENTER16_IwIb(void)
 					cpu_vmemorywrite_w(CPU_SS_INDEX, CPU_ESP, (UINT16)val);
 				}
 				REGPUSH0_16_32(new_bp);
+				enter_final_check(dimsize, 2);
 				CPU_BP = new_bp;
 				CPU_ESP -= dimsize;
 			}
@@ -1509,6 +1530,7 @@ ENTER32_IwIb(void)
 	PUSH0_32(CPU_EBP);
 	if (level == 0) {			/* enter level=0 */
 		CPU_WORKCLOCK(11);
+		enter_final_check(dimsize, 4);
 		CPU_EBP = CPU_ESP;
 		if (!CPU_STAT_SS32) {
 			CPU_SP -= dimsize;
@@ -1521,6 +1543,7 @@ ENTER32_IwIb(void)
 			CPU_WORKCLOCK(15);
 			sp = CPU_ESP;
 			PUSH0_32(sp);
+			enter_final_check(dimsize, 4);
 			CPU_EBP = sp;
 			if (CPU_STAT_SS32) {
 				CPU_ESP -= dimsize;
@@ -1539,6 +1562,7 @@ ENTER32_IwIb(void)
 					cpu_vmemorywrite_d(CPU_SS_INDEX, CPU_ESP, val);
 				}
 				REGPUSH0_32(new_bp);
+				enter_final_check(dimsize, 4);
 				CPU_EBP = new_bp;
 				CPU_ESP -= dimsize;
 			} else {
@@ -1551,6 +1575,7 @@ ENTER32_IwIb(void)
 					cpu_vmemorywrite_d(CPU_SS_INDEX, CPU_SP, val);
 				}
 				REGPUSH0_32_16(new_bp);
+				enter_final_check(dimsize, 4);
 				CPU_EBP = new_bp;
 				CPU_SP -= dimsize;
 			}

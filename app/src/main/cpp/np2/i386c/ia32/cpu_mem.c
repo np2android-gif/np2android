@@ -285,6 +285,34 @@ exc:
 	EXCEPTION(SS_EXCEPTION, s & 0xfffc);
 }
 
+/*
+ * ENTER: the final stack pointer must be writable (Intel SDM ENTER: #SS(0)
+ * when it is outside the stack segment limit, #PF when the page is not
+ * present or not writable). Nothing is written.
+ */
+void MEMCALL
+cpu_stack_write_check(UINT32 sp, UINT len)
+{
+	descriptor_t *sdp;
+	UINT32 laddr;
+	UINT remain;
+
+	sdp = &CPU_SS_DESC;
+	if (CPU_STAT_PM && !(sdp->flag & CPU_DESC_FLAG_WHOLEADR)) {
+		if (!check_limit_upstairs(sdp, sp, len, SEG_IS_32BIT(sdp))) {
+			VERBOSE(("cpu_stack_write_check: check failure: sp = 0x%08x, len = %d", sp, len));
+			EXCEPTION(SS_EXCEPTION, 0);
+		}
+	}
+	laddr = sdp->u.seg.segbase + sp;
+	(void)laddr_to_paddr(laddr, CPU_PAGE_WRITE_DATA | CPU_STAT_USER_MODE);
+	remain = CPU_PAGE_SIZE - (laddr & CPU_PAGE_MASK);
+	if (remain < len) {
+		/* the bytes cross a page boundary: the next page must be writable too */
+		(void)laddr_to_paddr(laddr + remain, CPU_PAGE_WRITE_DATA | CPU_STAT_USER_MODE);
+	}
+}
+
 void MEMCALL
 cpu_stack_pop_check(UINT16 s, descriptor_t *sdp, UINT32 sp, UINT len,
     BOOL is32bit)
