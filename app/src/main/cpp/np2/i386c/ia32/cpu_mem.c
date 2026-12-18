@@ -48,8 +48,11 @@ check_limit_upstairs(descriptor_t *sdp, UINT32 offset, UINT len, BOOL is32bit)
 	end = offset + len;
 
 	if (SEG_IS_DATA(sdp) && SEG_IS_EXPANDDOWN_DATA(sdp)) {
-		/* expand-down data segment */
+		/* expand-down data segment: valid offsets are limit+1 .. FFFFh (B=0) or FFFFFFFFh (B=1) */
 		limit = SEG_IS_32BIT(sdp) ? 0xffffffff : 0x0000ffff;
+		if (sdp->u.seg.limit >= limit) {
+			goto exc;	/* no valid offset */
+		}
 		if (sdp->u.seg.limit == 0) {
 			/*
 			 *   32bit       16bit
@@ -59,15 +62,15 @@ check_limit_upstairs(descriptor_t *sdp, UINT32 offset, UINT len, BOOL is32bit)
 			 * | valid |   |       |
 			 * |       |   +-------+ 0000FFFFh - len -1
 			 * |       |   | valid |
+			 * +-------+   +-------+ 00000001h
+			 * |  [2]  |   |  [2]  |
 			 * +-------+   +-------+ 00000000h
 			 */
-			if (!SEG_IS_32BIT(sdp)) {
-				if ((len > limit)		/* len check */
-				 || (end > limit)) {		/* [1] */
-					goto exc;
-				}
-			} else {
-				sdp->flag |= CPU_DESC_FLAG_WHOLEADR;
+			if ((len > limit)		/* len check */
+			 || (end < offset)		/* wrap check */
+			 || (offset == 0)		/* [2] */
+			 || (end > limit)) {		/* [1] */
+				goto exc;
 			}
 		} else {
 			/*
@@ -80,13 +83,13 @@ check_limit_upstairs(descriptor_t *sdp, UINT32 offset, UINT len, BOOL is32bit)
 			 * | valid |   |       |
 			 * |       |   +-------+ 0000FFFFh - len - 1
 			 * |       |   | valid |
-			 * +-------+   +-------+ seg.limit
+			 * +-------+   +-------+ seg.limit + 1
 			 * |  [1]  |   |  [1]  |
 			 * +-------+   +-------+ 00000000h
 			 */
 			if ((len > limit - sdp->u.seg.limit)	/* len check */
 			 || (end < offset)			/* wrap check */
-			 || (offset < sdp->u.seg.limit) 	/* [1] */
+			 || (offset <= sdp->u.seg.limit)	/* [1] */
 			 || (end > limit)) {			/* [2] */
 				goto exc;
 			}
@@ -120,7 +123,7 @@ check_limit_upstairs(descriptor_t *sdp, UINT32 offset, UINT len, BOOL is32bit)
 			 */
 			if ((len > sdp->u.seg.limit)		/* len check */
 			 || (end < offset)			/* wrap check */
-			 || (end > sdp->u.seg.limit + 1)) {	/* [1] */
+			 || (end > sdp->u.seg.limit)) {		/* [1] */
 				goto exc;
 			}
 		}
@@ -222,6 +225,7 @@ cpu_stack_push_check(UINT16 s, descriptor_t *sdp, UINT32 sp, UINT len,
 {
 	UINT32 limit;
 	UINT32 start;
+	UINT32 top, upper, seglimit;
 
 	__ASSERT(sdp != NULL);
 	__ASSERT(len > 0);
@@ -236,91 +240,37 @@ cpu_stack_push_check(UINT16 s, descriptor_t *sdp, UINT32 sp, UINT len,
 		goto exc;
 	}
 
-	start = sp - len;
+	/*
+	 * The bytes written are top (= sp - 1) down to start (= sp - len), both
+	 * wrapped to the stack size. Intel SDM: #SS(0) if any of them is outside
+	 * the stack segment limit.
+	 */
 	limit = is32bit ? 0xffffffff : 0x0000ffff;
+	top = (sp - 1) & limit;
+	start = (top - len) & limit;
 
 	if (SEG_IS_EXPANDDOWN_DATA(sdp)) {
-		/* expand-down stack */
-		if (!SEG_IS_32BIT(sdp)) {
-			if (sp > limit) {			/* [*] */
-				goto exc;
-			}
-		}
-		if (sdp->u.seg.limit == 0) {
-			/*
-			 *   32bit       16bit
-			 * +-------+   +-------+ FFFFFFFFh
-			 * |       |   |  [*]  |
-			 * |       |   +-------+ 0000FFFFh
-			 * | valid |   |       |
-			 * |       |   | valid |
-			 * |       |   |       |
-			 * +-------+   +-------+ 00000000h
-			 */
-			if (!SEG_IS_32BIT(sdp)) {
-				if (sp > limit) {		/* [1] */
-					goto exc;
-				}
-			} else {
-				sdp->flag |= CPU_DESC_FLAG_WHOLEADR;
-			}
-		} else {
-			/*
-			 *   32bit       16bit
-			 * +-------+   +-------+ FFFFFFFFh
-			 * |       |   |  [*]  |
-			 * | valid |   +-------+ 0000FFFFh
-			 * |       |   | valid |
-			 * +-------+   +-------+ seg.limit + len - 1
-			 * |       |   |       |
-			 * +..[1]..+   +..[1]..+ seg.limit
-			 * |       |   |       |
-			 * +-------+   +-------+ 00000000h
-			 */
-			if ((len > limit - sdp->u.seg.limit)	/* len check */
-			 || (start > sp)			/* wrap check */
-			 || (start < sdp->u.seg.limit)) {	/* [1] */
-				goto exc;
-			}
+		/* expand-down stack: valid offsets are seg.limit + 1 .. upper */
+		upper = SEG_IS_32BIT(sdp) ? 0xffffffff : 0x0000ffff;
+		if ((sdp->u.seg.limit >= upper)			/* no valid offset */
+		 || (len > upper - sdp->u.seg.limit)		/* len check */
+		 || (start > top)				/* wrap check */
+		 || (start <= sdp->u.seg.limit)		/* below the limit */
+		 || (top > upper)) {				/* above the top */
+			goto exc;
 		}
 	} else {
-		/* expand-up stack */
-		if (sdp->u.seg.limit == limit) {
-			/*
-			 *   32bit       16bit
-			 * +-------+   +-------+ FFFFFFFFh
-			 * |       |   |  [1]  |
-			 * |       |   +-------+ 0000FFFFh
-			 * | valid |   |       |
-			 * |       |   | valid |
-			 * |       |   |       |
-			 * +-------+   +-------+ 00000000h
-			 */
-			if (!SEG_IS_32BIT(sdp)) {
-				if (sp > limit) {		/* [1] */
-					goto exc;
-				}
-			} else {
-				sdp->flag |= CPU_DESC_FLAG_WHOLEADR;
-			}
-		} else {
-			/*
-			 *   32bit       16bit
-			 * +-------+   +-------+ FFFFFFFFh
-			 * |       |   |       |
-			 * |  [1]  |   +  [1]  + 0000FFFFh
-			 * |       |   |       |
-			 * +-------+   +-------+ seg.limit
-			 * | valid |   | valid |
-			 * +.......+   +.......+ len - 1
-			 * |  [+]  |   |  [+]  |
-			 * +-------+   +-------+ 00000000h
-			 *
-			 * [+]: wrap check
-			 */
-			if ((len > sdp->u.seg.limit)		/* len check */
-			 || (start > sp)			/* wrap check */
-			 || (sp > sdp->u.seg.limit + 1)) {	/* [1] */
+		/* expand-up stack: valid offsets are 0 .. seg.limit */
+		seglimit = sdp->u.seg.limit;
+		if (seglimit > limit) {
+			seglimit = limit;
+		}
+		if (seglimit == 0xffffffff) {
+			sdp->flag |= CPU_DESC_FLAG_WHOLEADR;
+		} else if (seglimit != limit) {
+			if ((len > seglimit)			/* len check */
+			 || (start > top)			/* wrap check */
+			 || (top > seglimit)) {		/* above the limit */
 				goto exc;
 			}
 		}

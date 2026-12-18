@@ -620,7 +620,7 @@ interrupt_intr_or_trap(const descriptor_t *gsdp, int intrtype, int errorp, int e
 		 * タイプ（16 ビットまたは32 ビット）によって決まる（移行命
 		 * 令のD フラグ、プリフィックスのいずれにもよらない）。
 		 */
-		SS_PUSH_CHECK1(sp, stacksize, is32bit);
+		SS_PUSH_CHECK1(sp, stacksize, CPU_STAT_SS32);
 
 		/* out of range */
 		if (new_ip > cs_sel.desc.u.seg.limit) {
