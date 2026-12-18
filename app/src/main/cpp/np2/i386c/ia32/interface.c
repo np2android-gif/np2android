@@ -223,6 +223,30 @@ ia32_interrupt(int vect, int soft)
 
 //	TRACEOUT(("int (%x, %x) PE=%d VM=%d",  vect, soft, CPU_STAT_PM, CPU_STAT_VM86));
 	if (!soft) {
+#if defined(__ANDROID__)	/* ANDROID-CPU */
+		if (!ia32_in_exec) {
+			/*
+			 * pic_irq() calls here between ia32() runs, where no jmpbuf is
+			 * set. A fault while the interrupt is delivered (a page fault on
+			 * the handler stack, say) is taken here, at the instruction that
+			 * would run next, and its handler is entered from this point.
+			 * When the CPU waits in HLT, that is the instruction after HLT
+			 * (Intel SDM HLT), so leave HLT first.
+			 */
+			if (CPU_STAT_HLT) {
+				CPU_EIP++;
+				CPU_STAT_HLT = 0;
+			}
+			CPU_PREV_EIP = CPU_EIP;
+			CPU_CLEAR_PREV_ESP();
+			if (sigsetjmp(exec_1step_jmpbuf, 0) == 0) {
+				ia32_in_exec = 1;
+				INTERRUPT(vect, INTR_TYPE_EXTINTR);
+			}
+			ia32_in_exec = 0;
+			return;
+		}
+#endif
 		INTERRUPT(vect, INTR_TYPE_EXTINTR);
 	} else {
 		if (CPU_STAT_PM && CPU_STAT_VM86 && CPU_STAT_IOPL < CPU_IOPL3) {
