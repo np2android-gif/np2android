@@ -397,6 +397,56 @@ interrupt_task_gate(const descriptor_t *gsdp, int intrtype, int errorp, int erro
 	}
 }
 
+/*
+ * Push to a stack through its linear address, for the interrupt and exception
+ * entry. SS, ESP and CS are changed only after every push has succeeded, so
+ * that a page fault on the stack is taken with the state of the interrupted
+ * instruction (the same way as the privilege-changing call gate).
+ */
+static void
+intr_stack_push16(UINT32 base, UINT32 *sp, BOOL ss32, UINT16 value)
+{
+	UINT32 new_sp;
+
+	new_sp = (*sp - 2) & (ss32 ? 0xffffffff : 0x0000ffff);
+	cpu_lmemorywrite_w(base + new_sp, value, CPU_PAGE_WRITE_DATA | CPU_MODE_SUPERVISER);
+	*sp = new_sp;
+}
+
+static void
+intr_stack_push32(UINT32 base, UINT32 *sp, BOOL ss32, UINT32 value)
+{
+	UINT32 new_sp;
+
+	new_sp = (*sp - 4) & (ss32 ? 0xffffffff : 0x0000ffff);
+	cpu_lmemorywrite_d(base + new_sp, value, CPU_PAGE_WRITE_DATA | CPU_MODE_SUPERVISER);
+	*sp = new_sp;
+}
+
+/*
+ * Push to the current stack (same privilege). ESP is changed by the caller
+ * after every push has succeeded.
+ */
+static void
+intr_current_push16(UINT32 *sp, UINT16 value)
+{
+	UINT32 new_sp;
+
+	new_sp = (*sp - 2) & (CPU_STAT_SS32 ? 0xffffffff : 0x0000ffff);
+	cpu_vmemorywrite_w(CPU_SS_INDEX, new_sp, value);
+	*sp = new_sp;
+}
+
+static void
+intr_current_push32(UINT32 *sp, UINT32 value)
+{
+	UINT32 new_sp;
+
+	new_sp = (*sp - 4) & (CPU_STAT_SS32 ? 0xffffffff : 0x0000ffff);
+	cpu_vmemorywrite_d(CPU_SS_INDEX, new_sp, value);
+	*sp = new_sp;
+}
+
 static void CPUCALL
 interrupt_intr_or_trap(const descriptor_t *gsdp, int intrtype, int errorp, int error_code)
 {
@@ -411,7 +461,9 @@ interrupt_intr_or_trap(const descriptor_t *gsdp, int intrtype, int errorp, int e
 	UINT16 old_cs, old_ss, new_ss;
 	BOOL is32bit;
 	int exc_errcode;
-	int rv; 
+	int rv;
+	UINT32 tmp_sp, base;
+	BOOL ss32;
 
 	new_ip = gsdp->u.gate.offset;
 	old_ss = CPU_SS;
@@ -546,48 +598,58 @@ interrupt_intr_or_trap(const descriptor_t *gsdp, int intrtype, int errorp, int e
 			EXCEPTION(GP_EXCEPTION, 0);
 		}
 
-		load_ss(ss_sel.selector, &ss_sel.desc, cs_sel.desc.dpl);
-		CPU_ESP = new_sp;
-
-		load_cs(cs_sel.selector, &cs_sel.desc, cs_sel.desc.dpl);
-		CPU_EIP = new_ip;
-
+		/* push to the new stack first; SS, ESP and CS change after all pushes */
+		base = ss_sel.desc.u.seg.segbase;
+		ss32 = ss_sel.desc.d;
+		tmp_sp = new_sp;
 		if (is32bit) {
 			if (CPU_STAT_VM86) {
-				PUSH0_32(CPU_GS);
-				PUSH0_32(CPU_FS);
-				PUSH0_32(CPU_DS);
-				PUSH0_32(CPU_ES);
-
-				LOAD_SEGREG(CPU_GS_INDEX, 0);
-				CPU_STAT_SREG(CPU_GS_INDEX).valid = 0;
-				LOAD_SEGREG(CPU_FS_INDEX, 0);
-				CPU_STAT_SREG(CPU_FS_INDEX).valid = 0;
-				LOAD_SEGREG(CPU_DS_INDEX, 0);
-				CPU_STAT_SREG(CPU_DS_INDEX).valid = 0;
-				LOAD_SEGREG(CPU_ES_INDEX, 0);
-				CPU_STAT_SREG(CPU_ES_INDEX).valid = 0;
+				intr_stack_push32(base, &tmp_sp, ss32, CPU_GS);
+				intr_stack_push32(base, &tmp_sp, ss32, CPU_FS);
+				intr_stack_push32(base, &tmp_sp, ss32, CPU_DS);
+				intr_stack_push32(base, &tmp_sp, ss32, CPU_ES);
 			}
-			PUSH0_32(old_ss);
-			PUSH0_32(old_sp);
-			PUSH0_32(old_flags);
-			PUSH0_32(old_cs);
-			PUSH0_32(old_ip);
+			intr_stack_push32(base, &tmp_sp, ss32, old_ss);
+			intr_stack_push32(base, &tmp_sp, ss32, old_sp);
+			intr_stack_push32(base, &tmp_sp, ss32, old_flags);
+			intr_stack_push32(base, &tmp_sp, ss32, old_cs);
+			intr_stack_push32(base, &tmp_sp, ss32, old_ip);
 			if (errorp) {
-				PUSH0_32(error_code);
+				intr_stack_push32(base, &tmp_sp, ss32, error_code);
 			}
 		} else {
 			if (CPU_STAT_VM86) {
 				ia32_panic("interrupt: 16bit gate && VM86");
 			}
-			PUSH0_16(old_ss);
-			PUSH0_16(old_sp);
-			PUSH0_16(old_flags);
-			PUSH0_16(old_cs);
-			PUSH0_16(old_ip);
+			intr_stack_push16(base, &tmp_sp, ss32, old_ss);
+			intr_stack_push16(base, &tmp_sp, ss32, (UINT16)old_sp);
+			intr_stack_push16(base, &tmp_sp, ss32, (UINT16)old_flags);
+			intr_stack_push16(base, &tmp_sp, ss32, old_cs);
+			intr_stack_push16(base, &tmp_sp, ss32, (UINT16)old_ip);
 			if (errorp) {
-				PUSH0_16(error_code);
+				intr_stack_push16(base, &tmp_sp, ss32, (UINT16)error_code);
 			}
+		}
+
+		load_ss(ss_sel.selector, &ss_sel.desc, cs_sel.desc.dpl);
+		if (ss32) {
+			CPU_ESP = tmp_sp;
+		} else {
+			CPU_ESP = (new_sp & 0xffff0000) | (tmp_sp & 0x0000ffff);
+		}
+
+		load_cs(cs_sel.selector, &cs_sel.desc, cs_sel.desc.dpl);
+		CPU_EIP = new_ip;
+
+		if (CPU_STAT_VM86) {
+			LOAD_SEGREG(CPU_GS_INDEX, 0);
+			CPU_STAT_SREG(CPU_GS_INDEX).valid = 0;
+			LOAD_SEGREG(CPU_FS_INDEX, 0);
+			CPU_STAT_SREG(CPU_FS_INDEX).valid = 0;
+			LOAD_SEGREG(CPU_DS_INDEX, 0);
+			CPU_STAT_SREG(CPU_DS_INDEX).valid = 0;
+			LOAD_SEGREG(CPU_ES_INDEX, 0);
+			CPU_STAT_SREG(CPU_ES_INDEX).valid = 0;
 		}
 	} else {
 		if (CPU_STAT_VM86) {
@@ -628,24 +690,31 @@ interrupt_intr_or_trap(const descriptor_t *gsdp, int intrtype, int errorp, int e
 			EXCEPTION(GP_EXCEPTION, 0);
 		}
 
-		load_cs(cs_sel.selector, &cs_sel.desc, CPU_STAT_CPL);
-		CPU_EIP = new_ip;
-
+		/* push first; ESP and CS change after all pushes */
+		tmp_sp = sp;
 		if (is32bit) {
-			PUSH0_32(old_flags);
-			PUSH0_32(old_cs);
-			PUSH0_32(old_ip);
+			intr_current_push32(&tmp_sp, old_flags);
+			intr_current_push32(&tmp_sp, old_cs);
+			intr_current_push32(&tmp_sp, old_ip);
 			if (errorp) {
-				PUSH0_32(error_code);
+				intr_current_push32(&tmp_sp, error_code);
 			}
 		} else {
-			PUSH0_16(old_flags);
-			PUSH0_16(old_cs);
-			PUSH0_16(old_ip);
+			intr_current_push16(&tmp_sp, (UINT16)old_flags);
+			intr_current_push16(&tmp_sp, old_cs);
+			intr_current_push16(&tmp_sp, (UINT16)old_ip);
 			if (errorp) {
-				PUSH0_16(error_code);
+				intr_current_push16(&tmp_sp, (UINT16)error_code);
 			}
 		}
+		if (CPU_STAT_SS32) {
+			CPU_ESP = tmp_sp;
+		} else {
+			CPU_SP = (UINT16)tmp_sp;
+		}
+
+		load_cs(cs_sel.selector, &cs_sel.desc, CPU_STAT_CPL);
+		CPU_EIP = new_ip;
 	}
 	set_eflags(new_flags, mask);
 
