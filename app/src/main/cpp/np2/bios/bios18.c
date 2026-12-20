@@ -829,10 +829,24 @@ void bios0x18(void) {
  			break;
 
    		case 0x0c:						// テキスト画面の表示開始
+#if defined(__ANDROID__)	/* ANDROID-W98DOS: Neko Project 21/W rev107 の bios18.c と同じ。Windows が V86 で GDC のポートに罠を
+							   掛けているときは、C で表示を変えずに実際の I/O を出す。Windows の画面の仮想デバイスはこの I/O で
+							   DOS 窓の表示の状態を覚える (出さないと、DOS 窓は表示が止まったままになり、中が黒くなる) */
+			if (biosioemu_trapped(0x62)) {
+				biosioemu_push8(0x62, CMD_START);
+			}
+			else
+#endif
 			bios0x18_0c();
  			break;
 
    		case 0x0d:						// テキスト画面の表示終了
+#if defined(__ANDROID__)	/* ANDROID-W98DOS: NP21/W と同じ */
+			if (biosioemu_trapped(0x62)) {
+				biosioemu_push8(0x62, CMD_STOP);
+			}
+			else
+#endif
 			if (gdcs.textdisp & GDCSCRN_ENABLE) {
 				gdcs.textdisp &= ~(GDCSCRN_ENABLE);
 				pcstat.screenupdate |= 2;
@@ -957,10 +971,24 @@ void bios0x18(void) {
 			break;
 #endif
    		case 0x40:						// グラフィック画面の表示開始
+#if defined(__ANDROID__)	/* ANDROID-W98DOS: NP21/W と同じ */
+			if (biosioemu_trapped(0xa2)) {
+				biosioemu_push8(0xa2, CMD_START);
+				mem[MEMB_PRXCRT] |= 0x80;
+			}
+			else
+#endif
 			bios0x18_40();
  			break;
 
    		case 0x41:						// グラフィック画面の表示終了
+#if defined(__ANDROID__)	/* ANDROID-W98DOS: NP21/W と同じ */
+			if (biosioemu_trapped(0xa2)) {
+				biosioemu_push8(0xa2, CMD_STOP);
+				mem[MEMB_PRXCRT] &= 0x7f;
+			}
+			else
+#endif
 			bios0x18_41();
  			break;
 

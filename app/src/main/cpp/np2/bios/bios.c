@@ -214,6 +214,11 @@ static void bios_reinitbyswitch(void) {
 			}
 		}
 #endif
+#if defined(__ANDROID__)	/* ANDROID-DISKINIT: 0000:0457h に DA/UA 80h・81h の装置の種類を書く (値は NP21/W の bios.c と同じ)。
+							   bit5～3 が 80h、bit2～0 が 81h で、111b はつながっていない。HDD は 010b にして、bit7 (80h)・bit6 (81h) を立てる。
+							   Windows 98 のブートディスクの DISKINIT.EXE は、これが 0 だと IDE のディスクを一覧に出さない */
+		mem[0x0457] = (sxsi_getdevtype(1) == SXSIDEV_HDD ? 0x42 : 0x07) | (sxsi_getdevtype(0) == SXSIDEV_HDD ? 0x90 : 0x38);
+#endif
 	}
 #if defined(__ANDROID__)	/* ANDROID-W98IDE: NP2kai と同じ */
 	else {
@@ -368,6 +373,11 @@ void bios_initialize(void) {
 	mem[BIOS_BASE + BIOSOFST_1b + 1] = 0xee;
 	mem[BIOS_BASE + BIOSOFST_1b + 2] = 0x90;
 	mem[BIOS_BASE + BIOSOFST_1b + 3] = 0xcf;
+#endif
+#if defined(__ANDROID__)	/* ANDROID-W98DOS: INT 18h の入口も同じ形にする。画面の表示の開始・停止の I/O を出すため (bios18.c) */
+	mem[BIOS_BASE + BIOSOFST_18 + 1] = 0xee;
+	mem[BIOS_BASE + BIOSOFST_18 + 2] = 0x90;
+	mem[BIOS_BASE + BIOSOFST_18 + 3] = 0xcf;
 #endif
 	CopyMemory(mem + 0x1c0000, mem + ITF_ADRS, 0x08000);
 	CopyMemory(mem + 0x1e8000, mem + 0x0e8000, 0x10000);
@@ -574,8 +584,28 @@ UINT MEMCALL biosfunc(UINT32 adrs) {
 
 		case BIOS_BASE + BIOSOFST_18:
 			CPU_REMCLOCK -= 200;
+#if defined(__ANDROID__)	/* ANDROID-W98DOS: INT 1Bh と同じ。入口が古い形 (前の版のレジューム) なら I/O は出さない。
+							   キー入力を待つ (AH=00h) ときは IP を戻すので、I/O は出さずにもう一度ここへ来る */
+			{
+				const UINT32 oldEIP = CPU_EIP;
+				biosioemu.count = 0;
+				biosioemu.active = (mem[BIOS_BASE + BIOSOFST_18 + 1] == 0xee) && (mem[BIOS_BASE + BIOSOFST_18 + 3] == 0xcf);
+				bios0x18();
+				if (biosioemu.active && (oldEIP == CPU_EIP)) {
+					biosioemu_begin();
+				}
+				biosioemu.active = 0;
+			}
+#else
 			bios0x18();
+#endif
 			return(1);
+
+#if defined(__ANDROID__)	/* ANDROID-W98DOS */
+		case BIOS_BASE + BIOSOFST_18 + 2:
+			biosioemu_proc();
+			return(1);
+#endif
 
 		case BIOS_BASE + BIOSOFST_19:
 			CPU_REMCLOCK -= 200;
