@@ -824,12 +824,82 @@ static UINT16 boot_fd(REG8 drv, REG8 type) {
 	return(0);
 }
 
+#if defined(__ANDROID__)	/* ANDROID-NEWHDD: 新しいディスクの作成で書いたダミーの IPL（hddboot.res）が先頭に残ったまま、
+   Windows 98・2000 のセットアップが区画を作った HDD を起動できるようにする。
+   セットアップは先頭に 55AAh と「IPL1」があると初期化済みと見て IPL を書かないため、
+   そのまま起動すると「フォーマットされていません」で止まる。ダミーの IPL のときだけ、
+   区画の表から起動できる区画（mid の bit7）を探し、本物の IPL と同じ形で区画の先頭から起動する。
+   本物の IPL と同じく、区画の先頭 2 セクタを 1F80:0000 に読み、1FC0:0000 の先頭 2 セクタ（区画の表）は残す。
+   レジスタは、区画の先頭を INT 1Bh で読んだときの形（AL=DA/UA、AH=0、BX=読んだ長さ、CX=シリンダ、
+   DH=ヘッド、DL=セクタ、ES:BP=1F80:0000）にし、SI は 200h + 区画の表の項目の位置にする。
+   1FC0:0000 には 1F80:0000 への far JMP を置き、そこから区画の先頭に入る。
+   起動の印のある区画が 2 つ以上あるときは、最初の 1 つを使う（本物の IPL はメニューを出す）。
+   起動できる区画がないとき・区画の先頭に 55AAh がないときは、今までどおりダミーの IPL を動かす。 */
+#include	"fdd/hddboot.res"
+
+static void boot_hd_part(REG8 drv) {
+
+	SXSIDEV	sxsi;
+	UINT8	tbl[512];
+	UINT8	pbr[0x400];
+	UINT	i;
+	UINT32	lba;
+const UINT8	*e;
+
+	sxsi = sxsi_getptr(drv);
+	if ((sxsi == NULL) || (sxsi->size != 512) ||
+		(sxsi->sectors == 0) || (sxsi->surfaces == 0)) {
+		return;
+	}
+	if (memcmp(mem + 0x1fc00, hdddiskboot, sizeof(hdddiskboot)) != 0) {
+		return;
+	}
+	if (sxsi_read(drv, 1, tbl, sizeof(tbl)) >= 0x20) {
+		return;
+	}
+	for (i=0; i<sizeof(tbl); i+=32) {
+		e = tbl + i;
+		if (!(e[0] & 0x80)) {
+			continue;
+		}
+		lba = ((UINT32)LOADINTELWORD(e + 10) * sxsi->surfaces + e[9])
+										* sxsi->sectors + e[8];
+		if ((lba < 2) || ((long)lba >= sxsi->totals)) {
+			continue;
+		}
+		if (sxsi_read(drv, (long)lba, pbr, sizeof(pbr)) >= 0x20) {
+			continue;
+		}
+		if ((pbr[510] != 0x55) || (pbr[511] != 0xaa)) {
+			continue;
+		}
+		CopyMemory(mem + 0x1f800, pbr, sizeof(pbr));
+		mem[0x1fc00] = 0xea;					/* JMP FAR 1F80:0000 */
+		STOREINTELWORD(mem + 0x1fc01, 0x0000);
+		STOREINTELWORD(mem + 0x1fc03, 0x1f80);
+		CPU_AX = drv;
+		CPU_BX = sizeof(pbr);
+		CPU_CX = LOADINTELWORD(e + 10);
+		CPU_DH = e[9];
+		CPU_DL = e[8];
+		CPU_BP = 0x0000;
+		CPU_ES = 0x1f80;
+		CPU_SI = (UINT16)(0x200 + i);
+		return;
+	}
+}
+
+#endif
+
 static REG16 boot_hd(REG8 drv) {
 
 	REG8	ret;
 
 	ret = sxsi_read(drv, 0, mem + 0x1fc00, 0x400);
 	if (ret < 0x20) {
+#if defined(__ANDROID__)	/* ANDROID-NEWHDD */
+		boot_hd_part(drv);
+#endif
 		mem[MEMB_DISK_BOOT] = drv;
 		return(0x1fc0);
 	}
