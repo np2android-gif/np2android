@@ -690,6 +690,15 @@ static void IOOUTCALL ideio_o64e(UINT port, REG8 dat) {
 			}
 			break;
 
+		case 0xe5:		// check power mode
+			/* ANDROID-IDE: NP21/W rev107 と同じく、いつも「動いている」(セクタ数 FFh) を返して完了の割り込みを上げる。
+			   中止 (ABRT) で返すと、Windows NT 4.0 SP6a の atapi.sys が警告を記録して起動が約 2 分遅れ、
+			   ログオンで「NetLogon サービスが開始されていないため、ログオンできません」となる */
+			drv->sc = 0xff;
+			drv->status = drv->status & ~IDESTAT_BSY;
+			setintr(drv);
+			break;
+
 		case 0xe7:		// flush cache
 			TRACEOUT(("ideio: flush cache"));
 			if (!(drv->status & IDESTAT_BSY)) {		/* ANDROID-IDE: 完了は ideioint() で */
