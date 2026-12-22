@@ -366,6 +366,14 @@ void SOUNDCALL pcm86gen_getpcm(PCM86 pcm86, SINT32 *lpBuffer, UINT nCount)
 				pcm86stereo8(pcm86, lpBuffer, nCount);
 				break;
 		}
-		pcm86gen_checkbuf(pcm86);
+		/* ANDROID-PCM86: checkbuf sets NEVENT_86PCM and raises the IRQ. On the audio thread (sound_pcmlock) this
+		   broke the event table of the emulation thread: FLAMES or ITIMER was lost, and the app or the guest
+		   stopped. Leave it to the emulation thread (pcm86gen_dopending in pccore_exec). */
+		if (sound_isondemand()) {
+			pcm86gen_pending = 1;
+		}
+		else {
+			pcm86gen_checkbuf(pcm86);
+		}
 	}
 }

@@ -41,6 +41,11 @@ void sound_sync(void);
 const SINT32 *sound_pcmlock(void);
 void sound_pcmunlock(const SINT32 *hdl);
 
+/* ANDROID-PCM86 */
+BOOL sound_isondemand(void);
+void sound_enter(void);
+void sound_leave(void);
+
 #if defined(SUPPORT_WAVEREC)
 BRESULT sound_recstart(const OEMCHAR *filename);
 void sound_recstop(void);

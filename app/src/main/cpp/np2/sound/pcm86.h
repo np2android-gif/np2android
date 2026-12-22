@@ -97,6 +97,10 @@ void SOUNDCALL pcm86gen_getpcm(PCM86 pcm86, SINT32 *lpBuffer, UINT nCount);
 
 BOOL pcm86gen_intrq(void);
 
+/* ANDROID-PCM86 */
+extern volatile UINT8 pcm86gen_pending;
+void pcm86gen_dopending(void);
+
 #ifdef __cplusplus
 }
 #endif

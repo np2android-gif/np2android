@@ -43,6 +43,7 @@ static void IOOUTCALL pcm86_oa468(UINT port, REG8 val) {
 
 //	TRACEOUT(("86pcm out %.4x %.2x", port, val));
 	sound_sync();
+	sound_enter();		/* ANDROID-PCM86: readpos and realbuf are also changed by the audio thread */
 	xchgbit = g_pcm86.fifo ^ val;
 	// バッファリセット判定
 	if ((xchgbit & 8) && (val & 8)) {
@@ -72,6 +73,7 @@ static void IOOUTCALL pcm86_oa468(UINT port, REG8 val) {
 		g_pcm86.lastclock = CPU_CLOCK + CPU_BASECLOCK - CPU_REMCLOCK;
 		g_pcm86.lastclock <<= 6;
 	}
+	sound_leave();
 	pcm86_setnextintr();
 	(void)port;
 }
@@ -109,6 +111,7 @@ static void IOOUTCALL pcm86_oa46c(UINT port, REG8 val) {
 
 //	TRACEOUT(("86pcm out %.4x %.2x", port, val));
 #if 1
+	sound_enter();		/* ANDROID-PCM86: realbuf++ must not be lost while the audio thread subtracts from it */
 	if (g_pcm86.virbuf < PCM86_LOGICALBUF) {
 		g_pcm86.virbuf++;
 	}
@@ -125,6 +128,7 @@ static void IOOUTCALL pcm86_oa46c(UINT port, REG8 val) {
 		g_pcm86.realbuf += PCM86_REALBUFSIZE - 4;
 #endif
 	}
+	sound_leave();
 //	g_pcm86.write = 1;
 	g_pcm86.reqirq = 1;
 #else

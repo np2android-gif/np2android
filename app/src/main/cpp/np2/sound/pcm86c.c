@@ -89,6 +89,8 @@ void pcm86_cb(NEVENTITEM item)
 	if (pcm86->reqirq)
 	{
 		sound_sync();
+		/* ANDROID-PCM86: sound_sync does not call checkbuf when there is no sample to make */
+		pcm86gen_dopending();
 //		RECALC_NOWCLKP;
 		if (pcm86->virbuf <= pcm86->fifosize)
 		{
@@ -188,6 +190,22 @@ void SOUNDCALL pcm86gen_checkbuf(PCM86 pcm86)
 			pcm86->realbuf -= bufs;
 			pcm86->readpos += bufs;
 		}
+	}
+}
+
+/* ANDROID-PCM86: the audio thread made samples and wants checkbuf (IRQ, next event) on the emulation thread */
+	volatile UINT8	pcm86gen_pending;
+
+void pcm86gen_dopending(void)
+{
+	PCM86 pcm86 = &g_pcm86;
+
+	pcm86gen_pending = 0;
+	if (pcm86->fifo & 0x80)
+	{
+		sound_enter();
+		pcm86gen_checkbuf(pcm86);
+		sound_leave();
 	}
 }
 

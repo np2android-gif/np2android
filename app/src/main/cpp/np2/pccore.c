@@ -735,6 +735,10 @@ void pccore_exec(BOOL draw) {
 		}
 #endif
 		nevent_progress();
+		/* ANDROID-PCM86: finish what the audio thread left (86 PCM interrupt) */
+		if (pcm86gen_pending) {
+			pcm86gen_dopending();
+		}
 	}
 	artic_callback();
 	mpu98ii_callback();

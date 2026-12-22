@@ -366,6 +366,31 @@ void sound_sync(void) {
 
 static volatile int locks = 0;
 
+/* ANDROID-PCM86: while sound_pcmlock makes the missing samples, the stream callbacks run on the audio thread.
+   They must not touch the events (nevent) or the PIC, which belong to the emulation thread and have no lock.
+   Written and read only inside SNDCSEC. */
+static BOOL s_ondemand = FALSE;
+
+BOOL sound_isondemand(void) {
+
+	return(s_ondemand);
+}
+
+/* ANDROID-PCM86: for data shared by the emulation thread and the stream callbacks (86 PCM FIFO) */
+void sound_enter(void) {
+
+	if (sndstream.buffer) {
+		SNDCSEC_ENTER;
+	}
+}
+
+void sound_leave(void) {
+
+	if (sndstream.buffer) {
+		SNDCSEC_LEAVE;
+	}
+}
+
 const SINT32 *sound_pcmlock(void) {
 
 const SINT32 *ret;
@@ -386,7 +411,9 @@ const SINT32 *ret;
 			else
 #endif	/* defined(SUPPORT_WAVEREC) */
 		{
+			s_ondemand = TRUE;	/* ANDROID-PCM86 */
 			streamprepare(sndstream.remain - sndstream.reserve);
+			s_ondemand = FALSE;
 			soundcfg.lastclock = CPU_CLOCK + CPU_BASECLOCK - CPU_REMCLOCK;
 			beep_eventreset();
 		}
