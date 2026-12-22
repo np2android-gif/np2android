@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
 project(np2android C CXX)
 
+# __FILE__ に、ビルドした PC のフォルダのパスが入らないようにする (公開する APK に残るため)。
+# app/src/main/cpp からの相対パスになる。デバッグ情報のパスは変えない (Android Studio のデバッグと計測で使う)。
+add_compile_options("-fmacro-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}/=")
+
 # ---- SDL2 (libSDL2.so) -------------------------------------------------------
 set(SDL_SHARED ON CACHE BOOL "" FORCE)
 set(SDL_STATIC OFF CACHE BOOL "" FORCE)
