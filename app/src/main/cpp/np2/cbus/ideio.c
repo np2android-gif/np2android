@@ -976,6 +976,10 @@ void IOOUTCALL ideio_w16(UINT port, REG16 value) {
 					break;
 
 				case 0xa0:
+					if (drv->buftc == IDETC_ATAPISELECT) {	/* ANDROID-CDDA: パケットではなく 55h のデータ */
+						atapi_dataselect(drv);
+						break;
+					}
 					TRACEOUT(("ideio: execute atapi packet command"));
 					atapicmd_a0(drv);
 					break;
@@ -1049,7 +1053,11 @@ static BRESULT SOUNDCALL playdevaudio(IDEDRV drv, SINT32 *pcm, UINT count) {
 const UINT8	*ptr;
 	SINT	sampl;
 	SINT	sampr;
+	SINT	voll;
+	SINT	volr;
 
+	voll = 255 - drv->surfaces;			/* ANDROID-CDDA: MODE SELECT (55h) の音量。255 で 1 倍 */
+	volr = 255 - drv->sectors;
 	sxsi = sxsi_getptr(drv->sxsidrv);
 	if ((sxsi == NULL) || (sxsi->devtype != SXSIDEV_CDROM) ||
 		(!(sxsi->flag & SXSIFLAG_READY))) {
@@ -1065,8 +1073,8 @@ const UINT8	*ptr;
 			do {
 				sampl = ((SINT8)ptr[1] << 8) + ptr[0];
 				sampr = ((SINT8)ptr[3] << 8) + ptr[2];
-				pcm[0] += sampl;
-				pcm[1] += sampr;
+				pcm[0] += (sampl * voll) / 255;
+				pcm[1] += (sampr * volr) / 255;
 				ptr += 4;
 				pcm += 2;
 			} while(--r);
@@ -1133,6 +1141,13 @@ static void devinit(IDEDRV drv, REG8 sxsidrv) {
 		drv->media = IDEIO_MEDIA_EJECTABLE;
 		if (sxsi->flag & SXSIFLAG_READY) {
 			drv->media |= (IDEIO_MEDIA_CHANGED|IDEIO_MEDIA_LOADED);
+			/* ANDROID-CDDA: 入っている CD の種類も、入れたとき (ideio_notify) と同じに付ける */
+			if (sxsi->mediatype & SXSIMEDIA_DATA) {
+				drv->media |= IDEIO_MEDIA_DATA;
+			}
+			if (sxsi->mediatype & SXSIMEDIA_AUDIO) {
+				drv->media |= IDEIO_MEDIA_AUDIO;
+			}
 		}
 		drv->daflag = 0x15;
 	}

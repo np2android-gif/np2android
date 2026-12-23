@@ -124,6 +124,8 @@ static void atapi_cmd_readsubch(IDEDRV drv);
 static void atapi_cmd_readtoc(IDEDRV drv);
 static void atapi_cmd_playaudiomsf(IDEDRV drv);
 static void atapi_cmd_pauseresume(IDEDRV drv);
+static void atapi_cmd_seek(IDEDRV drv, UINT32 lba);		/* ANDROID-CDDA */
+static void atapi_stopaudio(IDEDRV drv);				/* ANDROID-CDDA */
 
 void atapicmd_a0(IDEDRV drv) {
 
@@ -219,6 +221,12 @@ void atapicmd_a0(IDEDRV drv) {
 		atapi_cmd_read_cd(drv, lba, leng);
 		break;
 
+	case 0x2b:		// seek (ANDROID-CDDA)
+		TRACEOUT(("atapicmd: seek"));
+		lba = (drv->buf[2] << 24) + (drv->buf[3] << 16) + (drv->buf[4] << 8) + drv->buf[5];
+		atapi_cmd_seek(drv, lba);
+		break;
+
 	case 0x55:		// mode select
 		TRACEOUT(("atapicmd: mode select"));
 		atapi_cmd_mode_select(drv);
@@ -284,9 +292,13 @@ static void atapi_cmd_start_stop_unit(IDEDRV drv) {
 		goto send_error;
 	}
 
-	/* XXX play/read TOC, stop */
+	/* XXX play/read TOC */
+	if (!(drv->buf[4] & 1)) {
+		atapi_stopaudio(drv);		/* ANDROID-CDDA */
+	}
 
 	cmddone(drv);
+	drv->status |= IDESTAT_DSC;		/* 動き終わった印。Windows NT 4.0 は、これが立つまで次のコマンドを出さずに待つ */
 	return;
 
 send_error:
@@ -592,6 +604,8 @@ static const UINT8 defval_pagecode_2a[PC_2A_SIZE] = {
 // 0x55: MODE SELECT
 static void atapi_cmd_mode_select(IDEDRV drv) {
 
+	UINT	leng;
+
 	if (drv->buf[1] & 1) {
 		/* Saved Page is not supported */
 		ATAPI_SET_SENSE_KEY(drv, ATAPI_SK_ILLEGAL_REQUEST);
@@ -600,7 +614,66 @@ static void atapi_cmd_mode_select(IDEDRV drv) {
 		return;
 	}
 
-	sendabort(drv);	/* XXX */
+	/* ANDROID-CDDA: パラメータのデータを受け取る。中止を返すと、Windows 98 の CD プレーヤーは再生 (47h) を出さない。
+	   NP21/W rev107 はデータを受け取らずに成功だけを返す */
+	leng = (drv->buf[7] << 8) + drv->buf[8];
+	if (leng == 0) {
+		cmddone(drv);
+		return;
+	}
+	if (leng > IDEIO_BUFSIZE_MAX) {
+		drv->error = 0;
+		ATAPI_SET_SENSE_KEY(drv, ATAPI_SK_ILLEGAL_REQUEST);
+		drv->asc = ATAPI_ASC_PARAMETER_LIST_LENGTH_ERROR;
+		senderror(drv);
+		return;
+	}
+	drv->sc = 0;								/* データ、ホスト → 装置 */
+	drv->cy = (UINT16)leng;
+	drv->status &= ~(IDESTAT_BSY|IDESTAT_DMRD|IDESTAT_SERV|IDESTAT_CHK);
+	drv->status |= IDESTAT_DRQ;
+	drv->error = 0;
+	drv->bufdir = IDEDIR_OUT;
+	drv->buftc = IDETC_ATAPISELECT;
+	drv->bufpos = 0;
+	drv->bufsize = (leng + 1) & ~1;				/* データポートは 2 バイトずつ */
+
+	if (!(drv->ctrl & IDECTRL_NIEN)) {
+		ideio.bank[0] = ideio.bank[1] | 0x80;
+		pic_setirq(IDE_IRQ);
+	}
+}
+
+/* ANDROID-CDDA: 55h のデータがそろったときに ideio_w16 が呼ぶ。使うのはページ 0Eh の左右の音量だけ。
+   Windows 2000・NT 4.0 は長さ 20 で送り、ページが途中で切れるので、届いた所まで使う */
+void atapi_dataselect(IDEDRV drv) {
+
+	UINT	leng;
+	UINT	pos;
+	UINT8	*page;
+
+	leng = min((UINT)drv->cy, drv->bufsize);
+	pos = 8;
+	if (leng >= 8) {
+		pos += (drv->buf[6] << 8) + drv->buf[7];		/* ブロック記述子 */
+	}
+	sound_sync();
+	sound_enter();
+	while(pos + 2 <= leng) {
+		page = drv->buf + pos;
+		if ((page[0] & 0x3f) == 0x0e) {
+			/* 8・10 バイト目 = 出力 0・1 につなぐチャネル (0 なら消音)、9・11 バイト目 = 音量 */
+			if (pos + 9 < leng) {
+				drv->surfaces = (page[8] & 0x0f)?(UINT8)(255 - page[9]):255;
+			}
+			if (pos + 11 < leng) {
+				drv->sectors = (page[10] & 0x0f)?(UINT8)(255 - page[11]):255;
+			}
+		}
+		pos += 2 + page[1];
+	}
+	sound_leave();
+	cmddone(drv);
 }
 
 // 0x5a: MODE SENSE
@@ -610,6 +683,7 @@ static void atapi_cmd_mode_sense(IDEDRV drv) {
 	UINT		leng;
 	UINT		cnt;
 	UINT8		pctrl, pcode;
+	UINT8		page0e[PC_0E_SIZE];
 
 	leng = (drv->buf[7] << 8) + drv->buf[8];
 	pctrl = (drv->buf[2] >> 6) & 3;	// 0: current, 1: changeable, 2: default
@@ -689,6 +763,12 @@ static void atapi_cmd_mode_sense(IDEDRV drv) {
 		}
 		else {
 			ptr = defval_pagecode_0e;
+			if (pctrl == 0) {				/* ANDROID-CDDA: 今の値は 55h で書かれた音量 */
+				CopyMemory(page0e, defval_pagecode_0e, PC_0E_SIZE);
+				page0e[9] = (UINT8)(255 - drv->surfaces);
+				page0e[11] = (UINT8)(255 - drv->sectors);
+				ptr = page0e;
+			}
 		}
 		CopyMemory(drv->buf + cnt, ptr, min((leng - cnt), PC_0E_SIZE));
 		cnt += PC_0E_SIZE;
@@ -939,6 +1019,39 @@ static void atapi_cmd_pauseresume(IDEDRV drv) {
 	}
 	sound_leave();
 	cmddone(drv);
+}
+
+/* ANDROID-CDDA: 再生を止める (1Bh の「止める」と 2Bh)。止まっているときは何も変えない */
+static void atapi_stopaudio(IDEDRV drv) {
+
+	sound_sync();
+	sound_enter();
+	if ((drv->daflag == 0x11) || (drv->daflag == 0x12)) {
+		ideio.daplaying &= ~(1 << (drv->sxsidrv & 3));
+		drv->daflag = 0x13;
+		drv->dalength = 0;
+		drv->dabufrem = 0;
+	}
+	sound_leave();
+}
+
+// 0x2B: SEEK (ANDROID-CDDA)
+static void atapi_cmd_seek(IDEDRV drv, UINT32 lba) {
+
+	SXSIDEV	sxsi;
+
+	sxsi = sxsi_getptr(drv->sxsidrv);
+	if ((!(drv->media & IDEIO_MEDIA_LOADED)) || (sxsi == NULL) ||
+		(!(sxsi->flag & SXSIFLAG_READY))) {
+		readcd_error(drv, ATAPI_SK_NOT_READY, ATAPI_ASC_MEDIUM_NOT_PRESENT);
+		return;
+	}
+	atapi_stopaudio(drv);
+	if (lba < (UINT32)sxsi->totals) {
+		drv->dacurpos = lba;
+	}
+	cmddone(drv);
+	drv->status |= IDESTAT_DSC;		/* 頭が動き終わった印。Windows 2000 は、これが立つまで次のコマンドを出さずに待つ */
 }
 
 #endif	/* SUPPORT_IDEIO */

@@ -53,6 +53,7 @@ void atapicmd_a0(IDEDRV drv);
 
 void atapi_dataread(IDEDRV drv);
 void atapi_dataread_cd(IDEDRV drv);		/* ANDROID-IDE */
+void atapi_dataselect(IDEDRV drv);		/* ANDROID-CDDA */
 
 #ifdef __cplusplus
 }

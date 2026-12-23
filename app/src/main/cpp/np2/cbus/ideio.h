@@ -29,6 +29,8 @@ typedef struct {
 	UINT8	ctrl;
 
 	UINT8	device;
+	// ANDROID-CDDA: surfaces・sectors は HDD だけが使う。CD では MODE SELECT (55h) で受けた音量を「255 - 音量」で
+	// 入れる (surfaces = 左、sectors = 右)。前の版のステートは 0 なので、そのまま最大の音量になる
 	UINT8	surfaces;
 	UINT8	sectors;
 	UINT8	bufdir;
@@ -90,7 +92,8 @@ enum {
 
 	IDETC_TRANSFEREND	= 0,
 	IDETC_ATAPIREAD		= 1,
-	IDETC_ATAPIREADCD	= 2		// ANDROID-IDE: READ CD (BEh) の続きのセクタ
+	IDETC_ATAPIREADCD	= 2,	// ANDROID-IDE: READ CD (BEh) の続きのセクタ
+	IDETC_ATAPISELECT	= 3		// ANDROID-CDDA: MODE SELECT (55h) のデータ (ホスト → 装置)
 };
 
 // error
