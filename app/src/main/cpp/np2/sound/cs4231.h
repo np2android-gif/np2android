@@ -163,6 +163,8 @@ void cs4231_setvol(UINT vol);
 
 void cs4231_reset(void);
 void cs4231_update(void);
+UINT cs4231_aheadfill(void);
+BOOL cs4231_isahead(void);
 void cs4231_control(UINT index, REG8 dat);
 
 void SOUNDCALL cs4231_getpcm(CS4231 cs, SINT32 *pcm, UINT count);

@@ -18,6 +18,7 @@ extern	CS4231CFG	cs4231cfg;
 
 extern int cs4231_bufdelaycounter;
 extern int cs4231_dma_preroll;
+extern int cs4231_late;		/* ANDROID-WSSAHEAD */
 
 static SINT32 cs4231_DACvolume_L = 1024;
 static SINT32 cs4231_DACvolume_R = 1024;
@@ -345,7 +346,25 @@ void SOUNDCALL cs4231_getpcm(CS4231 cs, SINT32 *pcm, UINT count) {
 
 		// 再生用バッファに送る
 		if (!cs4231_dma_preroll) {
-			(*cs4231fn[cs->reg.datafmt >> 4])(cs, pcm, count);
+			/* ANDROID-WSSAHEAD: 追いつかずに音のスレッドで作るときは、本体のスレッドに知らせる。
+			   先に読んだ分があれば、環状バッファへ移しながら少しずつ作る (cs4231c.c) */
+			if ((sound_isondemand()) && ((cs->reg.iface & (PEN | PPIO)) == PEN)) {
+				cs4231_late = 1;
+			}
+			if (cs4231_isahead()) {
+				SINT32 *p = pcm;
+				UINT remain = count;
+				UINT n;
+				while((remain) && (cs4231_aheadfill())) {
+					n = min(remain, 64);
+					(*cs4231fn[cs->reg.datafmt >> 4])(cs, p, n);
+					p += n * 2;
+					remain -= n;
+				}
+			}
+			else {
+				(*cs4231fn[cs->reg.datafmt >> 4])(cs, pcm, count);
+			}
 		}
 
 		// PIO play enable

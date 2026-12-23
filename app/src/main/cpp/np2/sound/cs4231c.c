@@ -30,6 +30,24 @@
 	static UINT cs4231_dma_eventframes = CS4231_BUFREADSMP;
 	static UINT32 cs4231_dma_clockfraction = 0;
 
+/* ANDROID-WSSAHEAD: エミュレーションが実際の時間に追いつかない間だけ、PCM を先に多く読んでおく。
+ * 音のスレッドが足りない音をその場で作ると (sound_isondemand)、環状バッファ (16 ビット・ステレオで 512 サンプル) では
+ * 足りずに途切れるため。ふだんは使わず、動きは今までと同じ。
+ *  - s_ahead は環状バッファに入りきらない分の置き場 (FIFO)。ステートには入れない (保存すると、この分は捨てる)。
+ *  - 音のスレッドは印 (cs4231_late) を付けるのと、s_ahead から環状バッファへ移すのだけ。DMA・nevent・PIC には触れない。
+ *  - 読む速さは、急ぐときと同じ 2 倍まで。ゲストがまだ書いていない所を読まないよう、一度に多くは読まない */
+#define CS4231_AHEAD_FRAMES	1536		/* ためる目標 (環状バッファの分を含む) */
+#define CS4231_AHEAD_SECONDS	3		/* 最後に印が付いてから続ける時間 */
+#define CS4231_AHEAD_BYTES	(1 << 13)
+#define CS4231_AHEAD_MASK	(CS4231_AHEAD_BYTES - 1)
+
+	int cs4231_late = 0;
+	static UINT8 s_ahead[CS4231_AHEAD_BYTES];
+	static UINT s_aheadpos = 0;
+	static UINT s_aheaddatas = 0;
+	static UINT s_aheadhold = 0;	/* 続ける残り (サンプル) */
+	static BOOL s_aheadon = FALSE;	/* 使っている (元の量に戻るまで) */
+
 // 1 サンプルあたりのバイト数 (モノラル, ステレオの順)
 static const SINT32 cs4231_playcountshift[16] = {
 			1  ,		// 0: 8bit PCM
@@ -127,6 +145,39 @@ static UINT32 dmastartaddr(DMACH dmach) {
 /* ANDROID-WSS: DMA の書き込まれた数 (NP21/W の startcount) */
 #define dmastartcount(dmach)	((dmach)->lengorg.w)
 
+/* ANDROID-WSSAHEAD: 置き場を空にする */
+static void aheadclear(void) {
+
+	s_aheadpos = 0;
+	s_aheaddatas = 0;
+}
+
+/* ANDROID-WSSAHEAD: 置き場から環状バッファへ、入るだけ移す。両方のスレッドから、音のロックの中で呼ぶ。
+ * 移した後の環状バッファのバイト数を返す */
+UINT cs4231_aheadfill(void) {
+
+	UINT	size;
+
+	/* 補間が次のサンプルを見るので、環状バッファは 4 バイト空けておく */
+	if (cs4231.bufdatas < CS4231_BUFFERS - 4) {
+		size = min(s_aheaddatas, CS4231_BUFFERS - 4 - cs4231.bufdatas);
+		s_aheaddatas -= size;
+		cs4231.bufdatas += size;
+		while(size) {
+			cs4231.buffer[cs4231.bufwpos & CS4231_BUFMASK] = s_ahead[s_aheadpos];
+			cs4231.bufwpos = (cs4231.bufwpos + 1) & CS4231_BUFMASK;
+			s_aheadpos = (s_aheadpos + 1) & CS4231_AHEAD_MASK;
+			size--;
+		}
+	}
+	return(cs4231.bufdatas);
+}
+
+BOOL cs4231_isahead(void) {
+
+	return((s_aheaddatas != 0) ? TRUE : FALSE);
+}
+
 static void cs4231_updatestep(void) {
 	UINT32 r;
 
@@ -179,6 +230,10 @@ void cs4231_reset(void) {
 	cs4231_dma_preroll = 0;
 	cs4231_dma_emergency = 0;
 	cs4231_bufdelaycounter = 0;
+	cs4231_late = 0;	/* ANDROID-WSSAHEAD */
+	s_aheadhold = 0;
+	s_aheadon = FALSE;
+	aheadclear();
 	cs4231.bufsize = CS4231_BUFFERS;
 	cs4231.dmach = 0xff;
 	cs4231.dmairq = 0xff;
@@ -207,6 +262,10 @@ void cs4231_dma(NEVENTITEM item) {
 	UINT	intervalframes;
 	BOOL	playback_dma;
 	BOOL	capture_dma;
+	UINT	framebytes;
+	UINT	aheadstat = 0;	/* ANDROID-WSSAHEAD: 1 = ためている、2 = 減らしている */
+	UINT	i;
+	UINT8	work[CS4231_MAXDMAREADBYTES];
 
 	if (item->flag & NEVENT_SETEVENT) {
 		if (cs4231.dmach != 0xff) {
@@ -217,6 +276,18 @@ void cs4231_dma(NEVENTITEM item) {
 			if (playback_dma) {
 				sound_sync();
 
+				/* ANDROID-WSSAHEAD: バッファは音のスレッドも読むので、書く間は音のロックで囲む */
+				sound_enter();
+				framebytes = (UINT)cs4231_playcountshift[cs4231.reg.datafmt >> 4];
+				if (cs4231_late) {
+					cs4231_late = 0;
+					s_aheadhold = cs4231cfg.rate * CS4231_AHEAD_SECONDS;
+					s_aheadon = TRUE;
+				}
+				else {
+					s_aheadhold -= min(s_aheadhold, cs4231_dma_eventframes);
+				}
+
 				// バッファが尽きそうなときだけ、DMA と割り込みを早める
 				if (!cs4231_dma_preroll && dmach->ready &&
 					!(dmac.mask & (1 << cs4231.dmach)) &&
@@ -224,7 +295,27 @@ void cs4231_dma(NEVENTITEM item) {
 					(UINT)cs4231_playcountshift[cs4231.reg.datafmt >> 4]) {
 					cs4231_dma_emergency = 1;
 				}
-				if (cs4231.bufsize * cs4231_playcountshift[cs4231.reg.datafmt >> 4] / 4 - 4 > cs4231.bufdatas) {
+				if (s_aheadon) {
+					rem = CS4231_AHEAD_FRAMES * framebytes;
+					if (cs4231.bufdatas + s_aheaddatas < rem) {
+						size = min((UINT)CS4231_MAXDMAREADBYTES, (UINT)dmastartcount(dmach) + 1);
+						size = min(size, cs4231_dma_eventframes * framebytes);
+						r = dmac_getdata_(dmach, work, 0, size);
+						for (i = 0; i < r; i++) {
+							s_ahead[(s_aheadpos + s_aheaddatas) & CS4231_AHEAD_MASK] = work[i];
+							s_aheaddatas++;
+						}
+						aheadstat = 1;
+					}
+					cs4231_aheadfill();
+					if (!s_aheadhold) {
+						aheadstat = 2;
+						if (cs4231.bufdatas + s_aheaddatas <= CS4231_DMA_EMERGENCY_RECOVER_FRAMES * framebytes) {
+							s_aheadon = FALSE;
+						}
+					}
+				}
+				else if (cs4231.bufsize * cs4231_playcountshift[cs4231.reg.datafmt >> 4] / 4 - 4 > cs4231.bufdatas) {
 					rem = min(cs4231.bufsize - 4 - cs4231.bufdatas, CS4231_MAXDMAREADBYTES);
 					pos = cs4231.bufwpos & CS4231_BUFMASK;
 					size = min(rem, (UINT)dmastartcount(dmach) + 1);
@@ -246,6 +337,7 @@ void cs4231_dma(NEVENTITEM item) {
 						(dmac.mask & (1 << cs4231.dmach)) || !dmach->ready)) {
 					cs4231_dma_emergency = 0;
 				}
+				sound_leave();	/* ANDROID-WSSAHEAD */
 			}
 			else if (capture_dma) {
 				size = min((UINT)dmastartcount(dmach) + 1,
@@ -260,8 +352,11 @@ void cs4231_dma(NEVENTITEM item) {
 				if (playback_dma) {
 					cs4231_dma_eventframes = cs4231_dma_nextframes();
 					intervalframes = cs4231_dma_eventframes;
-					if (cs4231_dma_emergency && intervalframes > 1) {
+					if ((cs4231_dma_emergency || (aheadstat == 1)) && intervalframes > 1) {
 						intervalframes = (intervalframes + 1) / 2;
+					}
+					else if (aheadstat == 2) {	/* ANDROID-WSSAHEAD: 4 分の 3 の速さで読み、元の量まで減らす */
+						intervalframes += (intervalframes + 2) / 3;
 					}
 					nevent_set(NEVENT_CS4231, cs4231_dma_frameclock(intervalframes),
 						cs4231_dma, NEVENT_RELATIVE);
@@ -346,9 +441,12 @@ REG8 DMACCALL cs4231dmafunc(REG8 func) {
 				cs4231_bufdelaycounter = 0;
 
 				// 再生の位置を戻す
+				sound_enter();	/* ANDROID-WSSAHEAD */
+				aheadclear();
 				cs4231.bufpos = cs4231.bufwpos;
 				cs4231.bufdatas = 0;
 				cs4231.pos12 = 0;
+				sound_leave();
 
 				cs4231_dma_clockfraction = 0;
 				cs4231_dma_eventframes = ((cs4231.reg.iface & (PEN | PPIO)) == PEN) ?
@@ -421,9 +519,12 @@ void cs4231_control(UINT idx, REG8 dat) {
 	switch(idx) {
 	case CS4231REG_PLAYFMT:
 		if (modify & 0xf0) {
+			sound_enter();	/* ANDROID-WSSAHEAD */
+			aheadclear();
 			cs4231.bufpos = cs4231.bufwpos;
 			cs4231.bufdatas = 0;
 			setdataalign();
+			sound_leave();
 		}
 		cs4231_updatestep();
 		// DMA の読み出し位置を戻す
