@@ -337,15 +337,27 @@ void sound_sync(void) {
 		return;
 	}
 
+	/* ANDROID-SNDSYNC: 長さはロックの中で決める。ロックの外で決めると、待っている間に音のスレッドが
+	   足りない音を作って lastclock を進め、古い長さでもう一度作ってしまう。そのとき lastclock が今より先になり、
+	   次の長さが負 (符号なしの大きな数) になって、数千サンプルを一度に作っていた */
+	SNDCSEC_ENTER;
 	length = CPU_CLOCK + CPU_BASECLOCK - CPU_REMCLOCK - soundcfg.lastclock;
+	if ((SINT32)length < 0) {
+		/* lastclock が今より先 (音のスレッドが、書き換えの途中のクロックを読んだとき)。作らずに今に合わせる */
+		soundcfg.lastclock += length;
+		beep_eventreset();
+		SNDCSEC_LEAVE;
+		return;
+	}
 	if (length < soundcfg.minclock) {
+		SNDCSEC_LEAVE;
 		return;
 	}
 	length = (length * soundcfg.hzbase) / soundcfg.clockbase;
 	if (length == 0) {
+		SNDCSEC_LEAVE;
 		return;
 	}
-	SNDCSEC_ENTER;
 #if defined(SUPPORT_WAVEREC)
 	if (sndstream.rec) {
 		streamfilewrite(length);
