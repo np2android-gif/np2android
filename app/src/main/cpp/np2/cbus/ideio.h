@@ -35,6 +35,8 @@ typedef struct {
 	UINT8	buftc;
 
 	// for ATA multiple mode
+	// ANDROID-IDE: HDD だけが使う。CD では READ CD (BEh) の選択条件を入れる (atapicmd.c の atapi_dataread_cd)。
+	// mulcnt = 返す部分 (パケットの 9 バイト目)、multhr = セクタの種類 (1 バイト目の bit4-2)
 	UINT8	mulcnt;
 	UINT8	multhr;
 	UINT8	mulmode;
@@ -87,7 +89,8 @@ enum {
 	IDEDIR_IN			= 2,
 
 	IDETC_TRANSFEREND	= 0,
-	IDETC_ATAPIREAD		= 1
+	IDETC_ATAPIREAD		= 1,
+	IDETC_ATAPIREADCD	= 2		// ANDROID-IDE: READ CD (BEh) の続きのセクタ
 };
 
 // error

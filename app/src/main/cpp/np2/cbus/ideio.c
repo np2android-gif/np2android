@@ -1022,6 +1022,10 @@ REG16 IOINPCALL ideio_r16(UINT port) {
 						atapi_dataread(drv);
 						break;
 					}
+					if (drv->buftc == IDETC_ATAPIREADCD) {	/* ANDROID-IDE */
+						atapi_dataread_cd(drv);
+						break;
+					}
 					drv->sc = IDEINTR_IO | IDEINTR_CD;
 					drv->status &= ~(IDESTAT_BSY | IDESTAT_SERV | IDESTAT_CHK);
 					drv->status |= IDESTAT_DRDY;

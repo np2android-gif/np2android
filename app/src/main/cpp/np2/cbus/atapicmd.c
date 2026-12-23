@@ -116,6 +116,7 @@ static void atapi_cmd_start_stop_unit(IDEDRV drv);
 static void atapi_cmd_prevent_allow_medium_removal(IDEDRV drv);
 static void atapi_cmd_read_capacity(IDEDRV drv);
 static void atapi_cmd_read(IDEDRV drv, UINT32 lba, UINT32 leng);
+static void atapi_cmd_read_cd(IDEDRV drv, UINT32 lba, UINT32 leng);	/* ANDROID-IDE */
 static void atapi_cmd_mode_select(IDEDRV drv);
 static void atapi_cmd_mode_sense(IDEDRV drv);
 static void atapi_cmd_readsubch(IDEDRV drv);
@@ -208,6 +209,13 @@ void atapicmd_a0(IDEDRV drv) {
 		lba = (drv->buf[2] << 24) + (drv->buf[3] << 16) + (drv->buf[4] << 8) + drv->buf[5];
 		leng = (drv->buf[7] << 8) + drv->buf[8];
 		atapi_cmd_read(drv, lba, leng);
+		break;
+
+	case 0xbe:		// read CD (ANDROID-IDE)
+		TRACEOUT(("atapicmd: read CD"));
+		lba = (drv->buf[2] << 24) + (drv->buf[3] << 16) + (drv->buf[4] << 8) + drv->buf[5];
+		leng = (drv->buf[6] << 16) + (drv->buf[7] << 8) + drv->buf[8];
+		atapi_cmd_read_cd(drv, lba, leng);
 		break;
 
 	case 0x55:		// mode select
@@ -339,6 +347,198 @@ static void atapi_cmd_read(IDEDRV drv, UINT32 lba, UINT32 nsec) {
 	drv->sector = lba;
 	drv->nsectors = nsec;
 	atapi_dataread(drv);
+}
+
+/* ANDROID-IDE: 0xbe: READ CD。NP21/W rev107 の atapi_dataread_cd を元に、このアプリの形に合わせたもの。違い:
+   ・CD の入れ替えの印 (IDEIO_MEDIA_CHANGED・swapwait) には触れない。TEST UNIT READY だけで消費する
+   ・選択条件は、HDD しか使わない mulcnt・multhr に入れる (ステートの形を変えないため)
+   ・トラックは pos・type だけで判定する
+   ・2048 バイト/セクタのイメージ (.iso など) では、ユーザーデータだけなら返す
+   ・EDC・ECC は確認しない */
+enum {
+	READCD_AUDIO	= 1,
+	READCD_MODE1	= 2,
+	READCD_MODE2	= 3,
+	READCD_XAFORM1	= 4,
+	READCD_XAFORM2	= 5
+};
+
+// セクタの種類 (Expected Sector Type の値)。0 なら不明
+static UINT8 readcd_type(const UINT8 *raw, BOOL audio) {
+
+	if (audio) {
+		return(READCD_AUDIO);
+	}
+	if (raw[15] == 1) {
+		return(READCD_MODE1);
+	}
+	if (raw[15] == 2) {
+		if (memcmp(raw + 16, raw + 20, 4)) {
+			return(READCD_MODE2);
+		}
+		return((raw[18] & 0x20)?READCD_XAFORM2:READCD_XAFORM1);
+	}
+	return(0);
+}
+
+// 求められた部分だけを取り出す
+static UINT readcd_pack(UINT8 *buf, const UINT8 *raw, UINT8 type, UINT8 flags) {
+
+	UINT	size;
+	UINT	pos;
+	UINT	data;
+	UINT	edc;
+
+	if (type == READCD_AUDIO) {
+		CopyMemory(buf, raw, 2352);
+		return(2352);
+	}
+	size = 0;
+	pos = (type >= READCD_XAFORM1)?24:16;
+	data = (type == READCD_MODE2)?2336:((type == READCD_XAFORM2)?2328:2048);
+	edc = (type == READCD_MODE1)?288:((type == READCD_XAFORM1)?280:0);
+	if ((flags & 0xa0) == 0xa0) {					// sync
+		CopyMemory(buf, raw, 12);
+		size += 12;
+	}
+	if (flags & 0x20) {								// header
+		CopyMemory(buf + size, raw + 12, 4);
+		size += 4;
+	}
+	if (flags & 0x40) {								// sub header
+		if (type >= READCD_XAFORM1) {
+			CopyMemory(buf + size, raw + 16, 8);
+			size += 8;
+		}
+		else if (!(flags & 0x10)) {
+			ZeroMemory(buf + size, 8);
+			size += 8;
+		}
+	}
+	if (flags & 0x10) {								// user data
+		CopyMemory(buf + size, raw + pos, data);
+		size += data;
+	}
+	if ((flags & 0x08) && (edc)) {					// EDC・ECC
+		CopyMemory(buf + size, raw + pos + data, edc);
+		size += edc;
+	}
+	return(size);
+}
+
+static void readcd_error(IDEDRV drv, UINT8 sk, UINT16 asc) {
+
+	drv->error = 0;
+	ATAPI_SET_SENSE_KEY(drv, sk);
+	drv->asc = asc;
+	senderror(drv);
+}
+
+void atapi_dataread_cd(IDEDRV drv) {
+
+static const UINT8 sync[12] = {0x00, 0xff, 0xff, 0xff, 0xff, 0xff,
+							0xff, 0xff, 0xff, 0xff, 0xff, 0x00};
+	SXSIDEV	sxsi;
+	CDTRK	trk;
+	UINT	trks;
+	UINT	i;
+	UINT	size;
+	UINT8	expected;
+	UINT8	flags;
+	UINT8	type;
+	BOOL	audio;
+	UINT8	raw[2352];
+
+	sxsi = sxsi_getptr(drv->sxsidrv);
+	if ((!(drv->media & IDEIO_MEDIA_LOADED)) || (sxsi == NULL) ||
+		(!(sxsi->flag & SXSIFLAG_READY))) {
+		readcd_error(drv, ATAPI_SK_NOT_READY, ATAPI_ASC_MEDIUM_NOT_PRESENT);
+		return;
+	}
+	/* CD をその場で入れ替えた後、TEST UNIT READY に「空」と答えている間は、READ CD にも同じに答える (回数は減らさない)。
+	   範囲外 (21h) などと答えると、デジタル再生中の Windows 2000 が入れ替えに気づかず、前の CD の一覧を見せ続ける */
+	if ((drv->swapwait != 0) && (drv->media & IDEIO_MEDIA_CHANGED) &&
+		(CPU_STAT_PM) && (!CPU_STAT_VM86)) {
+		readcd_error(drv, ATAPI_SK_NOT_READY, ATAPI_ASC_MEDIUM_NOT_PRESENT);
+		return;
+	}
+	if (drv->nsectors == 0) {
+		cmddone(drv);
+		return;
+	}
+	flags = drv->mulcnt & 0xf8;
+	expected = drv->multhr;
+	if (expected > READCD_XAFORM2) {
+		readcd_error(drv, ATAPI_SK_ILLEGAL_REQUEST, ATAPI_ASC_INVALID_FIELD_IN_CDB);
+		return;
+	}
+	if (flags == 0) {
+		cmddone(drv);
+		return;
+	}
+
+	trk = sxsicd_gettrk(sxsi, &trks);
+	if ((trks == 0) || (drv->sector >= trk[trks].pos)) {		// trk[trks] はリードアウト
+		readcd_error(drv, ATAPI_SK_ILLEGAL_REQUEST, 0x21);
+		return;
+	}
+	for (i=trks-1; i>0; i--) {
+		if (trk[i].pos <= drv->sector) {
+			break;
+		}
+	}
+	audio = (trk[i].type == TRACKTYPE_AUDIO)?TRUE:FALSE;
+
+	if (sxsicd_readraw(sxsi, (long)drv->sector, raw) == SUCCESS) {
+		if ((!audio) && (i + 1 < trks) && (trk[i + 1].type == TRACKTYPE_AUDIO) &&
+			(memcmp(raw, sync, sizeof(sync)))) {
+			audio = TRUE;				// データの後の音楽トラックの INDEX 00 (pos より前)
+		}
+		type = readcd_type(raw, audio);
+		if ((type == 0) && (expected == 0) && (flags == 0xf8)) {
+			CopyMemory(drv->buf, raw, 2352);			// 種類が不明でも、全部ならそのまま返せる
+			size = 2352;
+		}
+		else if ((type == 0) || ((expected != 0) && (expected != type))) {
+			readcd_error(drv, ATAPI_SK_ILLEGAL_REQUEST, 0x64);
+			return;
+		}
+		else {
+			size = readcd_pack(drv->buf, raw, type, flags);
+		}
+	}
+	else if ((!audio) && (sxsi_read(drv->sxsidrv, drv->sector, drv->buf, 2048) == 0)) {
+		/* 2048 バイト/セクタのイメージ。ほかの部分はイメージに無い */
+		if ((flags != 0x10) || ((expected != 0) && (expected != READCD_MODE1))) {
+			readcd_error(drv, ATAPI_SK_ILLEGAL_REQUEST, 0x64);
+			return;
+		}
+		size = 2048;
+	}
+	else {
+		readcd_error(drv, ATAPI_SK_ILLEGAL_REQUEST, 0x21);
+		return;
+	}
+	if (size == 0) {
+		cmddone(drv);
+		return;
+	}
+	drv->sector++;
+	drv->nsectors--;
+	senddata(drv, size, size);
+	if (drv->nsectors) {
+		drv->buftc = IDETC_ATAPIREADCD;
+	}
+}
+
+static void atapi_cmd_read_cd(IDEDRV drv, UINT32 lba, UINT32 nsec) {
+
+	/* パケットは転送するデータで上書きされるので、選択条件を残す */
+	drv->mulcnt = drv->buf[9];
+	drv->multhr = (drv->buf[1] >> 2) & 7;
+	drv->sector = lba;
+	drv->nsectors = nsec;
+	atapi_dataread_cd(drv);
 }
 
 // -- MODE SELECT/SENSE
