@@ -148,6 +148,26 @@ CD-ROM (sxsicd)
   起動後に MSCDEX /D:CD101 /L:Q
   FreeDOS(98) では PATACD.SYS と SHSUCDX.COM で動くことを確認している。
 
+音楽 CD (cbus/atapicmd.c・cbus/ideio.c・fdd/sxsi.c・fdd/sxsicd.c、印 ANDROID-CDDA。0.86-a50)
+  ロック
+  - CD のイメージは、本体のスレッド (28h・BEh) と音のスレッド (CD-DA) の両方が読む。ファイルの位置と cdinfo を
+    取り合わないよう、CD のときだけ音のロック (sound_enter・sound_leave) で囲む。範囲は sxsi_read・
+    sxsicd_readraw・開く・閉じる・外す・sxsi_allflash。
+  - 47h・4Bh と停止は、sound_sync の後に同じロックの中で状態を変える。
+  - このロックは同じスレッドから重ねて取れる。HDD では取らない。
+  MODE SELECT (55h)
+  - ページ 0Eh の左右の音量を受け取る。CD では使わない surfaces (左)・sectors (右) に「255 - 音量」で入れる。
+    ステートの形は変わらない。前の版のステートは 0 なので最大の音量になる。
+  - 5Ah のページ 0Eh の「今の値」はこの値を返す。
+  1Bh・2Bh
+  - 1Bh の停止と 2Bh (SEEK) で再生を止める。終わったら状態に DSC を立てる。立てないと、Windows 2000 (2Bh) と
+    Windows NT 4.0 (1Bh) が約 15 秒ずつ待って送り直す。
+  時刻の BCD
+  - NECCDD.SYS は時刻 (MSF) を BCD でやり取りする。このドライバだけが 5Ah のページ 0Fh を求めるので、それを印
+    (IDEIO の neccdd。元は padding) にして、42h・43h の答えと 47h を BCD にする。
+  - NP21/W との違い: リアルモードか VM86 から来たコマンドだけを BCD にする。Windows 98 が NECCDD.SYS を読み込んで
+    起動しても、保護モードのドライバは 2 進数を使うため。印はリセットで消える。
+
 ステートのロードとディスク (statsave)
   ロードはセーブ時のディスクを開き直す (statsave_load の sxsi_alltrash のあと flagload_sxsi)。
   ロード前の確認 (statflag_checkpath) は、セーブ時のファイルが無いか更新日時が変わったときだけ
