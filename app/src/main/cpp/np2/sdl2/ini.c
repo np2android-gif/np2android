@@ -6,6 +6,9 @@
 #include	"ini.h"
 #include	"pccore.h"
 #include	"safesave.h"
+#if defined(__ANDROID__)
+#include	<android/log.h>
+#endif
 
 
 typedef struct {
@@ -54,6 +57,39 @@ static void inirdarg8(UINT8 *dst, int dsize, const char *src) {
 		dst[i] = val;
 	}
 }
+
+#if defined(SUPPORT_LGY98)
+/* ANDROID-LAN: LGY98_IO を読む。このアプリは 16 進 (10d0)、NP21/W は 10 進 (4304) で書く。
+ * 選べるのは 00D0h～70D0h の 8 つだけで、10 進で書いた値を 16 進として読んでも下 2 桁が D0 にならないので、
+ * 値から書き方を区別できる。どちらでもなければ 0 (既定の 10D0h) にする */
+static BOOL islgy98io(UINT32 io) {
+
+	return(((io & ~0x7000U) == 0x00d0)?TRUE:FALSE);
+}
+
+static UINT16 inird_lgy98io(const char *src) {
+
+	UINT32	io;
+
+	while(*src == ' ') {
+		src++;
+	}
+	io = (UINT32)milstr_solveHEX(src);
+	if (islgy98io(io)) {
+		return((UINT16)io);
+	}
+	io = (UINT32)milstr_solveINT(src);
+	if (islgy98io(io)) {
+		return((UINT16)io);
+	}
+	if (src[strspn(src, "0 ")] != '\0') {
+#if defined(__ANDROID__)
+		__android_log_print(ANDROID_LOG_WARN, "np2-lan", "LGY98_IO=%s is not 00D0h-70D0h: using 10D0h", src);
+#endif
+	}
+	return(0);
+}
+#endif
 
 static BRESULT inireadcb(void *arg, const char *para,
 										const char *key, const char *data) {
@@ -108,6 +144,12 @@ const INITBL	*p;
 				case INITYPE_HEX32:
 					*((UINT32 *)p->value) = (UINT32)milstr_solveHEX(data);
 					break;
+
+#if defined(SUPPORT_LGY98)
+				case INITYPE_LGY98IO:
+					*((UINT16 *)p->value) = inird_lgy98io(data);
+					break;
+#endif
 			}
 		}
 		p++;
@@ -269,6 +311,7 @@ const INITBL	*pterm;
 				break;
 
 			case INITYPE_HEX16:
+			case INITYPE_LGY98IO:	/* ANDROID-LAN: 前の版でも読めるように 16 進 */
 				SPRINTF(work, str_x, *((UINT16 *)p->value));
 				break;
 
@@ -347,9 +390,10 @@ static const INITBL iniitem[] = {
 #endif
 #if defined(SUPPORT_LGY98)
 	/* ANDROID-LAN: LAN ボード (LGY-98)。NP21/W と同じ名前。LGY98_IO・LGY98IRQ が 0 (項目が無い) なら 10D0h・IRQ 6。
+	 * LGY98_IO は 16 進 (このアプリ) でも 10 進 (NP21/W) でも読む。IRQ の値は lgy98_reset で確認する。
 	 * LGY98MAC は初めてオンにしたときに作る (np2bridge.c) */
 	{"USELGY98", INITYPE_BOOL,		&np2cfg.uselgy98,		0},
-	{"LGY98_IO", INITYPE_HEX16,	&np2cfg.lgy98io,		0},
+	{"LGY98_IO", INITYPE_LGY98IO,	&np2cfg.lgy98io,		0},
 	{"LGY98IRQ", INITYPE_UINT8,	&np2cfg.lgy98irq,		0},
 	{"LGY98MAC", INITYPE_BYTEARG,	np2cfg.lgy98mac,		6},
 #endif

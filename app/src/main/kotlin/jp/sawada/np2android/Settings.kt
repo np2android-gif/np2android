@@ -353,9 +353,12 @@ object SettingsDialog {
             root.addView(pending)
         }
 
-        // ---- LAN (np2.cfg の USELGY98。リセットで反映される) ----- ANDROID-LAN
+        // ---- LAN (np2.cfg の USELGY98・LGY98IRQ。リセットで反映される) ----- ANDROID-LAN
         val lan = Np2Native.lanCfg()?.takeIf { it.supported }
         var lanOn = lan?.enabled ?: false
+        var lanIrq = lan?.irq ?: 6
+        // 今動いている値と違うか (オフにするなら IRQ は関係ない)
+        fun lanDiffers(l: Np2Native.LanCfg) = lanOn != l.running || (lanOn && lanIrq != l.runningIrq)
         if (lan != null) {
             root.addView(TextView(context).apply {
                 setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Medium)
@@ -366,9 +369,9 @@ object SettingsDialog {
                 setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small)
             }
             fun updatePending() {
-                val differs = lanOn != lan.running
+                val differs = lanDiffers(lan)
                 pending.text = if (!differs) "" else context.getString(R.string.machine_pending,
-                    context.getString(if (lan.running) R.string.lan_on else R.string.lan_off))
+                    if (lan.running) context.getString(R.string.lan_on_irq, lan.runningIrq) else context.getString(R.string.lan_off))
                 pending.visibility = if (differs) View.VISIBLE else View.GONE
             }
             root.addView(Switch(context).apply {
@@ -377,14 +380,40 @@ object SettingsDialog {
                 gravity = Gravity.CENTER_VERTICAL
                 setOnCheckedChangeListener { _, b ->
                     lanOn = b
-                    Np2Native.setLanCfg(b)
+                    Np2Native.setLanCfg(b, lanIrq)
                     updatePending()
+                }
+            })
+            val note = TextView(context).apply {
+                setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small)
+            }
+            fun updateNote() { note.text = context.getString(R.string.lan_note, lan.io, lanIrq) }
+            updateNote()
+            // IRQ (ボードで選べる 4 つ。np2.cfg の LGY98IRQ が 0 かほかの値なら 6 と出す)
+            root.addView(TextView(context).apply { text = context.getString(R.string.lan_irq) })
+            root.addView(android.widget.Spinner(context).apply {
+                adapter = android.widget.ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item,
+                    LAN_IRQS.map { (irq, int) ->
+                        context.getString(if (irq == 6) R.string.lan_irq_default else R.string.lan_irq_value, irq, int)
+                    })
+                setSelection(LAN_IRQS.indexOfFirst { it.first == lanIrq }.coerceAtLeast(0))
+                onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                    override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                        val irq = LAN_IRQS[pos].first
+                        if (irq == lanIrq) return
+                        lanIrq = irq
+                        Np2Native.setLanCfg(lanOn, irq)
+                        updateNote()
+                        updatePending()
+                    }
+                    override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
                 }
             })
             root.addView(TextView(context).apply {
                 setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small)
-                text = context.getString(R.string.lan_note, lan.io, lan.irq)
+                text = context.getString(R.string.lan_irq_note)
             })
+            root.addView(note)
             updatePending()
             root.addView(pending)
         }
@@ -520,7 +549,7 @@ object SettingsDialog {
             if (screen != null && wab != screen.wab && wab != screen.runningWab) {
                 parts += context.getString(R.string.settings_reset_screen)
             }
-            if (lan != null && lanOn != lan.enabled && lanOn != lan.running) {
+            if (lan != null && (lanOn != lan.enabled || lanIrq != lan.irq) && lanDiffers(lan)) {
                 parts += context.getString(R.string.settings_reset_lan)
             }
             if (parts.isEmpty()) return@setOnDismissListener
@@ -786,6 +815,8 @@ private val BOARDS_86 = setOf(0x04, 0x06, 0x14, 0x64)
 /** 26K の設定 (opt26BRD) の I/O・INT・ROM が効くボード: 26K、サウンドオーケストラ、サウンドオーケストラ V */
 private val BOARDS_26 = setOf(0x02, 0x32, 0x82)
 private const val SOUND_VOL_MAX = 128
+/** LGY-98 で選べる IRQ と、PC-98 の INT の番号 */
+private val LAN_IRQS = listOf(3 to 0, 5 to 1, 6 to 2, 12 to 5)
 /** 音の遅れ (Latencys、ms)。標準は今までの np2.cfg の値。短い方は SDL のバッファが 1 段小さくなる値 */
 private const val SOUND_DELAY_DEFAULT = 100
 private const val SOUND_DELAY_SHORT = 50

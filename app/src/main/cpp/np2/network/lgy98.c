@@ -37,6 +37,9 @@
 #include	"net.h"
 #include	"lgy98dev.h"
 #include	"lgy98.h"
+#if defined(__ANDROID__)
+#include	<android/log.h>	/* ANDROID-LAN */
+#endif
 
 /* ANDROID-LAN: MSVC の _countof (NP2kai と同じ) */
 #ifndef _countof
@@ -1027,9 +1030,22 @@ int lgy98_canreceive(void){
 	return ne2000_can_receive(&lgy98);
 }
 
+/* ANDROID-LAN: 設定の IRQ。ボードで選べるのは 3・5・6・12 (INT0・1・2・5) だけで、ほかの値は既定の 6 にする。
+   既定は IRQ 6 (INT2)。NP21/W は 5 だが、Mate-X PCM の IRQ 5 とぶつからないようにした */
+UINT8 lgy98_cfgirq(void){
+	switch(np2cfg.lgy98irq){
+	case 3:
+	case 5:
+	case 6:
+	case 12:
+		return np2cfg.lgy98irq;
+	}
+	return 6;
+}
+
 void lgy98_reset(const NP2CFG *pConfig){
 	UINT base = 0x10D0;
-	REG8 irq = 6; /* ANDROID-LAN: 既定は IRQ 6 (INT2)。NP21/W は 5 だが、Mate-X PCM の IRQ 5 とぶつからないようにした */
+	REG8 irq = lgy98_cfgirq(); /* ANDROID-LAN */
 	
 	lgy98cfg.enabled = np2cfg.uselgy98;
 
@@ -1042,7 +1058,15 @@ void lgy98_reset(const NP2CFG *pConfig){
 	np2net.recieve_packet = np2net_lgy98_default_recieve_packet;
 
 	if(np2cfg.lgy98io) base = np2cfg.lgy98io;
-	if(np2cfg.lgy98irq) irq = np2cfg.lgy98irq;
+#if defined(__ANDROID__)
+	/* ANDROID-LAN */
+	if(lgy98cfg.enabled){
+		if(np2cfg.lgy98irq && np2cfg.lgy98irq != irq){
+			__android_log_print(ANDROID_LOG_WARN, "np2-lan", "LGY98IRQ=%u is not 3, 5, 6 or 12: using 6", (UINT)np2cfg.lgy98irq);
+		}
+		__android_log_print(ANDROID_LOG_INFO, "np2-lan", "LGY-98: I/O %04Xh IRQ %u", base, (UINT)irq);
+	}
+#endif
 	
 	lgy98cfg.baseaddr = base;
 	lgy98cfg.irq = irq;

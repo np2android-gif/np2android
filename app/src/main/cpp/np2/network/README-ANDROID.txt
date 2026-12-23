@@ -18,9 +18,13 @@ Android 向けの変更 (変更箇所には ANDROID-LAN の印を付けている
 使う設定
   - 使うかどうかは np2cfg.uselgy98 (np2.cfg の USELGY98、NP21/W と同じ名前)。既定はオフ。
     アプリの「設定」の「LAN」で切り替え、リセットで反映される (port/np2bridge.c の setlan)。
-  - I/O と IRQ は np2.cfg の LGY98_IO・LGY98IRQ (NP21/W と同じ名前。LGY98_IO は 16 進で書く)。0 (項目が無い) なら
+  - I/O と IRQ は np2.cfg の LGY98_IO・LGY98IRQ (NP21/W と同じ名前)。0 (項目が無い) なら
     10D0h・IRQ 6 (INT2)。NP21/W の既定は IRQ 5 だが、Mate-X PCM の選択肢 (3・5・10・12) とぶつからない 6 にした。
-    「設定」の画面には出さない。
+  - LGY98_IO は、このアプリの 16 進 (10d0) でも NP21/W の 10 進 (4304) でも読む (sdl2/ini.c の inird_lgy98io)。
+    書くときは 16 進。選べるのは 00D0h〜70D0h の 8 つ (下 2 桁は D0) で、ほかの値は 10D0h にして logcat に書く。
+    I/O は「設定」の画面には出さない。
+  - LGY98IRQ は 3・5・6・12 (INT0・1・2・5)。アプリの「設定」の「LAN」で選び、リセットで反映される。
+    ほかの値は 6 にして logcat に書く (lgy98.c の lgy98_cfgirq)。
   - MAC アドレスは np2.cfg の LGY98MAC。全部 0 なら、初めて LAN をオンにしたときに作る
     (前半は MELCO の 00:40:26、NP21/W の既定と同じ。後半は乱数。net_android.c の np2net_android_ensuremac)。
     np2.cfg を手で書いてオンにしたときは、リセットのときに作る。
@@ -34,7 +38,7 @@ Android 向けの変更 (変更箇所には ANDROID-LAN の印を付けている
 
 lgy98.c
   - _countof を定義した (NP2kai と同じ)。
-  - lgy98_reset の既定の IRQ を 6 にした。
+  - lgy98_reset の既定の IRQ を 6 にした。ボードで選べない IRQ も 6 にする (lgy98_cfgirq)。
   - lgy98_canreceive を足した (受信バッファにイーサネットの 1 フレームが入るか。中は NP21/W の ne2000_can_receive)。
   - ほかは NP21/W のまま (I/O 10D0h〜10DFh・10E8h・12D0h・13D0h〜13DFh、ボードの設定を読む謎のシーケンス、
     割り込みを 2ms に 1 回までにする工夫)。

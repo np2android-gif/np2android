@@ -48,6 +48,7 @@ REG16 IOOUTCALL lgy98_ib200_16(UINT addr);
 
 void lgy98_reset(const NP2CFG *pConfig);
 int lgy98_canreceive(void);	/* ANDROID-LAN */
+UINT8 lgy98_cfgirq(void);	/* ANDROID-LAN: np2cfg.lgy98irq if the board can use it, else 6 */
 void lgy98_bind(void);
 void lgy98_shutdown(void);
 

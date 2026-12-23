@@ -484,11 +484,12 @@ NP2JNI(setScreenCfg)(JNIEnv *env, jclass cls, jboolean wab)
 
 /*
  * ANDROID-LAN: アプリの「設定」の「LAN」。設定の正は np2.cfg (np2cfg.uselgy98、NP21/W と同じ USELGY98)。
- * 戻り値は {LAN を使う設定か (0/1), 今動いているか (0/1), このビルドで使えるか (0/1), I/O, IRQ}
+ * 戻り値は {LAN を使う設定か (0/1), 今動いているか (0/1), このビルドで使えるか (0/1), 設定の I/O, 設定の IRQ, 今動いている IRQ}。
+ * 今動いている IRQ は np2cfg でなく lgy98cfg を見る (ステートを読んだ後は、保存したときの IRQ で動くため)
  */
 JNIEXPORT jintArray JNICALL Java_jp_sawada_np2android_Np2Native_getLanCfg(JNIEnv *env, jclass cls)
 {
-	jint v[5];
+	jint v[6];
 	jintArray ret;
 
 #if defined(SUPPORT_LGY98)
@@ -496,39 +497,46 @@ JNIEXPORT jintArray JNICALL Java_jp_sawada_np2android_Np2Native_getLanCfg(JNIEnv
 	v[1] = (lgy98cfg.enabled) ? 1 : 0;
 	v[2] = 1;
 	v[3] = (np2cfg.lgy98io) ? np2cfg.lgy98io : 0x10d0;
-	v[4] = (np2cfg.lgy98irq) ? np2cfg.lgy98irq : 6;
+	v[4] = lgy98_cfgirq();
+	v[5] = lgy98cfg.irq;
 #else
-	v[0] = v[1] = v[2] = v[3] = v[4] = 0;
+	v[0] = v[1] = v[2] = v[3] = v[4] = v[5] = 0;
 #endif
-	ret = (*env)->NewIntArray(env, 5);
+	ret = (*env)->NewIntArray(env, 6);
 	if (ret != NULL) {
-		(*env)->SetIntArrayRegion(env, ret, 0, 5, v);
+		(*env)->SetIntArrayRegion(env, ret, 0, 6, v);
 	}
 	return ret;
 }
 
 /* 値を np2cfg に入れるのはエミュレータのスレッドで行う。次のリセットで反映される */
-NP2JNI(setLanCfg)(JNIEnv *env, jclass cls, jboolean enabled)
+NP2JNI(setLanCfg)(JNIEnv *env, jclass cls, jboolean enabled, jint irq)
 {
-	push(NP2CMD_SETLAN, (enabled) ? 1 : 0, 0);
+	push(NP2CMD_SETLAN, (enabled) ? 1 : 0, irq);
 }
 
-static void setlan(int enabled)
+static void setlan(int enabled, int irq)
 {
 #if defined(SUPPORT_LGY98)
 	UINT8 v = (enabled) ? 1 : 0;
+	UINT8 oldirq = np2cfg.lgy98irq;
 
 	if (v) {
 		np2net_android_ensuremac();		/* MAC アドレスが無ければ作る (net_android.c) */
 	}
-	if (np2cfg.uselgy98 != v) {
+	if ((irq != 6) || (oldirq != 0)) {		/* 0 (既定) は 6 と同じなので、6 のままなら 0 を残す */
+		np2cfg.lgy98irq = (UINT8)irq;
+		np2cfg.lgy98irq = lgy98_cfgirq();
+	}
+	if ((np2cfg.uselgy98 != v) || (np2cfg.lgy98irq != oldirq)) {
 		np2cfg.uselgy98 = v;
 		sysmng_update(SYS_UPDATECFG);		/* np2.cfg を書く */
 	}
-	__android_log_print(ANDROID_LOG_INFO, LOG_TAG, "lan cfg: uselgy98=%u (running %u)",
-						(UINT)np2cfg.uselgy98, (UINT)lgy98cfg.enabled);
+	__android_log_print(ANDROID_LOG_INFO, LOG_TAG, "lan cfg: uselgy98=%u irq=%u (running %u, irq %u)",
+						(UINT)np2cfg.uselgy98, (UINT)lgy98_cfgirq(), (UINT)lgy98cfg.enabled, (UINT)lgy98cfg.irq);
 #else
 	(void)enabled;
+	(void)irq;
 #endif
 }
 
@@ -1610,7 +1618,7 @@ BOOL np2bridge_handle(const SDL_Event *e)
 			break;
 
 		case NP2CMD_SETLAN:			/* ANDROID-LAN */
-			setlan((int)(intptr_t)u->data1);
+			setlan((int)(intptr_t)u->data1, (int)(intptr_t)u->data2);
 			break;
 
 		default:

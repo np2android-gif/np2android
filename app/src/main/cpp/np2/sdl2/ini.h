@@ -12,6 +12,7 @@ enum {
 	INITYPE_HEX8,
 	INITYPE_HEX16,
 	INITYPE_HEX32,
+	INITYPE_LGY98IO,	/* ANDROID-LAN: LGY98_IO (read as hex or decimal, written as hex) */
 	INITYPE_USER
 };
 
