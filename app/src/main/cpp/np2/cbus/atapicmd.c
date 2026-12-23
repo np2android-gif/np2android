@@ -558,6 +558,7 @@ static void atapi_cmd_read_cd(IDEDRV drv, UINT32 lba, UINT32 nsec) {
 #define	PC_01_SIZE	8
 #define	PC_0D_SIZE	8
 #define	PC_0E_SIZE	16
+#define	PC_0F_SIZE	16
 #define	PC_2A_SIZE	20
 
 // page code changeable value
@@ -799,6 +800,20 @@ static void atapi_cmd_mode_sense(IDEDRV drv) {
 #endif
 		break;
 
+	case 0x0f:	/* ANDROID-CDDA: NECCDD.SYS だけが求めるページ。答えは NP21/W rev107 と同じ (isbcdmsf) */
+		ideio.neccdd = 1;
+		ptr = (pctrl == 1)?chgval_pagecode_2a:defval_pagecode_2a;
+		ZeroMemory(drv->buf + cnt, PC_0F_SIZE);
+		drv->buf[cnt + 0] = 0x0f;
+		drv->buf[cnt + 1] = PC_0F_SIZE;
+		drv->buf[cnt + 4] = (UINT8)((ptr[4] & 0x01) | ((ptr[6] & 0x02) << 6) | ((ptr[5] & 0x04) << 2));
+		drv->buf[cnt + 5] = (UINT8)((ptr[7] & 0x03) << 3);
+		cnt += PC_0F_SIZE;
+		if (cnt > leng) {
+			goto length_exceeded;
+		}
+		break;
+
 	default:
 		ATAPI_SET_SENSE_KEY(drv, ATAPI_SK_ILLEGAL_REQUEST);
 		drv->asc = ATAPI_ASC_INVALID_FIELD_IN_CDB;
@@ -827,6 +842,38 @@ length_exceeded:
 
 // ---- Audio
 
+/* ANDROID-CDDA: NEC の DOS 用ドライバ (NECCDD.SYS) は、時刻 (MSF) を BCD でやり取りする (54 秒は 54h)。
+   NP21/W rev107 と同じく、このドライバだけが出す MODE SENSE のページ 0Fh を印にして、42h・43h の答えと
+   47h の時刻を BCD にする。NP21/W は起動してから印を戻さないが、ここではリアルモードか VM86 から受けた
+   コマンドだけを BCD にする。NECCDD.SYS を読み込んで起動した Windows 98 でも、保護モードのドライバは
+   2 進数でやり取りするため。印はリセットで消える */
+static BOOL isbcdmsf(void) {
+
+	return((ideio.neccdd) && ((!CPU_STAT_PM) || (CPU_STAT_VM86)));
+}
+
+static UINT8 msfbyte(UINT val) {
+
+	if (isbcdmsf()) {
+		val = ((val / 10) << 4) + (val % 10);
+	}
+	return((UINT8)val);
+}
+
+static UINT32 msf2pos(const UINT8 *msf) {
+
+	UINT	val[3];
+	UINT	i;
+
+	for (i=0; i<3; i++) {
+		val[i] = msf[i];
+		if (isbcdmsf()) {
+			val[i] = ((val[i] >> 4) * 10) + (val[i] & 0x0f);
+		}
+	}
+	return((((val[0] * 60) + val[1]) * 75) + val[2]);
+}
+
 static void storemsf(UINT8 *ptr, UINT32 pos) {
 
 	UINT	f;
@@ -837,9 +884,9 @@ static void storemsf(UINT8 *ptr, UINT32 pos) {
 	m = pos % 60;
 	pos = pos / 60;
 	ptr[0] = 0;
-	ptr[1] = (UINT8)pos;
-	ptr[2] = (UINT8)m;
-	ptr[3] = (UINT8)f;
+	ptr[1] = msfbyte(pos);
+	ptr[2] = msfbyte(m);
+	ptr[3] = msfbyte(f);
 }
 
 
@@ -972,8 +1019,8 @@ static void atapi_cmd_playaudiomsf(IDEDRV drv) {
 	UINT32	pos;
 	UINT32	leng;
 
-	pos = (((drv->buf[3] * 60) + drv->buf[4]) * 75) + drv->buf[5];
-	leng = (((drv->buf[6] * 60) + drv->buf[7]) * 75) + drv->buf[8];
+	pos = msf2pos(drv->buf + 3);
+	leng = msf2pos(drv->buf + 6);
 	if (leng > pos) {
 		leng -= pos;
 	}

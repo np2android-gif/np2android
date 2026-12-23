@@ -74,7 +74,7 @@ typedef struct {
 typedef struct {
 	UINT8	bank[2];
 	UINT8	daplaying;
-	UINT8	padding;
+	UINT8	neccdd;		// ANDROID-CDDA: NEC の DOS 用ドライバ (NECCDD.SYS) を見つけた印 (元は padding。atapicmd.c の isbcdmsf)
 	_IDEDEV	dev[2];
 } IDEIO;
 
