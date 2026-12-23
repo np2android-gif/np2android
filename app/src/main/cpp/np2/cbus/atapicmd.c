@@ -16,6 +16,7 @@
 #include	"ideio.h"
 #include	"atapicmd.h"
 #include	"fdd/sxsi.h"
+#include	"sound.h"
 
 #define	YUIDEBUG
 
@@ -905,17 +906,23 @@ static void atapi_cmd_playaudiomsf(IDEDRV drv) {
 	else {
 		pos = 0;
 	}
+	/* ANDROID-CDDA: 再生の状態は音のスレッドも書き換えるので、ここまでの音を作ってから、音のロックの中で変える */
+	sound_sync();
+	sound_enter();
 	ideio.daplaying |= 1 << (drv->sxsidrv & 3);
 	drv->daflag = 0x11;
 	drv->dacurpos = pos;
 	drv->dalength = leng;
 	drv->dabufrem = 0;
+	sound_leave();
 	cmddone(drv);
 }
 
 // 0x4B: PAUSE RESUME
 static void atapi_cmd_pauseresume(IDEDRV drv) {
 
+	sound_sync();		/* ANDROID-CDDA */
+	sound_enter();
 	if (drv->buf[8] & 1) {
 		// resume
 		if (drv->daflag == 0x12) {
@@ -930,6 +937,7 @@ static void atapi_cmd_pauseresume(IDEDRV drv) {
 			drv->daflag = 0x12;
 		}
 	}
+	sound_leave();
 	cmddone(drv);
 }
 

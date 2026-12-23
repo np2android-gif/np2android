@@ -1228,6 +1228,14 @@ do_notify:
 			if (drv->media & IDEIO_MEDIA_LOADED) {	/* ANDROID-IDE: 入っていた CD を閉じた (atapicmd.c の TEST UNIT READY) */
 				drv->swapwait = ATAPI_SWAPWAIT;
 			}
+			/* ANDROID-CDDA: 再生を止め、前の CD の音を捨てる (NP21/W rev107 と同じ)。止めないと、すぐに次の CD を
+			   入れたとき、同じ位置から次の CD が鳴る。sxsi.c が音のロックの中で呼ぶ */
+			if ((drv->daflag == 0x11) || (drv->daflag == 0x12)) {
+				ideio.daplaying &= ~(1 << (drv->sxsidrv & 3));
+				drv->daflag = 0x13;
+				drv->dalength = 0;
+				drv->dabufrem = 0;
+			}
 			drv->media &= ~(IDEIO_MEDIA_LOADED|IDEIO_MEDIA_COMBINE);
 			break;
 	}

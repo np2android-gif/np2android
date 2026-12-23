@@ -9,6 +9,7 @@
  * cbus/atapicmd.c・cbus/ideio.c は xnp2 のまま (ステートセーブの互換性のため)。
  */
 #include	"dosio.h"
+#include	"sound.h"
 #include	"sxsi.h"
 #include	"diskimage/img_strres.h"
 #include	"diskimage/cddfile.h"
@@ -94,7 +95,7 @@ CDTRK sxsicd_gettrk(SXSIDEV sxsi, UINT *tracks) {
  * np2kai の sxsicd_readraw() と同じ計算。CUE の PREGAP (イメージに実体の無いセクタ) を除く処理は、
  * np2kai では ideio.c にあるが、xnp2 の ideio.c は変えないのでここで行う。
  */
-BRESULT sxsicd_readraw(SXSIDEV sxsi, long pos, void *buf) {
+static BRESULT readraw(SXSIDEV sxsi, long pos, void *buf) {
 
 	CDINFO	cdinfo;
 	FILEH	fh;
@@ -151,6 +152,17 @@ BRESULT sxsicd_readraw(SXSIDEV sxsi, long pos, void *buf) {
 		return(FAILURE);
 	}
 	return(SUCCESS);
+}
+
+/* ANDROID-CDDA: 本体のスレッド (READ CD) と音のスレッド (CD-DA) の両方から呼ばれるので、音のロックで囲む (sxsi.c の cdlock) */
+BRESULT sxsicd_readraw(SXSIDEV sxsi, long pos, void *buf) {
+
+	BRESULT	r;
+
+	sound_enter();
+	r = readraw(sxsi, pos, buf);
+	sound_leave();
+	return(r);
 }
 
 #else	/* SUPPORT_KAI_IMAGES: 以下は xnp2 のまま */

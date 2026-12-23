@@ -5,6 +5,7 @@
 #include	"cpucore.h"
 #include	"pccore.h"
 #include	"iocore.h"
+#include	"sound.h"
 #include	"sxsi.h"
 #if defined(SUPPORT_IDEIO)
 #include	"ideio.h"
@@ -57,9 +58,30 @@ static void nc_destroy(SXSIDEV sxsi) {
 }
 
 
+/* ANDROID-CDDA: CD のイメージは、本体のスレッドと音のスレッド (ideio.c の playaudio) の両方が読む。
+   ファイルの位置と cdinfo を取り合わないよう、CD のときだけ音のロックで囲む (fdd/README-ANDROID.txt) */
+static BOOL cdlock(SXSIDEV sxsi) {
+
+	if ((sxsi != NULL) && (sxsi->devtype == SXSIDEV_CDROM)) {
+		sound_enter();
+		return(TRUE);
+	}
+	return(FALSE);
+}
+
+static void cdunlock(BOOL locked) {
+
+	if (locked) {
+		sound_leave();
+	}
+}
+
 static void sxsi_disconnect(SXSIDEV sxsi) {
 
+	BOOL	locked;
+
 	if (sxsi) {
+		locked = cdlock(sxsi);
 		if (sxsi->flag & SXSIFLAG_FILEOPENED) {
 #if defined(SUPPORT_IDEIO)
 			ideio_notify(sxsi->drv, 0);
@@ -76,6 +98,7 @@ static void sxsi_disconnect(SXSIDEV sxsi) {
 		sxsi->format = nc_format;
 		sxsi->close = nc_close;
 		sxsi->destroy = nc_destroy;
+		cdunlock(locked);
 	}
 }
 
@@ -104,14 +127,17 @@ void sxsi_allflash(void) {
 
 	SXSIDEV	sxsi;
 	SXSIDEV	sxsiterm;
+	BOOL	locked;
 
 	sxsi = sxsi_dev;
 	sxsiterm = sxsi + NELEMENTS(sxsi_dev);
 	while(sxsi < sxsiterm) {
+		locked = cdlock(sxsi);
 		if (sxsi->flag & SXSIFLAG_FILEOPENED) {
 			sxsi->flag &= ~SXSIFLAG_FILEOPENED;
 			(*sxsi->close)(sxsi);
 		}
+		cdunlock(locked);
 		sxsi++;
 	}
 }
@@ -231,7 +257,9 @@ BRESULT sxsi_devopen(REG8 drv, const OEMCHAR *fname) {
 
 	SXSIDEV		sxsi;
 	BRESULT		r;
+	BOOL		locked;
 
+	locked = FALSE;
 	if ((fname == NULL) || (fname[0] == '\0')) {
 		goto sxsiope_err;
 	}
@@ -239,6 +267,7 @@ BRESULT sxsi_devopen(REG8 drv, const OEMCHAR *fname) {
 	if (sxsi == NULL) {
 		goto sxsiope_err;
 	}
+	locked = cdlock(sxsi);
 	switch(sxsi->devtype) {
 		case SXSIDEV_HDD:
 			r = sxsihdd_open(sxsi, fname);
@@ -260,9 +289,11 @@ BRESULT sxsi_devopen(REG8 drv, const OEMCHAR *fname) {
 #if defined(SUPPORT_IDEIO)
 	ideio_notify(sxsi->drv, 1);
 #endif
+	cdunlock(locked);
 	return(SUCCESS);
 
 sxsiope_err:
+	cdunlock(locked);
 	return(FAILURE);
 }
 
@@ -333,10 +364,15 @@ BOOL sxsi_iside(void) {
 REG8 sxsi_read(REG8 drv, long pos, UINT8 *buf, UINT size) {
 
 	SXSIDEV	sxsi;
+	BOOL	locked;
+	REG8	ret;
 
 	sxsi = sxsi_getptr(drv);
 	if (sxsi != NULL) {
-		return(sxsi->read(sxsi, pos, buf, size));
+		locked = cdlock(sxsi);
+		ret = sxsi->read(sxsi, pos, buf, size);
+		cdunlock(locked);
+		return(ret);
 	}
 	else {
 		return(0x60);
