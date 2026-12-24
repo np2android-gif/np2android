@@ -1013,11 +1013,55 @@ static void atapi_cmd_readtoc(IDEDRV drv) {
 	}
 }
 
+/* ANDROID-CDDA: pos のセクタが、音として鳴らせないデータなら TRUE。raw は読んだ 2352 バイト (読めなければ NULL)。
+   データを音として鳴らすと、最大音量の雑音になる。
+   ・同期の並び (00 FFx10 00) があればデータ。.ccd の「MODE=2」のトラックは種類が正しく入らないので、先に見る
+   ・種類はビット 2 で見る。.mds の音楽トラックは、コピー可の印が付くと 10h ではなく 12h になる
+   ・データの後の音楽トラックの INDEX 00 は、位置はデータトラックの中だが、同期の並びが無いので音楽とする
+   呼ぶ側は、音のロックの中で呼ぶ */
+BOOL atapi_isdatasector(IDEDRV drv, UINT32 pos, const UINT8 *raw) {
+
+static const UINT8 sync[12] = {0x00, 0xff, 0xff, 0xff, 0xff, 0xff,
+							0xff, 0xff, 0xff, 0xff, 0xff, 0x00};
+	SXSIDEV	sxsi;
+	CDTRK	trk;
+	UINT	trks;
+	UINT	i;
+
+	if ((raw != NULL) && (!memcmp(raw, sync, sizeof(sync)))) {
+		return(TRUE);
+	}
+	sxsi = sxsi_getptr(drv->sxsidrv);
+	if ((sxsi == NULL) || (sxsi->devtype != SXSIDEV_CDROM) ||
+		(!(sxsi->flag & SXSIFLAG_READY))) {
+		return(FALSE);
+	}
+	trk = sxsicd_gettrk(sxsi, &trks);
+	if ((trks == 0) || (pos >= trk[trks].pos)) {			// trk[trks] はリードアウト
+		return(FALSE);
+	}
+	for (i=trks-1; i>0; i--) {
+		if (trk[i].pos <= pos) {
+			break;
+		}
+	}
+	if (!(trk[i].type & 0x04)) {
+		return(FALSE);
+	}
+	if ((raw != NULL) && (i + 1 < trks) && (!(trk[i + 1].type & 0x04))) {
+		return(FALSE);
+	}
+	return(TRUE);
+}
+
 // 0x47: Play Audio MSF
 static void atapi_cmd_playaudiomsf(IDEDRV drv) {
 
 	UINT32	pos;
 	UINT32	leng;
+	SXSIDEV	sxsi;
+	BOOL	isdata;
+	UINT8	raw[2352];
 
 	pos = msf2pos(drv->buf + 3);
 	leng = msf2pos(drv->buf + 6);
@@ -1036,6 +1080,21 @@ static void atapi_cmd_playaudiomsf(IDEDRV drv) {
 	/* ANDROID-CDDA: 再生の状態は音のスレッドも書き換えるので、ここまでの音を作ってから、音のロックの中で変える */
 	sound_sync();
 	sound_enter();
+	/* 始まりの位置がデータなら、鳴らさずにエラー (このトラックでは使えないモード) を返す。鳴っていた音は止める。
+	   途中からデータになる範囲は受け付け、ideio.c の playdevaudio がデータの手前で止める */
+	isdata = FALSE;
+	sxsi = sxsi_getptr(drv->sxsidrv);
+	if ((leng != 0) && (sxsi != NULL) && (sxsi->devtype == SXSIDEV_CDROM) &&
+		(sxsi->flag & SXSIFLAG_READY)) {
+		isdata = atapi_isdatasector(drv, pos,
+					(sxsicd_readraw(sxsi, (long)pos, raw) == SUCCESS)?raw:NULL);
+	}
+	if (isdata) {
+		sound_leave();
+		atapi_stopaudio(drv);
+		readcd_error(drv, ATAPI_SK_ILLEGAL_REQUEST, 0x64);
+		return;
+	}
 	ideio.daplaying |= 1 << (drv->sxsidrv & 3);
 	drv->daflag = 0x11;
 	drv->dacurpos = pos;

@@ -1090,6 +1090,11 @@ const UINT8	*ptr;
 			drv->daflag = 0x14;
 			return(FAILURE);
 		}
+		/* ANDROID-CDDA: 音楽からデータに入ったら、音に足さずに止める (atapicmd.c の atapi_isdatasector) */
+		if (atapi_isdatasector(drv, drv->dacurpos, drv->dabuf)) {
+			drv->daflag = 0x14;
+			return(FAILURE);
+		}
 		drv->dalength--;
 		drv->dacurpos++;
 		drv->dabufrem = sizeof(drv->dabuf) / 4;
