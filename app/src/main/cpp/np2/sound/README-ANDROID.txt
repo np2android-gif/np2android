@@ -32,10 +32,16 @@ Windows 2000 の音が出ることを確認している。
   - SOUNDID_MATE_X_PCM (60h): CS4231 と ID のポート A460h (70h) と 881Eh だけ。FM は無い。
   - SOUNDID_PC_9801_86_WSS (64h): PC-9801-86 (ちびおと付き、86 + ADPCM と同じ) と Mate-X PCM。
     86 が A460h を使うので、Mate-X PCM の ID のポートは B460h。
+    Windows NT 4.0 の Mate-X PCM のドライバは A460h だけを見るので、このボードに限り、「548Eh に 03h を書く →
+    F43h を読む」の次の A460h の読みで、1 回だけ Mate-X PCM の ID を返す (印 ANDROID-WSSNT4)。実機には無い動き。
+    F40h〜F47h への書き込み、リセット、ステートの読み込みで取り消す。ステートには入れない。
+    Windows 98 の「ハードウェアの追加」の検出も F43h → A460h と読むが、548Eh には書かないので働かない。
   - 値と ID のポートは NP21/W と同じ。118 は今までどおり (IRQ 12・DMA 1、C24h〜C2Dh、A460h の 80h)。
   - IRQ・DMA・ID の既定は np2.cfg の optwssip (3)・optwssdm (1)・optwssid (70h) (NP21/W と同じ名前)。
     アプリの「設定」には出さない。Windows のドライバは自分で IRQ・DMA を F40h に書き、
     エミュレータはそれに従うので、Windows とエミュレータの IRQ が食い違うことはない。
+  - F40h のビット 3〜5 の番号は、1 = IRQ 3、2 = IRQ 5、3 = IRQ 10、4 = IRQ 12。xnp2 と NP21/W の表は 2 が IRQ 6 で、
+    ドライバが割り込みを受け取れなかったので、IRQ 5 に直した (印 ANDROID-WSSIRQ5)。118 も同じ表を使う。
   - bios/bios.c: 起動のときの FM のタイマーの初期化 (188h へ 27h、18Ah へ) を、Mate-X PCM のボードでは
     NP21/W と同じく 30h にする (タイマーの割り込みを有効にしない)。86 + Mate-X PCM で、Windows が
     Mate-X PCM に IRQ 12 を選んでも、86 の FM のタイマー (INT5 = IRQ 12) とぶつからない。
