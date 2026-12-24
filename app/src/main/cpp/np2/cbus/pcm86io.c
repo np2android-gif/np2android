@@ -5,6 +5,8 @@
 #include	"pcm86io.h"
 #include	"sound.h"
 #include	"fmboard.h"
+#include	"board118.h"
+#include	"cs4231io.h"
 
 
 extern	PCM86CFG	pcm86cfg;
@@ -152,6 +154,9 @@ static void IOOUTCALL pcm86_oa46c(UINT port, REG8 val) {
 static REG8 IOINPCALL pcm86_ia460(UINT port) {
 
 	(void)port;
+	if (cs4231io_idtake()) {		/* ANDROID-WSSNT4: Mate-X PCM ‚Ìƒhƒ‰ƒCƒo‚ª’²‚×‚Ä‚¢‚é‚Æ‚«‚Ì 1 ‰ñ‚¾‚¯ */
+		return(board118_wssid());
+	}
 	return(0x40 | (g_pcm86.extfunc & 1));
 }
 

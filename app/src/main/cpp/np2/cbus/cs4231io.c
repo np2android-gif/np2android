@@ -15,6 +15,28 @@ static const UINT8 cs4231irq[] = {0xff,0x03,0x06,0x0a,0x0c,0xff,0xff,0xff};
 
 static int s_acicounter;
 
+/* ANDROID-WSSNT4: PC-9801-86 + Mate-X PCM で、Windows NT 4.0 の 2 つのドライバを両方動かすためのしるし。
+ * 86 と Mate-X PCM のドライバは、どちらも音源の ID を A460h だけで調べ、B460h は見ない。1 つの値では
+ * 両方は動かない。Mate-X PCM のドライバは、A460h を見る直前に「548Eh に 03h を書く → F43h を読む」ので、
+ * この並びの次の 1 回だけ、A460h で Mate-X PCM の ID を答える (実機には無い動き)。そのほかは 86 の値のまま。
+ * しるしは起動のときの一瞬だけ使うので、ステートには入れない。立つのは PC-9801-86 + Mate-X PCM のときだけ
+ * 0: なし、1: 548Eh に 03h を書いた、2: 続けて F43h を読んだ */
+static UINT8 s_idstep;
+
+void cs4231io_idstart(void) {
+
+	s_idstep = 1;
+}
+
+BOOL cs4231io_idtake(void) {
+
+	BOOL	r;
+
+	r = (s_idstep == 2);
+	s_idstep = 0;
+	return(r);
+}
+
 
 static void IOOUTCALL csctrl_oc24(UINT port, REG8 dat) {
 
@@ -115,6 +137,7 @@ static void attachdma(void) {
 
 void cs4231io_reset(void) {
 
+	s_idstep = 0;
 	cs4231.enable = 1;
 	setadrs(0x22);
 	cs4231.port[0] = 0x0f40;
@@ -134,6 +157,7 @@ void cs4231io_resetwss(UINT8 irq, UINT8 dma, UINT16 idport) {
 
 	REG8	adrs;
 
+	s_idstep = 0;
 	cs4231.enable = 1;
 	adrs = 0;
 	switch (irq) {
@@ -169,6 +193,7 @@ void cs4231io_bind(void) {
 
 void IOOUTCALL cs4231io0_w8(UINT port, REG8 value) {
 
+	s_idstep = 0;
 	switch(port - cs4231.port[0]) {
 		case 0x00:		// IRQ・DMA
 			setadrs((REG8)(value & ~0x40));
@@ -216,6 +241,9 @@ REG8 IOINPCALL cs4231io0_r8(UINT port) {
 			return(cs4231.adrs);
 
 		case 0x03:		// Windows Sound System ID
+			if (s_idstep == 1) {
+				s_idstep = 2;
+			}
 			return(0x04);
 
 		case 0x04:		// Index Address Register (R0)

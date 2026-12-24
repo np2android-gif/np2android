@@ -181,10 +181,25 @@ static void IOOUTCALL wss_oa460(UINT port, REG8 dat)
 	(void)port;
 }
 
+REG8 board118_wssid(void)
+{
+	return (REG8)(s_wssid | (cs4231.extfunc & 1));
+}
+
 static REG8 IOINPCALL wss_ia460(UINT port)
 {
 	(void)port;
-	return (REG8)(s_wssid | (cs4231.extfunc & 1));
+	return board118_wssid();
+}
+
+/* ANDROID-WSSNT4: Windows NT 4.0 の Mate-X PCM のドライバが調べ始めた (cs4231io.c を参照)。読みの答えは変えない */
+static void IOOUTCALL wss_o548e(UINT port, REG8 dat)
+{
+	if (dat == 0x03)
+	{
+		cs4231io_idstart();
+	}
+	(void)port;
 }
 
 /* ソフトウェア DIP スイッチ (NP21/W の wss_i881e と同じ値) */
@@ -221,4 +236,8 @@ void board118_bindwss(void)
 	iocore_attachout(cs4231.port[1], wss_oa460);
 	iocore_attachinp(cs4231.port[1], wss_ia460);
 	iocore_attachinp(0x881e, wss_i881e);
+	if (cs4231.port[1] == 0xb460)
+	{
+		iocore_attachout(0x548e, wss_o548e);		/* ANDROID-WSSNT4: 86 と一緒のときだけ */
+	}
 }
