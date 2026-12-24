@@ -319,9 +319,27 @@ static void atapi_cmd_read_capacity(IDEDRV drv) {
 	cmddone(drv);
 }
 
+/* ANDROID-IDE: CD をその場で入れ替えた後、保護モードのドライバの TEST UNIT READY に「空」と答えている間なら TRUE。
+   読み取り (28h・BEh) も同じに答える。回数も印も変えない (TEST UNIT READY だけで消費する)。
+   IDEIO_MEDIA_CHANGED は起動・リセットの直後にも立つので、それだけでは決めない */
+static BOOL isswapwait(IDEDRV drv) {
+
+	return((drv->swapwait != 0) && (drv->media & IDEIO_MEDIA_CHANGED) &&
+			(CPU_STAT_PM) && (!CPU_STAT_VM86));
+}
+
 // 0x28: READ(10)
 void atapi_dataread(IDEDRV drv) {
 
+	/* ANDROID-IDE: CD が無いときと、入れ替えを知らせ終わるまでは、「空」と答える。28h の続きのセクタでもここを通るので、
+	   1 つの 28h の途中で入れ替わったときも止まる。答えないと、新しい CD の中身が前の CD の続きとして読まれる */
+	if ((!(drv->media & IDEIO_MEDIA_LOADED)) || (isswapwait(drv))) {
+		drv->error = 0;
+		ATAPI_SET_SENSE_KEY(drv, ATAPI_SK_NOT_READY);
+		drv->asc = ATAPI_ASC_MEDIUM_NOT_PRESENT;
+		senderror(drv);
+		return;
+	}
 	// エラー処理目茶苦茶～
 	if (drv->nsectors == 0) {
 		sendabort(drv);
@@ -470,8 +488,7 @@ static const UINT8 sync[12] = {0x00, 0xff, 0xff, 0xff, 0xff, 0xff,
 	}
 	/* CD をその場で入れ替えた後、TEST UNIT READY に「空」と答えている間は、READ CD にも同じに答える (回数は減らさない)。
 	   範囲外 (21h) などと答えると、デジタル再生中の Windows 2000 が入れ替えに気づかず、前の CD の一覧を見せ続ける */
-	if ((drv->swapwait != 0) && (drv->media & IDEIO_MEDIA_CHANGED) &&
-		(CPU_STAT_PM) && (!CPU_STAT_VM86)) {
+	if (isswapwait(drv)) {
 		readcd_error(drv, ATAPI_SK_NOT_READY, ATAPI_ASC_MEDIUM_NOT_PRESENT);
 		return;
 	}
