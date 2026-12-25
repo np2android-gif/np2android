@@ -168,6 +168,93 @@ const SASIHDD	*sasi;
 	return(SXSIMEDIA_INVSASI + 7);
 }
 
+#if defined(__ANDROID__)	/* ANDROID-RAWHDD */
+
+// ヘッダの無いベタの HDD イメージ (.img・.raw)。
+// 形 (面数・セクタ数) は、先頭が PC-98 の IPL ("IPL1") なら領域の表 (2 セクタ目) の終わりの位置から決める。
+// 決められないときは、PC-98 の IDE と同じ 8 面 17 セクタ (4351MB 以上は 16 面 63 セクタ) にする。
+#define	RAWHDD_MINSECS		(4L * 1024 * 2)			// これより小さいもの (FD のベタなど) は開かない
+#define	RAWHDD_LARGESECS	(4351L * 1024 * 2)
+
+static BOOL rawhdd_geometry(const UINT8 *work, FILEPOS total, UINT32 *surfaces, UINT32 *sectors) {
+
+	UINT		i;
+const UINT8		*e;
+	UINT32		hd;
+	UINT32		sc;
+	UINT32		lastcy;
+
+	if (memcmp(work + 4, "IPL1", 4)) {
+		return(FALSE);
+	}
+	hd = 0;
+	sc = 0;
+	lastcy = 0;
+	for (i=0; i<16; i++) {
+		e = work + 512 + (i * 32);
+		if ((e[0] == 0) || (e[1] == 0)) {
+			continue;
+		}
+		if (LOADINTELWORD(e + 14) < LOADINTELWORD(e + 10)) {
+			return(FALSE);
+		}
+		if (lastcy < LOADINTELWORD(e + 14)) {
+			lastcy = LOADINTELWORD(e + 14);
+		}
+		if ((e[12] == 0) || (e[13] == 0)) {		// 終わりをシリンダだけで書いたもの
+			continue;
+		}
+		if ((hd != 0) && ((hd != (UINT32)e[13] + 1) || (sc != (UINT32)e[12] + 1))) {
+			return(FALSE);
+		}
+		hd = (UINT32)e[13] + 1;
+		sc = (UINT32)e[12] + 1;
+	}
+	if ((hd == 0) || (hd >= 256) || (sc < 8) || (sc >= 256) ||
+		(((FILEPOS)lastcy + 1) * hd * sc > total)) {
+		return(FALSE);
+	}
+	*surfaces = hd;
+	*sectors = sc;
+	return(TRUE);
+}
+
+static BRESULT rawhdd_check(FILEH fh, UINT32 *surfaces, UINT32 *cylinders, UINT32 *sectors) {
+
+static const UINT8 cdsync[12] = {0x00, 0xff, 0xff, 0xff, 0xff, 0xff,
+								0xff, 0xff, 0xff, 0xff, 0xff, 0x00};
+	FILEPOS		fsize;
+	FILEPOS		total;
+	FILEPOS		cy;
+	UINT8		work[1024];
+
+	fsize = file_seek(fh, 0, FSEEK_END);		// file_getsize は 32 ビットなので、4GB 以上では使えない
+	if ((fsize <= 0) || (fsize % 512) || (fsize / 512 < RAWHDD_MINSECS) ||
+		(file_seek(fh, 0, FSEEK_SET) != 0) ||
+		(file_read(fh, work, sizeof(work)) != sizeof(work)) ||
+		(!memcmp(work, cdsync, sizeof(cdsync)))) {		// CD の生イメージ
+		return(FAILURE);
+	}
+	total = fsize / 512;
+	if (!rawhdd_geometry(work, total, surfaces, sectors)) {
+		if (total < RAWHDD_LARGESECS) {
+			*surfaces = 8;
+			*sectors = 17;
+		}
+		else {
+			*surfaces = 16;
+			*sectors = 63;
+		}
+	}
+	cy = total / ((FILEPOS)*surfaces * *sectors);
+	if (cy >= 65536) {
+		return(FAILURE);
+	}
+	*cylinders = (UINT32)cy;
+	return(SUCCESS);
+}
+#endif
+
 BRESULT sxsihdd_open(SXSIDEV sxsi, const OEMCHAR *fname) {
 
 	FILEH		fh;
@@ -279,6 +366,17 @@ const OEMCHAR	*ext;
 		size = LOADINTELDWORD(slh.sectorsize);
 		totals = (FILEPOS)cylinders * sectors * surfaces;
 	}
+#if defined(__ANDROID__)	/* ANDROID-RAWHDD */
+	else if ((iftype == SXSIDRV_SASI) &&
+			((!file_cmpname(ext, str_img)) || (!file_cmpname(ext, str_raw)))) {
+		if (rawhdd_check(fh, &surfaces, &cylinders, &sectors) != SUCCESS) {
+			goto sxsiope_err2;
+		}
+		headersize = 0;
+		size = 512;
+		totals = (FILEPOS)cylinders * sectors * surfaces;
+	}
+#endif
 #ifdef SUPPORT_VPCVHD
 	else if ((iftype == SXSIDRV_SASI || iftype == SXSIDRV_SCSI) && (!file_cmpname(ext, str_vhd))) {
 		// Microsoft VirtualPC VHD (SASI/IDE)

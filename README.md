@@ -118,9 +118,11 @@ FDD・HDD・CD-ROM のイメージの処理には **NP2kai** のコードを、W
 | 種類 | 形式（拡張子） |
 |---|---|
 | FDD | D88（.d88 .88d .d98 .98d）、FDI（.fdi）、ベタ（.xdf .hdm .dup .2hd .tfd .flp .img）、DCP/DCU（.dcp .dcu）、NFD（.nfd）、Virtual98（.fdd）、BKDSK（.hdb など） |
-| HDD（IDE） | .thd、.nhd、.hdi、.slh、.vhd（VirtualPC の固定・可変） |
+| HDD（IDE） | .thd、.nhd、.hdi、.slh、.vhd（VirtualPC の固定・可変）、ヘッダの無いベタ（.img .raw。v0.86-a58 から） |
 | HDD（SCSI） | .hdd、.nhd、.hdi、.hdn・.hds（RaSCSI）、.vhd |
 | CD-ROM | .iso、生イメージ（.bin .img）、.cue + .bin、.ccd・.cdm + .img、.mds + .mdf |
+
+ヘッダの無いベタの HDD イメージ（.img .raw）は、面数とセクタ数を、イメージの中の PC-98 の領域の表から決めます。表から決められないときは、8 面 17 セクタ（4351MB 以上は 16 面 63 セクタ）として開きます。.gz や .xz で圧縮されたものは、先に展開してください。FD や CD の .img は、HDD としては開けません。
 
 SCSI のディスクをつなぐと、SCSI BIOS（D2000h〜D5FFFh）が現れます。ゲスト側で EMM386 などの UMB の範囲を固定で設定していると、ぶつかることがあります。そのときはこの範囲を UMB から外してください。
 

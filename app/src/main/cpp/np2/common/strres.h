@@ -40,6 +40,8 @@ extern const OEMCHAR str_vhd[];
 extern const OEMCHAR str_slh[];
 extern const OEMCHAR str_hdn[];
 extern const OEMCHAR str_hds[];
+extern const OEMCHAR str_img[];
+extern const OEMCHAR str_raw[];
 #endif
 
 extern const OEMCHAR str_d[];

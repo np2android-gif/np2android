@@ -31,6 +31,8 @@ const OEMCHAR str_vhd[] = OEMTEXT("vhd");
 const OEMCHAR str_slh[] = OEMTEXT("slh");
 const OEMCHAR str_hdn[] = OEMTEXT("hdn");
 const OEMCHAR str_hds[] = OEMTEXT("hds");
+const OEMCHAR str_img[] = OEMTEXT("img");
+const OEMCHAR str_raw[] = OEMTEXT("raw");
 #endif
 
 const OEMCHAR str_d[] = OEMTEXT("%d");

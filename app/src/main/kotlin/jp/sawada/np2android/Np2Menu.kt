@@ -32,7 +32,7 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
 
     /**
      * ディスクの挿入先。[extensions] はそのドライブで使える拡張子
-     * (SASI/IDE は thd・nhd・hdi・slh・vhd、SCSI は hdd・nhd・hdi・hdn・hds・vhd を受け付ける)。
+     * (SASI/IDE は thd・nhd・hdi・slh・vhd・img・raw、SCSI は hdd・nhd・hdi・hdn・hds・vhd を受け付ける)。
      */
     data class DiskTarget(
         val kind: DiskImages.Kind,
@@ -607,7 +607,7 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
                 "実機の電源断と同様、OS によっては次の起動でディスクの検査（Windows の CHKDSK など）が行われることがあります。"
         /** ソフトキーの SAVE・LOAD が使うクイックセーブ (np2sdl2.s00)。メニューのスロットとは別 */
         const val QUICK_SLOT = 0
-        val SASI_EXTENSIONS = setOf("thd", "nhd", "hdi", "slh", "vhd")
+        val SASI_EXTENSIONS = setOf("thd", "nhd", "hdi", "slh", "vhd", "img", "raw")
         val SCSI_EXTENSIONS = setOf("hdd", "nhd", "hdi", "hdn", "hds", "vhd")
     }
 }

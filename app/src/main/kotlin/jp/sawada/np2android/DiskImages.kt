@@ -22,10 +22,10 @@ object DiskImages {
         FDD(setOf("d88", "88d", "d98", "98d", "fdi", "xdf", "hdm", "dup", "2hd", "tfd", "nfd", "fdd", "flp", "img",
             "dcp", "dcu", "hdb")),
         /**
-         * SASI/IDE: thd・nhd・hdi・slh・vhd、SCSI: hdd・nhd・hdi・hdn・hds・vhd
-         * (slh・hdn・hds・vhd は np2kai の fdd/sxsihdd.c)
+         * SASI/IDE: thd・nhd・hdi・slh・vhd・img・raw、SCSI: hdd・nhd・hdi・hdn・hds・vhd
+         * (slh・hdn・hds・vhd は np2kai の fdd/sxsihdd.c。img・raw はヘッダの無いベタで、FD と CD の img は開くときに断る)
          */
-        HDD(setOf("thd", "nhd", "hdi", "hdd", "slh", "hdn", "hds", "vhd")),
+        HDD(setOf("thd", "nhd", "hdi", "hdd", "slh", "hdn", "hds", "vhd", "img", "raw")),
         /**
          * CD-ROM (np2kai の diskimage/cddfile.c・cd/ を xnp2 の fdd/sxsicd.c から使う)。
          * iso・生イメージ (2048・2352・2448 バイト/セクタ。ファイルの大きさで判定)、.bin が 1 つの .cue
