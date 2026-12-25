@@ -98,7 +98,8 @@ FPU (SoftFloat 3e 版、CMake の NP2_FPU、/* ANDROID-FPU */)
       (CPU_EXTFASTLIMIT16・CPU_EXTFASTLIMIT) の下のページだけ。VRAM・EMS・ROM・PEGC・ウィンドウアクセラレータの窓は
       覚えない。
     - 覚えた場所を忘れさせるのは、A20 の切り替え (CPU_A20EN・ia32a20enable)、拡張メモリの確保 (ia32_setextsize)、
-      窓と上限の変更 (memp_update_extfastlimit)。tlb_drop_hostptr を呼ぶ。TLB そのものは消さない。
+      窓と上限の変更 (memp_update_extfastlimit。586 の I/O 43Bh で 15〜16MB を切り替える ia32_setextram16 も
+      ここを通る)。tlb_drop_hostptr を呼ぶ。TLB そのものは消さない。
       RAM の割り当てを変える処理を足すときは、ここに足すこと。リセットとステートのロードは tlb_init で全部消える。
     - 場所はステートに入らない。ステートの形式は変わらない。
   ページングが無効なとき (多くの MS-DOS) は、元の読み書きのまま。

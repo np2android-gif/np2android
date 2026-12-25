@@ -139,6 +139,9 @@ ia32_setextram16(BOOL ram)
 	memp_update_extfastlimit();
 #else
 	CPU_EXTFASTLIMIT16 = CPU_EXTLIMIT16;
+#if defined(IA32_TLB_HOSTPTR)
+	tlb_drop_hostptr();	/* ANDROID-TLB */
+#endif
 #endif
 }
 
