@@ -183,6 +183,7 @@ void ideio_reset(const NP2CFG *pConfig);
 void ideioint(NEVENTITEM item);		/* ANDROID-IDE: FLUSH CACHE の完了 */
 void ideio_bind(void);
 void ideio_notify(REG8 sxsidrv, UINT action);
+void ideio_daconvreset(void);		/* ANDROID-CDRATE: CD の音の変換を初めに戻す (音のロックの中で呼ぶ) */
 /* ANDROID-IDE: REP INS・OUTS でデータポートをまとめて写す (string_inst.c) */
 UINT ideio_fastwords(BOOL out);
 REG16 ideio_fastr16(void);

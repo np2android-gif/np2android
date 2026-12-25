@@ -1046,6 +1046,122 @@ REG16 IOINPCALL ideio_r16(UINT port) {
 // ----
 
 #if 1
+/* 次のセクタを dabuf に読む */
+static BRESULT danextsector(IDEDRV drv, SXSIDEV sxsi) {
+
+	if (drv->dalength == 0) {
+		drv->daflag = 0x13;
+		return(FAILURE);
+	}
+	if (sxsicd_readraw(sxsi, drv->dacurpos, drv->dabuf) != SUCCESS) {
+		drv->daflag = 0x14;
+		return(FAILURE);
+	}
+	/* ANDROID-CDDA: 音楽からデータに入ったら、音に足さずに止める (atapicmd.c の atapi_isdatasector) */
+	if (atapi_isdatasector(drv, drv->dacurpos, drv->dabuf)) {
+		drv->daflag = 0x14;
+		return(FAILURE);
+	}
+	drv->dalength--;
+	drv->dacurpos++;
+	drv->dabufrem = sizeof(drv->dabuf) / 4;
+	return(SUCCESS);
+}
+
+/*
+ * ANDROID-CDRATE: 「サンプリング周波数」が 44100 以外のときの変換。CD の音は 44100Hz なので、そのまま足すと
+ * 高さと速さが変わる。位置は整数で進めるので、長い曲でもずれず、呼び出しの区切り方で値が変わることもない。
+ * 途中の値はステートに入れない (_IDEDRV の形を変えないため)。初めに戻しても、ずれるのは 1 サンプルまで。
+ */
+typedef struct {
+	UINT	rate;			/* この値を使っているときの soundcfg.rate */
+	UINT	phase;
+	SINT32	last[2];		/* 1 つ前のサンプル (左・右) */
+	SINT32	smp[2];			/* 今のサンプル */
+} DACONV;
+
+static DACONV daconv;
+
+/* 再生の開始・停止、CD の入れ替え、リセット、ステートのロードで呼ぶ。一時停止と再開では呼ばない */
+void ideio_daconvreset(void) {
+
+	ZeroMemory(&daconv, sizeof(daconv));
+}
+
+/* CD のサンプルを 1 つ進める */
+static BRESULT danextsample(IDEDRV drv, SXSIDEV sxsi) {
+
+const UINT8	*ptr;
+
+	if ((drv->dabufrem == 0) && (danextsector(drv, sxsi) != SUCCESS)) {
+		return(FAILURE);
+	}
+	ptr = drv->dabuf + 2352 - (drv->dabufrem * 4);
+	drv->dabufrem--;
+	daconv.last[0] = daconv.smp[0];
+	daconv.last[1] = daconv.smp[1];
+	daconv.smp[0] = ((SINT8)ptr[1] << 8) + ptr[0];
+	daconv.smp[1] = ((SINT8)ptr[3] << 8) + ptr[2];
+	return(SUCCESS);
+}
+
+static BRESULT playdevconv(IDEDRV drv, SXSIDEV sxsi, SINT32 *pcm, UINT count, SINT voll, SINT volr) {
+
+	UINT	rate;
+	UINT	need;
+	UINT	r;
+	SINT32	sampl;
+	SINT32	sampr;
+
+	rate = soundcfg.rate;
+	if (daconv.rate != rate) {
+		ideio_daconvreset();
+		daconv.rate = rate;
+	}
+	if (rate > 44100) {				/* 上げる: 前後の 2 サンプルの直線補間。phase は今の位置 (0～rate-1) */
+		while(count--) {
+			daconv.phase += 44100;
+			if (daconv.phase >= rate) {
+				daconv.phase -= rate;
+				if (danextsample(drv, sxsi) != SUCCESS) {
+					return(FAILURE);
+				}
+			}
+			sampl = (SINT32)((((SINT64)daconv.last[0] * (rate - daconv.phase)) +
+								((SINT64)daconv.smp[0] * daconv.phase)) / (SINT32)rate);
+			sampr = (SINT32)((((SINT64)daconv.last[1] * (rate - daconv.phase)) +
+								((SINT64)daconv.smp[1] * daconv.phase)) / (SINT32)rate);
+			pcm[0] += (sampl * voll) / 255;
+			pcm[1] += (sampr * volr) / 255;
+			pcm += 2;
+		}
+	}
+	else {							/* 下げる: 間のサンプルを時間の重みで平均する。phase は今のサンプルの残り (0～rate) */
+		while(count--) {
+			sampl = 0;
+			sampr = 0;
+			need = 44100;
+			do {
+				if (daconv.phase == 0) {
+					if (danextsample(drv, sxsi) != SUCCESS) {
+						return(FAILURE);
+					}
+					daconv.phase = rate;
+				}
+				r = min(need, daconv.phase);
+				sampl += daconv.smp[0] * (SINT32)r;		/* 重みの合計は 44100 なので、32bit に収まる */
+				sampr += daconv.smp[1] * (SINT32)r;
+				daconv.phase -= r;
+				need -= r;
+			} while(need);
+			pcm[0] += ((sampl / 44100) * voll) / 255;
+			pcm[1] += ((sampr / 44100) * volr) / 255;
+			pcm += 2;
+		}
+	}
+	return(SUCCESS);
+}
+
 static BRESULT SOUNDCALL playdevaudio(IDEDRV drv, SINT32 *pcm, UINT count) {
 
 	SXSIDEV	sxsi;
@@ -1063,6 +1179,9 @@ const UINT8	*ptr;
 		(!(sxsi->flag & SXSIFLAG_READY))) {
 		drv->daflag = 0x14;
 		return(FAILURE);
+	}
+	if (soundcfg.rate != 44100) {		/* ANDROID-CDRATE */
+		return(playdevconv(drv, sxsi, pcm, count, voll, volr));
 	}
 	while(count) {
 		r = min(count, drv->dabufrem);
@@ -1082,22 +1201,9 @@ const UINT8	*ptr;
 		if (count == 0) {
 			break;
 		}
-		if (drv->dalength == 0) {
-			drv->daflag = 0x13;
+		if (danextsector(drv, sxsi) != SUCCESS) {
 			return(FAILURE);
 		}
-		if (sxsicd_readraw(sxsi, drv->dacurpos, drv->dabuf) != SUCCESS) {
-			drv->daflag = 0x14;
-			return(FAILURE);
-		}
-		/* ANDROID-CDDA: 音楽からデータに入ったら、音に足さずに止める (atapicmd.c の atapi_isdatasector) */
-		if (atapi_isdatasector(drv, drv->dacurpos, drv->dabuf)) {
-			drv->daflag = 0x14;
-			return(FAILURE);
-		}
-		drv->dalength--;
-		drv->dacurpos++;
-		drv->dabufrem = sizeof(drv->dabuf) / 4;
 	}
 	return(SUCCESS);
 }
@@ -1169,6 +1275,7 @@ void ideio_reset(const NP2CFG *pConfig) {
 	IDEDRV	drv;
 
 	ZeroMemory(&ideio, sizeof(ideio));
+	ideio_daconvreset();				/* ANDROID-CDRATE: ステートのロードでも、読む前にここを通る */
 	nevent_reset(NEVENT_SASIIO);		/* ANDROID-IDE: 待ち中の FLUSH の完了を取り消す */
 	for (i=0; i<4; i++) {
 		drv = ideio.dev[i >> 1].drv + (i & 1);
@@ -1255,6 +1362,7 @@ do_notify:
 				drv->daflag = 0x13;
 				drv->dalength = 0;
 				drv->dabufrem = 0;
+				ideio_daconvreset();		/* ANDROID-CDRATE */
 			}
 			drv->media &= ~(IDEIO_MEDIA_LOADED|IDEIO_MEDIA_COMBINE);
 			break;

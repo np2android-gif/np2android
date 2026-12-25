@@ -1117,6 +1117,7 @@ static void atapi_cmd_playaudiomsf(IDEDRV drv) {
 	drv->dacurpos = pos;
 	drv->dalength = leng;
 	drv->dabufrem = 0;
+	ideio_daconvreset();		/* ANDROID-CDRATE */
 	sound_leave();
 	cmddone(drv);
 }
@@ -1154,6 +1155,7 @@ static void atapi_stopaudio(IDEDRV drv) {
 		drv->daflag = 0x13;
 		drv->dalength = 0;
 		drv->dabufrem = 0;
+		ideio_daconvreset();	/* ANDROID-CDRATE */
 	}
 	sound_leave();
 }
