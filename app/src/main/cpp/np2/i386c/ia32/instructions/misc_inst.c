@@ -105,10 +105,10 @@ _CPUID(void)
 		break;
 
 	case 1:
-		CPU_EAX = (CPU_FAMILY << 8) | (CPU_MODEL << 4) | CPU_STEPPING;
+		CPU_EAX = CPU_VERSION;		/* ANDROID-CPU586 */
 		CPU_EBX = 0;
 		CPU_ECX = 0;
-		CPU_EDX = CPU_FEATURES;
+		CPU_EDX = (CPU_MODE586) ? CPU_FEATURES_586 : CPU_FEATURES;
 		break;
 
 	case 2:

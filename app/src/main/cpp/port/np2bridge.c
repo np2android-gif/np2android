@@ -460,6 +460,49 @@ static void setmachine(int extmem, int multiple)
 }
 
 /*
+ * ANDROID-CPU586: 586 (Pentium) と名乗るかの設定。設定の正は np2.cfg (np2cfg.cpu586 = USE_I586)。
+ * 戻り値は {設定 (0/1), 今動いているか (0/1), このビルドで使えるか (0/1)}
+ */
+JNIEXPORT jintArray JNICALL Java_jp_sawada_np2android_Np2Native_getCpuCfg(JNIEnv *env, jclass cls)
+{
+	jint v[3] = {0, 0, 0};
+	jintArray ret;
+
+#if defined(CPUCORE_IA32)
+	v[0] = (np2cfg.cpu586) ? 1 : 0;
+	v[1] = (CPU_MODE586) ? 1 : 0;
+	v[2] = 1;
+#endif
+	ret = (*env)->NewIntArray(env, 3);
+	if (ret != NULL) {
+		(*env)->SetIntArrayRegion(env, ret, 0, 3, v);
+	}
+	return ret;
+}
+
+/* 値を np2cfg に入れるのはエミュレータのスレッドで行う。次のリセットで反映される */
+NP2JNI(setCpuCfg)(JNIEnv *env, jclass cls, jboolean i586)
+{
+	push(NP2CMD_SETCPU, (i586) ? 1 : 0, 0);
+}
+
+static void setcpu(int i586)
+{
+#if defined(CPUCORE_IA32)
+	UINT8 v = (i586) ? 1 : 0;
+
+	if (np2cfg.cpu586 != v) {
+		np2cfg.cpu586 = v;
+		sysmng_update(SYS_UPDATECFG);		/* np2.cfg を書く */
+	}
+	__android_log_print(ANDROID_LOG_INFO, LOG_TAG, "cpu cfg: i586=%u (running %u)",
+						(UINT)np2cfg.cpu586, (UINT)CPU_MODE586);
+#else
+	(void)i586;
+#endif
+}
+
+/*
  * ANDROID-WAB: アプリの「設定」の「画面」。machine と同じく、設定の正は np2.cfg (np2cfg.usegd5430) で、
  * NP21/W と同じ USEGD5430 の名前で保存する。
  * 戻り値は {ウィンドウアクセラレータを使う設定か (0/1), 今動いているか (0/1), このビルドで使えるか (0/1)}
@@ -1633,6 +1676,10 @@ BOOL np2bridge_handle(const SDL_Event *e)
 
 		case NP2CMD_SETLAN:			/* ANDROID-LAN */
 			setlan((int)(intptr_t)u->data1, (int)(intptr_t)u->data2);
+			break;
+
+		case NP2CMD_SETCPU:			/* ANDROID-CPU586 */
+			setcpu((int)(intptr_t)u->data1);
 			break;
 
 		default:

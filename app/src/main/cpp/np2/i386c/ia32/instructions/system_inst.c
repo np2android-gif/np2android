@@ -1057,6 +1057,14 @@ RDMSR(void)
 
 	idx = CPU_ECX;
 	switch (idx) {
+	case 0x10:		/* ANDROID-CPU586: TSC */
+		if (CPU_MODE586) {
+			UINT64 tsc = CPU_TSC;
+			CPU_EAX = (UINT32)tsc;
+			CPU_EDX = (UINT32)(tsc >> 32);
+			break;
+		}
+		/*FALLTHROUGH*/
 	default:
 		EXCEPTION(GP_EXCEPTION, 0);
 		break;
@@ -1077,6 +1085,12 @@ WRMSR(void)
 	switch (idx) {
 		/* MTRR への書き込み時 tlb_flush(1); */
 
+	case 0x10:		/* ANDROID-CPU586: TSC */
+		if (CPU_MODE586) {
+			CPU_TSCBASE = (((UINT64)CPU_EDX << 32) | CPU_EAX) - (SINT32)(CPU_BASECLOCK - CPU_REMCLOCK);
+			break;
+		}
+		/*FALLTHROUGH*/
 	default:
 		EXCEPTION(GP_EXCEPTION, 0);
 		break;
@@ -1086,8 +1100,19 @@ WRMSR(void)
 void
 RDTSC(void)
 {
+	UINT64 tsc;
 
-	ia32_panic("RDTSC: not implemented yet!");
+	/* ANDROID-CPU586: 486 には無い命令なので #UD (元は ia32_panic で、ゲストがリセットされた) */
+	if (!CPU_MODE586) {
+		EXCEPTION(UD_EXCEPTION, 0);
+	}
+	if ((CPU_CR4 & CPU_CR4_TSD) && CPU_STAT_PM && (CPU_STAT_VM86 || CPU_STAT_CPL != 0)) {
+		EXCEPTION(GP_EXCEPTION, 0);
+	}
+	CPU_WORKCLOCK(6);
+	tsc = CPU_TSC;
+	CPU_EAX = (UINT32)tsc;
+	CPU_EDX = (UINT32)(tsc >> 32);
 }
 
 void

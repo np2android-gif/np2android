@@ -85,6 +85,11 @@
     <string name="machine_clock">CPU 倍率</string>
     <string name="machine_clock_value">×%1$d (%2$sMHz)</string>
     <string name="machine_clock_note">上げすぎると、かえって動きがカクつくことがあります。端末の速さを超えた分は速くならず、ゲストの時計と音が遅れます (目安は README)。</string>
+    <string name="cpu_586_switch">CPU を 586 (Pentium) にする</string>
+    <string name="cpu_586_note">リセットで反映されます。586 以上が要る OS (FreeBSD など) のときだけオンにしてください。Windows や MS-DOS は、オフ (486) のままにすることを推奨します。</string>
+    <string name="cpu_586">CPU 586</string>
+    <string name="cpu_486">CPU 486</string>
+    <string name="settings_reset_cpu">CPU の種類</string>
     <string name="machine_pending">今は %1$s で動いています。リセットで反映されます。</string>
     <string name="machine_reset_ask">拡張メモリ・CPU 倍率は、リセットで反映されます。今リセットしますか？\n(保存していない作業は消えます)</string>
     <string name="machine_reset_now">リセット</string>

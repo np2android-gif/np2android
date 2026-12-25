@@ -95,6 +95,9 @@ static const SFENTRY np2tbl[] = {
 #if defined(CPUCORE_IA32) && defined(USE_FPU) && defined(SUPPORT_FPU_SOFTFLOAT3)
 	{"FPU",			0,	STATFLAG_BIN,	&i386fpu,		sizeof(i386fpu)},	/* ANDROID-FPU */
 #endif
+#if defined(CPUCORE_IA32)
+	{"CPU586",		0,	STATFLAG_BIN,	&i386cpu586,	sizeof(i386cpu586)},	/* ANDROID-CPU586 */
+#endif
 	{"MEMORY",		0,	STATFLAG_MEM,	NULL,			0x130000},
 	{"EXTMEM",		0,	STATFLAG_EXT,	NULL,			0},
 #if defined(SUPPORT_PC9821)
