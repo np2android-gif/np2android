@@ -24,6 +24,7 @@
 #include "np2.h"
 
 #include "fdd/fddfile.h"
+#include "diskimage/fd/fdd_d88.h"
 #include "fdd/sxsi.h"
 #include "fdd/newdisk.h"
 #include "hostdrv.h"
@@ -1297,6 +1298,9 @@ static void statesave(int slot)
 	int ret;
 
 	statefilename(path, sizeof(path), slot);
+	/* D88 のトラックの書き残しを先にファイルへ出す。ステートにはイメージの更新日時が記録されるので、
+	 * 後から書くと、ロードのときに「書き換えられている」扱いになる (taskmng.c の裏に回るときと同じ) */
+	fddd88_flush();
 	/* 失敗しても (途中で止められても) 前のセーブは残す */
 	ret = safesave_statsave(path);
 	__android_log_print(ret ? ANDROID_LOG_ERROR : ANDROID_LOG_INFO, LOG_TAG,
@@ -1326,6 +1330,8 @@ static void stateload(int slot, BOOL force)
 		notify(EV_STATE_LOADED, slot, 2, NULL);
 		return;
 	}
+	/* D88 の書き残しは、比べる前に出す (残すと、セーブの後の書き込みを見逃し、ロードの途中で書かれる) */
+	fddd88_flush();
 	ret = checkdisks(path, info, sizeof(s_loadinfo));
 	if (ret & (~(STATFLAG_DISKCHG | CHECK_CONFLICT))) {
 		__android_log_print(ANDROID_LOG_WARN, LOG_TAG, "state load slot %d: incompatible (%d)", slot, ret);
