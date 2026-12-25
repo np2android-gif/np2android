@@ -506,9 +506,14 @@ BRESULT fdd_formatinit_xdf(FDDFILE fdd) {
       }
     }
     // trim media image
+    // 長さ 0 の書き込みではファイルは縮まないので、大きさを直接決める。
+    // 256 バイト/セクタ以下 (BASIC) は上のシリンダ数が合わないことがあるので、切り詰めない
     seekp = fdd->inf.xdf.tracks * size + fdd->inf.xdf.headersize;
-    file_seek(hdl, seekp, FSEEK_SET);
-    file_write(hdl, fdc.buf, 0);
+    if ((fdc.N >= 2) && (size != 0) && (file_setsize(hdl, seekp) != 0)) {
+      file_close(hdl);
+      fddlasterror = 0xc0;
+      return (FAILURE);
+    }
   }
 
   file_close(hdl);
