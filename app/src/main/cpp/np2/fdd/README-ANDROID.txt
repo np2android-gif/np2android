@@ -167,6 +167,12 @@ CD-ROM (sxsicd)
     (IDEIO の neccdd。元は padding) にして、42h・43h の答えと 47h を BCD にする。
   - NP21/W との違い: リアルモードか VM86 から来たコマンドだけを BCD にする。Windows 98 が NECCDD.SYS を読み込んで
     起動しても、保護モードのドライバは 2 進数を使うため。印はリセットで消える。
+  サンプリング周波数 (cbus/ideio.c の playdevconv、印 ANDROID-CDRATE。0.86-a54)
+  - CD の音は 44100Hz。今までは soundcfg.rate に関係なくそのまま足していたので、44100 以外では高さと速さが
+    変わった。44100 は今までの処理のまま。上げるときは前後の 2 サンプルの直線補間、下げるときは時間の重みで
+    平均する。位置は整数で進めるので、長い曲でもずれない。
+  - 途中の値 (daconv) はステートに入れない。再生の開始・停止、CD の入れ替え、リセット、ステートのロードで
+    初めに戻す (ideio_daconvreset。音のロックの中で呼ぶ)。
 
 ステートのロードとディスク (statsave)
   ロードはセーブ時のディスクを開き直す (statsave_load の sxsi_alltrash のあと flagload_sxsi)。

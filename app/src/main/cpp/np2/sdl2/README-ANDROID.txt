@@ -106,7 +106,7 @@ Kotlin の Np2Activity.kt にも同じ印がある)。
   - ini.c に XSHIFT (16 進) を足し、np2.cfg に保存する。上流の np2 は保存していなかった (起動のたびに
     無効に戻った)。項目が無い古い np2.cfg は 0 (無効) のまま読む。ステートの形式は変えていない。
 
-アプリが止められたときのディスク (印は /* ANDROID-FLUSH */・/* ANDROID-STALE */・/* ANDROID-TMP */)
+アプリが止められたときのディスク (印は /* ANDROID-FLUSH */・/* ANDROID-STALE */・/* ANDROID-BGSTOP */・/* ANDROID-TMP */)
   - アプリが前面に出ている間に停止する (強制停止・アプリの異常終了・アプリの更新など) と、実機で電源を
     切ったのと同じになる。これに備えて、次の 4 つを入れた。ステートセーブの形式とゲストから見たディスクの動きは
     変えていない。
@@ -128,6 +128,12 @@ Kotlin の Np2Activity.kt にも同じ印がある)。
     印は、レジュームを書けたとき・消したときに消す。HDD への最初の書き込みで 1 回だけ書く。
     更新日時ではなく印で見分けるのは、PC で写しただけで日時が変わったイメージを、今までどおり確認の
     上でレジュームできるようにするため。FD だけが書き換えられたときは今までどおり。
+  - ANDROID-BGSTOP (裏に回った後のゲスト。0.86-a54): 裏に回るときにレジュームを保存したら、表に戻るまで
+    ゲストを動かさない (port/taskmng.c の taskmng_isbackground、np2.c の np2_main)。SDL がスレッドを止める
+    のは、SDL_APP_DIDENTERBACKGROUND を渡した後の SDL_PollEvent なので、今までは保存の後にゲストが 1〜2 こま
+    動いた。そこでディスクに書くと、保存したレジュームとディスクが食い違い、次の起動で確認が出た。
+    印は保存の前に立て、SDL_APP_WILLENTERFOREGROUND か SDL_APP_DIDENTERFOREGROUND で下ろす。SDL は裏の
+    イベント 1 つごとに、後で必ず表のイベントを送るので、素早く行き来しても印は残らない。
   - ANDROID-TMP (一時ファイル): 起動時に、書いている途中で止められたときに残る一時ファイル
     (np2sdl2.sav.tmp・np2sdl2.s00.tmp〜・np2.cfg.tmp。port/safesave.c) を消す。元のファイルは、
     置き換える前のものが残っているので触らない。
