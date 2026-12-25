@@ -39,13 +39,27 @@ static void IOOUTCALL necio_o043d(UINT port, REG8 dat) {
  * FreeBSD (PC-98) のローダーは、bit2 を立てて読み返せて、0:0401h (1〜16MB の量、128KB 単位) が 120 以上のときだけ
  * 16MB より上のメモリを使う。Windows に見えるメモリを変えないように、0401h は BIOS の初期化では 112 (14MB) のままにして、
  * ゲストが RAM を選んだときに 120 にする。
+ * FreeBSD は起動の始めに、BIOS の作業領域 (0:0400h から) をテキスト VRAM の A1400h に写し、ローダーは 43Bh に書いた後で
+ * その写しの方を読む。写しがあれば (0401h・0594h と同じ値なら)、写しも一緒に変える
  * ウィンドウアクセラレータを使うときは、その窓が 15〜16MB に来るので、RAM にはできない (bit2 は 0 のまま)
  */
 #define	NECIO_43B_RAM	0x04
+#define	NECIO_WORKCOPY	0xa1000		/* FreeBSD の写し: 0:0400h → A1400h */
 
 static void necio_setram16(void) {
 
 	ia32_setextram16((CPU_MODE586) && (CPU_PORT043B & NECIO_43B_RAM));
+}
+
+static void necio_setexpmmsz(UINT8 from, UINT8 to) {
+
+	if ((mem[NECIO_WORKCOPY + MEMB_EXPMMSZ] == from) &&
+		(!memcmp(mem + NECIO_WORKCOPY + 0x0594, mem + 0x0594, 2))) {
+		mem[NECIO_WORKCOPY + MEMB_EXPMMSZ] = to;
+	}
+	if (mem[MEMB_EXPMMSZ] == from) {
+		mem[MEMB_EXPMMSZ] = to;
+	}
 }
 
 static void IOOUTCALL necio_o043b(UINT port, REG8 dat) {
@@ -58,11 +72,11 @@ static void IOOUTCALL necio_o043b(UINT port, REG8 dat) {
 	CPU_PORT043B = (UINT8)dat;
 	necio_setram16();
 	if (pccore.extmem >= 15) {
-		if ((dat & NECIO_43B_RAM) && (mem[MEMB_EXPMMSZ] == (14 << 3))) {
-			mem[MEMB_EXPMMSZ] = 15 << 3;
+		if (dat & NECIO_43B_RAM) {
+			necio_setexpmmsz(14 << 3, 15 << 3);
 		}
-		else if ((!(dat & NECIO_43B_RAM)) && (mem[MEMB_EXPMMSZ] == (15 << 3))) {
-			mem[MEMB_EXPMMSZ] = 14 << 3;
+		else {
+			necio_setexpmmsz(15 << 3, 14 << 3);
 		}
 	}
 	(void)port;
