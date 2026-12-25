@@ -50,11 +50,11 @@ FDD・HDD・CD-ROM のイメージの処理には **NP2kai** のコードを、W
 
 ### 漢字のフォント
 
-- 実機のフォント（FONT.ROM など）が無くても、DOS や Windows 2000 のテキスト画面に漢字が出ます。初めて起動したときに、アプリに入っている 16 ドットのフォント（[東雲フォント](http://openlab.ring.gr.jp/efont/shinonome/)と[JFドットJISKan16s](http://jikasei.me/font/jf-dotfont/)。どちらもパブリックドメイン）から、作業フォルダに `font.tmp`（漢字 ROM の代わり）を作ります（v0.86-a23 から）。どちらにも無い字（NEC 選定 IBM 拡張文字のまれな漢字など 86 字）は、両方のフォントの字を元に手直しして作った字を使います（v0.86-a24 から。それまでは端末のフォントで描いていました）。飴・餅・しんにょうの字など、JIS X 0213:2004 で例示字形が変わった字の一部も、改正後の形に手直ししています（作り方は [tools/font16/README.md](tools/font16/README.md)）。
+- 実機のフォント（FONT.ROM など）が無くても、DOS や Windows 2000 のテキスト画面に漢字が出ます。初めて起動したときに、アプリに入っている 16 ドットのフォント（[DotGothic16](https://github.com/fontworks-fonts/DotGothic16)。SIL Open Font License 1.1）から、作業フォルダに `font.tmp`（漢字 ROM の代わり）を作ります。NEC 特殊文字と NEC 選定 IBM 拡張文字を含めて、PC-98 で使う字がすべて入っています。飴・餅・しんにょうの字などは、JIS X 0213:2004 の例示字形です（作り方は [tools/font16/README.md](tools/font16/README.md)）。
 - 字の形は実機の字とは違います。実機の字を使いたいときは、作業フォルダに `FONT.ROM`（または `FONT.BMP`）を置いてください。そちらが優先されます。
 - `font.tmp` を消すと、次に起動したときに作り直します。
 - v0.86-a22 までに作られた `font.tmp` は、漢字が「?」になっていました。v0.86-a23 に更新して最初に起動したときに、自動で作り直します（外から写した `font.tmp` はそのまま使います）。
-- v0.86-a23 が作った `font.tmp` も、v0.86-a24 に更新して最初に起動したときに、手直しした字で作り直します（外から写した `font.tmp` はそのまま使います）。
+- フォントが新しくなった版に更新すると、前の版のアプリが作った `font.tmp` は、最初に起動したときに自動で作り直します（外から写した `font.tmp` はそのまま使います）。
 
 ## 画面とメニュー
 
@@ -602,6 +602,6 @@ Android 版のために書いたコードは修正 BSD ライセンスです（[
 | libslirp 用の glib の代わり（libslirp/glib/。Android 版のために書いたもの） | 修正 BSD ライセンス |
 | SDL2 | zlib ライセンス |
 | zlib | zlib ライセンス |
-| 東雲フォント（古川泰之氏、/efont/）、JFドットJISKan16s（自家製フォント工房。jiskan16：電子情報技術産業協会・安岡孝一氏・今村俊幸氏・花高信哉氏） | パブリックドメイン（作り方は [tools/font16/README.md](tools/font16/README.md)） |
+| DotGothic16（The DotGothic16 Project Authors、フォントワークス。漢字のフォント。`app/src/main/assets/font16.bin` と `tools/font16/override/`） | SIL Open Font License 1.1（作り方は [tools/font16/README.md](tools/font16/README.md)） |
 
-Neko Project II・Xnp2・NP2kai・Neko Project 21/W を作り、ソースを公開してくださった方々に感謝します。漢字のフォントは、東雲フォントと JFドットJISKan16s（もとの jiskan16）を作り、自由に使えるように公開してくださった方々のおかげです。
+Neko Project II・Xnp2・NP2kai・Neko Project 21/W を作り、ソースを公開してくださった方々に感謝します。漢字のフォントは、DotGothic16 を作り、自由に使えるように公開してくださったフォントワークスの方々のおかげです。

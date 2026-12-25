@@ -26,7 +26,7 @@ object AboutDialog {
         Component("libslirp (LAN の NAT・DHCP・DNS)", "BSD ライセンス (3 条項) / MIT ライセンス", "libslirp.txt"),
         Component("SDL2", "zlib ライセンス", "sdl2.txt"),
         Component("zlib", "zlib ライセンス", "zlib.txt"),
-        Component("東雲フォント・JFドットJISKan16s (漢字のフォント)", "パブリックドメイン", "fonts.txt"),
+        Component("DotGothic16 (漢字のフォント)", "SIL Open Font License 1.1", "fonts.txt"),
     )
 
     private fun builder(ctx: Context) = AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)

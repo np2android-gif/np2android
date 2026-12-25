@@ -1,22 +1,21 @@
 # -*- coding: utf-8 -*-
 """
-ANDROID-FONT: font.tmp (漢字 ROM の代わり) に使う 16 ドットの字を、東雲フォントと
-JFドットJISKan16s から 1 つのファイル (app/src/main/assets/font16.bin) にまとめる。
-字ごとに差し替えられるようにした (override/ の PNG と CSV。README.md を参照)。
+ANDROID-FONT: font.tmp (漢字 ROM の代わり) に使う 16 ドットの字を、DotGothic16 から取り出して
+1 つのファイル (app/src/main/assets/font16.bin) にまとめる。
+字ごとに差し替えられる (override/ の PNG と CSV。README.md を参照)。
 
 使い方 (README.md を参照):
-    python mkfont16.py build <shinonome-0.9.11 を展開したフォルダ> <JF-Dot-jiskan16s.ttf> <出力ファイル>
+    python mkfont16.py build <DotGothic16-Regular.ttf (Version 1.101)> <出力ファイル>
             [--override <フォルダ> | --no-override]
     python mkfont16.py export <font16.bin> <出力の名前> <字> [<字> ...] [--cols N]
 
-  - 全角: 東雲の shnmk16.bdf (JIS X 0208) を JIS の区点のまま置く。東雲に無い所 (13 区の NEC 特殊文字、
-    89〜92 区の NEC 選定 IBM 拡張文字など) は、Shift JIS を MS932 (cp932) で Unicode にして、
-    JF-Dot-jiskan16s.ttf に入っている 16 ドットのビットマップ (EBDT、16ppem) をそのまま使う。
-    TTF の輪郭は描かない。
-  - 半角: 東雲の shnm8x16r.bdf (JIS X 0201。5C は ¥) を使う。7C と 7E は、FONT.ROM に合わせて
-    shnm8x16a.bdf (ISO8859-1) の ¦ (A6) と ~ (7E) にする。
-  - 差し替え: override/ (--override で変えられる) にある「編集用の PNG + 一覧の CSV」の字を、上の 2 つより
-    優先する。差し替えた字には「ある字」の印が付くので、アプリが端末のフォントで描くことはない。
+  - DotGothic16 は、16 ドットの字の点を 1 つずつ正方形の輪郭にした TTF。輪郭を縮小して描くのではなく、
+    点の並び (間隔は 1000 分の 61.8 em) を求め、点の中心が輪郭の中にあるかだけを見て、元の点に戻す。
+  - 全角: Shift JIS を MS932 (cp932) で Unicode にして取り出す。Unicode が割り当てられていない異体字などは
+    GLYPH_NAMES のグリフ名で取り出す。漢字は横 1〜15 列、縦 0〜14 段に入る。
+  - 半角: JIS X 0201 の並び。5C は ¥、7C は ¦、7E は ~ (FONT.ROM に合わせる)。
+  - 差し替え: override/ (--override で変えられる) にある「編集用の PNG + 一覧の CSV」の字を優先する。
+    差し替えた字には「ある字」の印が付くので、アプリが端末のフォントで描くことはない。
   - どれにも無い字は、アプリが端末のフォントで描く (FontGlyphs.kt)。
 
 出力の形 (FontGlyphs.kt が読む。どれも 1 の画素が字):
@@ -38,6 +37,7 @@ JFドットJISKan16s から 1 つのファイル (app/src/main/assets/font16.bin
 import argparse
 import collections
 import csv
+import math
 import os
 import re
 import sys
@@ -67,34 +67,6 @@ BLANK_OK = {('H', 0x20), ('K', 0, 0)}
 # ======================================================================
 # 元のフォントを読む
 
-def read_bdf(path):
-    """BDF の字を {ENCODING: 行の値のリスト} にする。どの字も 1 文字の枠いっぱい (BBX が FONTBOUNDINGBOX と同じ) であること"""
-    glyphs = {}
-    fbb = None
-    enc = bbx = bits = None
-    for line in open(path, encoding='latin-1'):
-        w = line.split()
-        if not w:
-            continue
-        if w[0] == 'FONTBOUNDINGBOX':
-            fbb = list(map(int, w[1:5]))
-        elif w[0] == 'ENCODING':
-            enc = int(w[1])
-        elif w[0] == 'BBX':
-            bbx = list(map(int, w[1:5]))
-        elif w[0] == 'BITMAP':
-            bits = []
-        elif w[0] == 'ENDCHAR':
-            assert bbx == fbb, (path, enc, bbx, fbb)
-            assert len(bits) == fbb[1], (path, enc)
-            glyphs[enc] = bits
-            bits = None
-        elif bits is not None:
-            bits.append(int(w[0], 16))
-    assert fbb is not None and fbb[1] == 16 and fbb[3] == -2, (path, fbb)
-    return glyphs
-
-
 def jis_to_sjis(ku, ten):
     """区・点 (0 から) を Shift JIS の 2 バイトにする"""
     j1, j2 = ku + 0x21, ten + 0x21
@@ -118,44 +90,111 @@ def sjis_to_jis(b):
     return ku - 0x21, ten - 0x21
 
 
-class JfBitmaps:
-    """TTF の EBDT (16ppem) のビットマップを、16 行の値 (左の画素が 0x8000) で取り出す"""
+# MS932 の Unicode では DotGothic16 (1.101) から引けない字のグリフ名
+GLYPH_NAMES = {
+    '\u2225': 'uni2016',            # ∥ (1-34。JIS の双柱)
+    '\u00b4': 'acute.full',
+    '\u00a8': 'dieresis.full',
+    '\u5307': 'uni5307.vari2',
+    '\u5bec': 'uni5BDB.vari2',
+    '\ufa11': 'uniFA11.vari2',
+    '\u661e': 'uni661E.vari2',
+    '\uf929': 'uni6717.trad',
+    '\u6801': 'uni6801.vari2',
+    '\ufa15': 'uni51DE.vari5',
+    '\u7462': 'uni7462.hojo',
+    '\u7d5c': 'uni7D5C.hojo',
+    '\ufa24': 'uniFA24.vari2',
+    '\uf9dc': 'uni9686.vari3',
+    '\u9755': 'uni9755.vari2',
+}
+
+
+class DotGothic:
+    """DotGothic16 の輪郭から、16 行の値 (全角は左の画素が 0x8000、半角は 0x80) を取り出す"""
+
+    VERSION = 'Version 1.101'
+    PITCH = 61.8        # 点の間隔 (字の幅が 1000 のときの単位)
+    DOT = 73            # 1 つの点の輪郭の幅 (隣の点と少し重なる)
+    TOP = 813.5         # 0 段目の点の中心の高さ
 
     def __init__(self, path):
         from fontTools.ttLib import TTFont
         self.tt = TTFont(path)
+        ver = self.tt['name'].getDebugName(5)
+        if self.tt['head'].unitsPerEm != 1000 or ver != self.VERSION:
+            raise FontError('DotGothic16 の %s ではありません: %s' % (self.VERSION, ver))
         self.cmap = self.tt.getBestCmap()
-        strikes = [s for s in self.tt['EBLC'].strikes if s.bitmapSizeTable.ppemY == 16]
-        assert len(strikes) == 1, 'no 16ppem strike'
-        idx = self.tt['EBLC'].strikes.index(strikes[0])
-        self.data = self.tt['EBDT'].strikeData[idx]
-        self.metrics = {}
-        for ist in strikes[0].indexSubTables:
-            m = getattr(ist, 'metrics', None)
-            for name in ist.names:
-                self.metrics[name] = m
-        # 行の位置: 上端の行 = ascender 14 (東雲と同じ。BDF の FONTBOUNDINGBOX 16 16 0 -2)
-        self.ascent = 14
+        self.glyf = self.tt['glyf']
+        self.hmtx = self.tt['hmtx']
+        self.fwid = {}
+        gsub = self.tt['GSUB'].table
+        for rec in gsub.FeatureList.FeatureRecord:
+            if rec.FeatureTag == 'fwid':
+                for li in rec.Feature.LookupListIndex:
+                    for st in gsub.LookupList.Lookup[li].SubTable:
+                        self.fwid.update(getattr(st, 'ExtSubTable', st).mapping)
 
-    def get(self, ch):
-        gid = self.cmap.get(ord(ch))
-        if gid is None or gid not in self.data:
+    def edges(self, name):
+        """縦の辺 [(x, y の下, y の上, 向き)]。輪郭は縦と横の辺だけでできている"""
+        co, ends, _ = self.glyf[name].getCoordinates(self.glyf)
+        out = []
+        start = 0
+        for end in ends:
+            pts = co[start:end + 1]
+            start = end + 1
+            for (xa, ya), (xb, yb) in zip(pts, pts[1:] + pts[:1]):
+                if xa == xb and ya != yb:
+                    out.append((xa, min(ya, yb), max(ya, yb), 1 if yb > ya else -1))
+                elif ya != yb:
+                    raise FontError('%s: 斜めの辺があります' % name)
+        return out
+
+    def name(self, ch, w):
+        n = GLYPH_NAMES.get(ch) or self.cmap.get(ord(ch))
+        if n is not None and self.hmtx[n][0] != w and w == 1000:
+            n = self.fwid.get(n)
+        if n is None or self.hmtx[n][0] != w:
             return None
-        g = self.data[gid]
-        m = getattr(g, 'metrics', None) or self.metrics.get(gid)
-        assert m is not None, gid
+        return n
+
+    def get(self, ch, w, box=False):
+        """ch の点。w は字の幅 (1000 か 500)。無ければ None。box は罫線 (マスの端まで届く) のとき True"""
+        name = self.name(ch, w)
+        if name is None:
+            return None
+        cells = 16 if w == 1000 else 8
+        g = self.glyf[name]
+        if g.numberOfContours <= 0:
+            return [0] * 16
+        if box:
+            # 罫線の縦の線は、細い線が 433〜506 か 463〜536、太い線が 433〜567 にある。どちらも 7 列目
+            # (太い線は 7〜8 列目) になるように、7 列目を 488 で見る
+            xs = [(c, 488 + self.PITCH * (c - 7)) for c in range(16)]
+            ys = [(r, 411.5 - self.PITCH * (r - 7)) for r in range(16)]
+        else:
+            xs = self.centers(g.xMin, g.xMax, 67.5 - self.PITCH if w == 1000 else 250 - 3.5 * self.PITCH, cells)
+            # 上から下へ数えるので、符号を逆にして渡す
+            ys = [(r, -y) for r, y in self.centers(-g.yMax, -g.yMin, -self.TOP, 16)]
+        edges = self.edges(name)
         rows = [0] * 16
-        top = self.ascent - m.horiBearingY
-        for y in range(m.height):
-            r = g.getRow(y, bitDepth=1, metrics=m)
-            v = int.from_bytes(r, 'big')
-            w = len(r) * 8
-            for x in range(m.width):
-                if (v >> (w - 1 - x)) & 1:
-                    cy, cx = top + y, m.horiBearingX + x
-                    assert 0 <= cy < 16 and 0 <= cx < 16, (ch, cy, cx)
-                    rows[cy] |= 0x8000 >> cx
+        for r, y in ys:
+            for c, x in xs:
+                if sum(d for ex, lo, hi, d in edges if ex < x and lo < y < hi):
+                    rows[r] |= 1 << (cells - 1 - c)
         return rows
+
+    def centers(self, lo, hi, zero, cells):
+        """輪郭の範囲 lo〜hi から [(列, 点の中心)]。zero は 0 列目の点の中心。
+        点の数が偶数の字は、真ん中にそろえるために半分ずれているので、左 (上) に寄せる"""
+        n = max(0, round((hi - lo - self.DOT) / self.PITCH))
+        pitch = (hi - lo - self.DOT) / n if n else 0
+        first = lo + self.DOT / 2
+        # 幅いっぱいの半角の字は間隔が少し狭いので、字の真ん中で位置を決める
+        mid = (first + n * self.PITCH / 2 + (hi - lo - self.DOT - n * self.PITCH) / 2 - zero) / self.PITCH
+        col = math.ceil(mid - n / 2 - 0.5 - 0.1)
+        col = min(max(col, 0), cells - 1 - n)
+        return [(col + i, first + i * pitch) for i in range(n + 1)]
 
 
 # ======================================================================
@@ -466,42 +505,33 @@ def write_view(path, font, entries, columns, scale=4, per_row=8):
 # 命令
 
 def build(args):
-    k16 = read_bdf(os.path.join(args.shinonome, 'bdf', 'shnmk16.bdf'))
-    a16r = read_bdf(os.path.join(args.shinonome, 'bdf', 'shnm8x16r.bdf'))
-    a16a = read_bdf(os.path.join(args.shinonome, 'bdf', 'shnm8x16a.bdf'))
-    jf = JfBitmaps(args.jiskan16s)
+    src = DotGothic(args.dotgothic)
     font = Font16()
 
     # ---- 半角
     for code in list(range(0x20, 0x7f)) + list(range(0xa1, 0xe0)):
-        if code == 0x7c:
-            rows = a16a[0xa6]          # ¦
-        elif code == 0x7e:
-            rows = a16a[0x7e]          # ~
-        else:
-            rows = a16r[code]          # 5C は ¥
+        rows = src.get(key_char(('H', code)), 500)
+        if rows is None:
+            raise FontError('半角の字がありません: H%02X' % code)
         font.put(('H', code), rows)
 
     # ---- 全角
     count = collections.OrderedDict()
-    srcs = {}
+    srcs = set()
+    missing = []
     for ku in range(94):
         for ten in range(94):
-            jis = ((ku + 0x21) << 8) | (ten + 0x21)
-            rows = k16.get(jis)
-            src = 'shinonome'
+            key = ('K', ku, ten)
+            ch = key_char(key)
+            if not ch or 0xe000 <= ord(ch) < 0xf900:      # 割り当ての無い所と、外字
+                continue
+            rows = src.get(ch, 1000, box=ku == 7)
             if rows is None:
-                try:
-                    ch = jis_to_sjis(ku, ten).decode('cp932')
-                except UnicodeDecodeError:
-                    continue
-                rows = jf.get(ch)
-                src = 'jiskan16s'
-                if rows is None:
-                    continue
-            font.put(('K', ku, ten), rows)
-            srcs[('K', ku, ten)] = src
-            count.setdefault(ku + 1, collections.Counter())[src] += 1
+                missing.append(key)
+                continue
+            font.put(key, rows)
+            srcs.add(key)
+            count.setdefault(ku + 1, collections.Counter())['dotgothic16'] += 1
 
     # ---- 差し替え
     folder = None if args.no_override else (args.override or os.path.join(HERE, 'override'))
@@ -511,7 +541,7 @@ def build(args):
         if key[0] == 'K':
             c = count.setdefault(key[1] + 1, collections.Counter())
             if key in srcs:
-                c[srcs[key]] -= 1
+                c['dotgothic16'] -= 1
             c['override'] += 1
         else:
             n_ank += 1
@@ -520,13 +550,14 @@ def build(args):
     with open(args.out, 'wb') as f:
         f.write(font.b)
     for ku, c in sorted(count.items()):
-        print('ku %2d: shinonome %2d, jiskan16s %2d, override %2d' % (
-            ku, c['shinonome'], c['jiskan16s'], c['override']))
+        print('ku %2d: dotgothic16 %2d, override %2d' % (ku, c['dotgothic16'], c['override']))
     tot = collections.Counter()
     for c in count.values():
         tot.update(c)
-    print('total: shinonome %d, jiskan16s %d, override %d (+ half-width %d)' % (
-        tot['shinonome'], tot['jiskan16s'], tot['override'], n_ank))
+    print('total: dotgothic16 %d, override %d (+ half-width %d)' % (tot['dotgothic16'], tot['override'], n_ank))
+    missing = [k for k in missing if k not in ov]
+    if missing:
+        print('無い字 (アプリが端末のフォントで描く): ' + ', '.join(key_label(k) + ' ' + key_char(k) for k in missing))
     if folder:
         print('override: %s (%d 字)' % (folder, len(ov)))
     print('%s: %d bytes' % (args.out, len(font.b)))
@@ -554,8 +585,7 @@ def main():
     ap = argparse.ArgumentParser(description='font16.bin を作る・字のシートを書き出す')
     sub = ap.add_subparsers(dest='cmd', required=True)
     b = sub.add_parser('build', help='font16.bin を作る')
-    b.add_argument('shinonome', help='shinonome-0.9.11 を展開したフォルダ')
-    b.add_argument('jiskan16s', help='JF-Dot-jiskan16s.ttf')
+    b.add_argument('dotgothic', help='DotGothic16-Regular.ttf (Version 1.101)')
     b.add_argument('out', help='出力する font16.bin')
     g = b.add_mutually_exclusive_group()
     g.add_argument('--override', help='差し替えの PNG・CSV のフォルダ (既定はこのスクリプトの隣の override/)')

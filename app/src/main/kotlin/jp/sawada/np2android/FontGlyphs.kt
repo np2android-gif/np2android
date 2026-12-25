@@ -24,8 +24,8 @@ import java.util.Locale
  * [Np2Native.renderFontGlyphs] → [render] でここからもらう (port/androidfont.c)。PC-98 に無い文字の除外、
  * 78/83 JIS の入れ替え、内蔵の字の上書きは makepc98bmp が行う。
  *
- * 字の形は、assets の font16.bin (東雲フォントと JFドットJISKan16s の 16 ドットの字。作り方は
- * tools/font16/README.md) から取る。そこに無い字 (89〜92 区のまれな漢字など) だけ、端末のフォントで描く。
+ * 字の形は、assets の font16.bin (DotGothic16 の 16 ドットの字。作り方は
+ * tools/font16/README.md) から取る。そこに無い字があれば、端末のフォントで描く (今の font16.bin では 0 字)。
  *
  * 古い font.tmp (a22 までの「?」のものと、このアプリが前の版で作ったもの) は、起動のたびに [prepare] で
  * 調べて消し、エミュレータが起動するときに作り直させる。
@@ -35,10 +35,10 @@ object FontGlyphs {
     /**
      * font.tmp を作る仕組みの版。字の形を変えて作り直させたいときに上げる ([Settings.fontTmpVersion])。
      * 1: 端末のフォント (a23 の前のテスト版だけ)、2: 東雲フォント + JFドットJISKan16s、
-     * 3: 2 に手直しした字 (tools/font16/override/) を足したもの。font16.bin を変えたら上げ、
+     * 3: 2 に手直しした字を足したもの、4: DotGothic16。font16.bin を変えたら上げ、
      * tools/font16/versions.txt に版と font16.bin の SHA-256 を書く (ビルドのときに確認する)
      */
-    const val VERSION = 3
+    const val VERSION = 4
 
     private const val TAG = "np2font"
     private const val ASSET = "font16.bin"
@@ -192,7 +192,7 @@ object FontGlyphs {
     /**
      * font16.bin に無い全角の字を、端末のフォントで描いて out に入れる。描いた字の数を返す。
      * アンチエイリアスなしで描く (しきい値で切るやり方は、16 ドットでは細い線が消えるか、太りすぎた)。
-     * 上下は「国」の中心を 8 ドット目に合わせる (東雲の漢字も 1〜14 段で、中心が同じ)
+     * 上下は「国」の中心を 8 ドット目に合わせる (font16.bin の「国」も 1〜14 段で、中心が同じ)
      */
     private fun drawMissing(data: ByteArray, out: ByteArray): Int {
         val markBase = MAGIC.size + ANK_SIZE + KNJ_SIZE + ANK_MARK

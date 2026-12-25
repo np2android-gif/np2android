@@ -1,6 +1,6 @@
 /**
  * @file	androidfont.h
- * @brief	ANDROID-FONT: font.tmp を作るときに使う字の形 (Kotlin の FontGlyphs.kt が渡す東雲フォントなど)
+ * @brief	ANDROID-FONT: font.tmp を作るときに使う字の形 (Kotlin の FontGlyphs.kt が渡す DotGothic16 の字)
  */
 
 #pragma once
