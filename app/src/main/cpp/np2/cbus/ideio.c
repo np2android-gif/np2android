@@ -671,6 +671,15 @@ static void IOOUTCALL ideio_o64e(UINT port, REG8 dat) {
 			TRACEOUT(("ideio: set multiple mode"));
 			if (drv->device == IDETYPE_HDD) {
 				switch(drv->sc) {
+				case 1:		/* ANDROID-IDE: 1 セクタずつは、READ/WRITE MULTIPLE が無くても受け付ける。
+							   FreeBSD は IDENTIFY の語 47 が 0 でも 1 を送り、断るとディスクを登録しない */
+#if IDEIO_MULTIPLE_MAX > 0
+					drv->mulmode = 1;
+#endif
+					drv->status = IDESTAT_DRDY | IDESTAT_DSC;
+					drv->error = 0;
+					setintr(drv);
+					break;
 #if IDEIO_MULTIPLE_MAX > 0
 				case 2: case 4: case 8: case 16: case 32: case 64: case 128:
 					if (drv->sc <= IDEIO_MULTIPLE_MAX) {
