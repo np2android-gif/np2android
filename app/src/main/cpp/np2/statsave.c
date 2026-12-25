@@ -1667,6 +1667,7 @@ const SFENTRY	*tblterm;
 	/* ANDROID-CPU586: ステートに "CPU586" の節が無ければ (0.86-a58 まで)、設定に関係なく 486 */
 	CPU_MODE586 = 0;
 	CPU_TSCBASE = 0;
+	CPU_PORT043B = 0;
 #endif
 	CPU_RESET();
 	CPU_SETEXTSIZE((UINT32)pccore.extmem);

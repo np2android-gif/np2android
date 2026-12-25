@@ -357,13 +357,14 @@ extern I386FPU		i386fpu;
  */
 typedef struct {
 	UINT32	mode586;
-	UINT32	reserved;
+	UINT32	port043b;	/* I/O 43Bh (io/necio.c)。bit2 = 15〜16MB を RAM にする */
 	UINT64	tsc;
 } I386CPU586;
 
 extern I386CPU586	i386cpu586;
 
 #define	CPU_MODE586		i386cpu586.mode586
+#define	CPU_PORT043B	i386cpu586.port043b
 #define	CPU_TSCBASE		i386cpu586.tsc
 #define	CPU_TSC			(CPU_TSCBASE + (SINT32)(CPU_BASECLOCK - CPU_REMCLOCK))
 
@@ -717,6 +718,7 @@ do { \
 void ia32_init(void);
 void ia32_initreg(void);
 void ia32_setextsize(UINT32 size);
+void ia32_setextram16(BOOL ram);	/* ANDROID-CPU586 */
 #if defined(SUPPORT_CL_GD5430)
 void memp_update_extfastlimit(void);	/* ANDROID-WAB: cpumem.c */
 #endif

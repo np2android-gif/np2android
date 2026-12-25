@@ -77,6 +77,8 @@ FPU (SoftFloat 3e 版、CMake の NP2_FPU、/* ANDROID-FPU */)
     - CPUID はファミリ 5・モデル 2・ステップ 12 (Pentium P54C)、機能に TSC と CX8 を足す。RDMSR・WRMSR は TSC (10h)
       だけなので、MSR のビットは立てない。4MB ページ (PSE) なども無い。
     - TSC はエミュレータの CPU のクロックで進む (nevent_progress と CPU_BASECLOCK - CPU_REMCLOCK)。
+    - 586 のときだけ I/O 43Bh がある (io/necio.c)。bit2 で 15〜16MB を RAM にし、0:0401h を 120 にする。FreeBSD は
+      これが無いと 14MB までしか使わない。ウィンドウアクセラレータを使うときは、窓があるので RAM にできない。
     - 486 のとき、RDTSC は #UD にした (元は ia32_panic で、ゲストがリセットされた)。
     - ステートの "CPU586" の節は、586 で動いているときだけ書く。無いステートを読むと 486 で動く。
       586 のステートを前の版 (0.86-a58 まで) で読むと断られる。

@@ -121,6 +121,24 @@ ia32_setextsize(UINT32 size)
 #endif
 }
 
+/*
+ * ANDROID-CPU586: 15〜16MB (F00000h〜FFFFFFh) を拡張メモリにするか、今までどおりの窓 (PEGC・BIOS) にするか。
+ * 拡張メモリの大きさが同じだと ia32_setextsize は上限を変えないので、リセットとステートロードでも呼ぶ (necio_bind)
+ */
+void
+ia32_setextram16(BOOL ram)
+{
+
+	if (CPU_EXTMEM != NULL) {
+		CPU_EXTLIMIT16 = min(CPU_EXTMEMSIZE + 0x100000, (UINT32)((ram) ? 0x1000000 : 0xf00000));
+	}
+#if defined(SUPPORT_CL_GD5430)
+	memp_update_extfastlimit();
+#else
+	CPU_EXTFASTLIMIT16 = CPU_EXTLIMIT16;
+#endif
+}
+
 void
 ia32_setemm(UINT frame, UINT32 addr) {
 

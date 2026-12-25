@@ -407,6 +407,7 @@ void pccore_reset(void) {
 #if defined(CPUCORE_IA32)	/* ANDROID-CPU586 */
 	CPU_MODE586 = (np2cfg.cpu586) ? 1 : 0;
 	CPU_TSCBASE = 0;
+	CPU_PORT043B = 0;
 #endif
 	CPU_RESET();
 	CPU_SETEXTSIZE((UINT32)pccore.extmem);
