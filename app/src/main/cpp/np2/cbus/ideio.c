@@ -650,6 +650,14 @@ static void IOOUTCALL ideio_o64e(UINT port, REG8 dat) {
 				readsec(drv);
 				break;
 			}
+#else
+			/* ANDROID-IDE: C6h で 1 セクタと決めた後だけ、20h と同じに扱う (FreeBSD が使う) */
+			if ((drv->device == IDETYPE_HDD) && (drv->mulmode == 1)) {
+				drv->mulcnt = 0;
+				drv->multhr = 1;
+				readsec(drv);
+				break;
+			}
 #endif
 			cmdabort(drv);
 			break;
@@ -663,6 +671,14 @@ static void IOOUTCALL ideio_o64e(UINT port, REG8 dat) {
 				writesec(drv);
 				break;
 			}
+#else
+			/* ANDROID-IDE: C6h で 1 セクタと決めた後だけ、30h と同じに扱う (FreeBSD が使う) */
+			if ((drv->device == IDETYPE_HDD) && (drv->mulmode == 1)) {
+				drv->mulcnt = 0;
+				drv->multhr = 1;
+				writeinit(drv);
+				break;
+			}
 #endif
 			cmdabort(drv);
 			break;
@@ -673,9 +689,7 @@ static void IOOUTCALL ideio_o64e(UINT port, REG8 dat) {
 				switch(drv->sc) {
 				case 1:		/* ANDROID-IDE: 1 セクタずつは、READ/WRITE MULTIPLE が無くても受け付ける。
 							   FreeBSD は IDENTIFY の語 47 が 0 でも 1 を送り、断るとディスクを登録しない */
-#if IDEIO_MULTIPLE_MAX > 0
 					drv->mulmode = 1;
-#endif
 					drv->status = IDESTAT_DRDY | IDESTAT_DSC;
 					drv->error = 0;
 					setintr(drv);
