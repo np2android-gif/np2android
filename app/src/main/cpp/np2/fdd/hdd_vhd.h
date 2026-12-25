@@ -403,6 +403,22 @@ static BRESULT vpcvhd_dynamic_flush_bitmap(VPCVHDDYNAMIC *vhd)
 	return SUCCESS;
 }
 
+/*
+ * ANDROID-FLUSH: 新しい印を付けたビットマップを、fsync なしでファイルに書く (書き込みのたびに呼ぶので)。
+ * 書かないと、アプリが強制終了されたとき、データはあるのに印が無く、書いた所が 0 に見える。
+ * bitmap_dirty は残す。fsync 付きの書き出し (vpcvhd_dynamic_flush_bitmap) は今までどおり行う。
+ */
+static BRESULT vpcvhd_dynamic_store_bitmap(VPCVHDDYNAMIC *vhd)
+{
+	UINT64 block_pos;
+
+	block_pos = (UINT64)vhd->bat[vhd->bitmap_block] * VPCVHD_SECTOR_SIZE;
+	if (vpcvhd_write_at(vhd->fh, block_pos, vhd->bitmap,
+		vhd->bitmap_size) != SUCCESS)
+		return vpcvhd_dynamic_write_error(vhd);
+	return SUCCESS;
+}
+
 static void vpcvhd_dynamic_free(VPCVHDDYNAMIC *vhd)
 {
 	if (vhd == NULL)
@@ -567,10 +583,12 @@ static BRESULT vpcvhd_dynamic_read_bytes(VPCVHDDYNAMIC *vhd, UINT64 pos, UINT8 *
 static BRESULT vpcvhd_dynamic_write_bytes(VPCVHDDYNAMIC *vhd, UINT64 pos, const UINT8 *buf, UINT size)
 {
 	UINT8 zero_sector[VPCVHD_SECTOR_SIZE];
+	int bitmap_changed;
 
 	if (vhd->write_failed)
 		return FAILURE;
 	ZeroMemory(zero_sector, sizeof(zero_sector));
+	bitmap_changed = 0;
 	while (size != 0) {
 		UINT32 block;
 		UINT32 block_ofs;
@@ -598,6 +616,10 @@ static BRESULT vpcvhd_dynamic_write_bytes(VPCVHDDYNAMIC *vhd, UINT64 pos, const 
 				return FAILURE;
 		}
 		entry = vhd->bat[block];
+		if (vhd->bitmap_block != block) {
+			/* 別のブロックに移る。前のブロックの印は、下の読み込みが fsync 付きで書き出す */
+			bitmap_changed = 0;
+		}
 		if (vpcvhd_dynamic_load_bitmap(vhd, block) != SUCCESS)
 			return vpcvhd_dynamic_write_error(vhd);
 
@@ -623,12 +645,15 @@ static BRESULT vpcvhd_dynamic_write_bytes(VPCVHDDYNAMIC *vhd, UINT64 pos, const 
 		if (!sector_present) {
 			vhd->bitmap[bitmap_byte] |= mask;
 			vhd->bitmap_dirty = 1;
+			bitmap_changed = 1;
 		}
 
 		buf += chunk;
 		size -= chunk;
 		pos += chunk;
 	}
+	if (bitmap_changed)
+		return vpcvhd_dynamic_store_bitmap(vhd);
 	return SUCCESS;
 }
 
