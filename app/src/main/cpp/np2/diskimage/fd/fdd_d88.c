@@ -192,7 +192,7 @@ static void drvflush(FDDFILE fdd) {
 	D88TRK	trk;
 
 	trk = &d88trk;
-	if (trk->fdd == fdd && !fdd->protect) {
+	if (trk->fdd == fdd) {			/* 書き込み禁止でも捨てる。残すと、次に入れたディスクで前の中身が読まれる */
 		d88trk_flushdata(trk);
 		trk->fdd = NULL;
 	}
