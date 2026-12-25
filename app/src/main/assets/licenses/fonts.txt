@@ -3,7 +3,7 @@ DotGothic16 (Version 1.101) — 漢字・かな・英数字の 16 ドットの�
 https://github.com/fontworks-fonts/DotGothic16
 
 このアプリには TTF は入れず、TTF の輪郭から 16 ドットの点を取り出し、アプリ用の形にまとめたもの
-(font16.bin) を入れています。1 字 (Ё) は点を直しました (tools/font16/)。font16.bin は DotGothic16 の
+(font16.bin) を入れています。2 字 (Ё と半角の 0) は点を直しました (tools/font16/)。font16.bin は DotGothic16 の
 改変版にあたり、元と同じ SIL Open Font License 1.1 で配布します。元のライセンスの文をそのまま載せます:
 
 ----------------------------------------------------------------

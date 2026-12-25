@@ -50,7 +50,7 @@ FDD・HDD・CD-ROM のイメージの処理には **NP2kai** のコードを、W
 
 ### 漢字のフォント
 
-- 実機のフォント（FONT.ROM など）が無くても、DOS や Windows 2000 のテキスト画面に漢字が出ます。初めて起動したときに、アプリに入っている 16 ドットのフォント（[DotGothic16](https://github.com/fontworks-fonts/DotGothic16)。SIL Open Font License 1.1）から、作業フォルダに `font.tmp`（漢字 ROM の代わり）を作ります。NEC 特殊文字と NEC 選定 IBM 拡張文字を含めて、PC-98 で使う字がすべて入っています。飴・餅・しんにょうの字などは、JIS X 0213:2004 の例示字形です（作り方は [tools/font16/README.md](tools/font16/README.md)）。
+- 実機のフォント（FONT.ROM など）が無くても、DOS や Windows 2000 のテキスト画面に漢字が出ます。初めて起動したときに、アプリに入っている 16 ドットのフォント（[DotGothic16](https://github.com/fontworks-fonts/DotGothic16)。SIL Open Font License 1.1）から、作業フォルダに `font.tmp`（漢字 ROM の代わり）を作ります。NEC 特殊文字と NEC 選定 IBM 拡張文字を含めて、PC-98 で使う字がすべて入っています。飴・餅・しんにょうの字などは、JIS X 0213:2004 の例示字形です。半角の 0 には、O と見分けやすいように斜めの線を入れています（作り方は [tools/font16/README.md](tools/font16/README.md)）。
 - 字の形は実機の字とは違います。実機の字を使いたいときは、作業フォルダに `FONT.ROM`（または `FONT.BMP`）を置いてください。そちらが優先されます。
 - `font.tmp` を消すと、次に起動したときに作り直します。
 - v0.86-a22 までに作られた `font.tmp` は、漢字が「?」になっていました。v0.86-a23 に更新して最初に起動したときに、自動で作り直します（外から写した `font.tmp` はそのまま使います）。

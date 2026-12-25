@@ -31,7 +31,7 @@ Python 3 と fontTools・Pillow（`pip install fonttools pillow`）が要りま�
 python mkfont16.py build DotGothic16-Regular.ttf ../../app/src/main/assets/font16.bin
 ```
 
-区ごとに、DotGothic16 から入れた字と差し替えた字（override）の数を表示します。今の `override/` で作ると、DotGothic16 7,335 字・差し替え 1 字、半角 158 字、287,993 バイトで、SHA-256 は b6c7df863464f95e4beb89b55522ef8f38eb2d7db6a46145c642660b0b8d80a7 です（FontGlyphs.VERSION 4）。
+区ごとに、DotGothic16 から入れた字と差し替えた字（override）の数を表示します。今の `override/` で作ると、DotGothic16 7,335 字・全角の差し替え 1 字、半角 158 字（うち差し替え 1 字）、287,993 バイトで、SHA-256 は 2b82cab4ef5b448c9151b2ac490cdcf802abaf2f05ea41d95b6eab33e662200d です（FontGlyphs.VERSION 4）。
 
 ファイルの形は `mkfont16.py` の先頭に書いてあります。
 
@@ -62,3 +62,4 @@ python mkfont16.py build DotGothic16-Regular.ttf ../../app/src/main/assets/font1
 | ファイル | 字の数 | 中身 |
 | --- | --- | --- |
 | `dotgothic_fix` | 1 | Ё（7-07）。元の輪郭は上の点と「Е」の部分が半分ずれていて、そのままでは 16 段に置けないので、点を直した |
+| `zero_slash` | 1 | 半角の 0（H30）。英字の O と見分けやすいように、内側に斜めの線を足した。DotGothic16 にも斜線つきの 0 があるが、線が字の外へ出て隣の字とつながるので使わない。全角の０は元のまま |
