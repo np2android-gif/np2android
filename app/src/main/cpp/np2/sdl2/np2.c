@@ -330,6 +330,12 @@ int np2_main(int argc, char *argv[]) {
 
 	while(taskmng_isavail()) {
 		taskmng_rol();
+#if defined(__ANDROID__)	/* ANDROID-BGSTOP: レジュームを保存した後は、表に戻るまでゲストを動かさない (port/taskmng.c) */
+		if (taskmng_isbackground()) {
+			SDL_Delay(1);
+			continue;
+		}
+#endif
 #if defined(__ANDROID__)	/* ANDROID-HALT: ゲストが止まったかを確認する */
 		np2bridge_haltcheck();
 		np2bridge_keycheck();	/* ANDROID-KBD: SHIFT・CTRL・GRPH の状態が変わったら知らせる */

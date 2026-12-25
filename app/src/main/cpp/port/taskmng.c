@@ -37,6 +37,19 @@
 
 	BOOL	task_avail;
 
+/*
+ * ANDROID-BGSTOP: 裏に回ってレジュームを保存してから、表に戻るまでの印。
+ * SDL がスレッドを止めるのは SDL_APP_DIDENTERBACKGROUND を渡した後の SDL_PollEvent なので、保存してから
+ * 止まるまでにゲストが 1〜2 こま動く。そこでディスクに書くと、保存したレジュームとディスクが食い違う。
+ * 印が立っている間は、np2_main (sdl2/np2.c) がゲストを動かさない。
+ */
+static	BOOL	s_background;
+
+BOOL taskmng_isbackground(void) {
+
+	return(s_background);
+}
+
 #if !defined(NDEBUG)
 #include <android/log.h>
 #define	TOUCHLOG(...)	__android_log_print(ANDROID_LOG_DEBUG, "np2touch", __VA_ARGS__)
@@ -128,6 +141,7 @@ void taskmng_initialize(void) {
 
 	task_avail = TRUE;
 	taskmng_userexit = FALSE;
+	s_background = FALSE;
 	ZeroMemory(&s_touch, sizeof(s_touch));
 	mousemng_initialize();
 }
@@ -513,11 +527,18 @@ void taskmng_rol(void) {
 				 * D88 のトラックバッファは次のアクセスか取り出しまで書き戻されず、HDD も FILE* の
 				 * バッファに残っているので、ここで出してから SAF の fd を fsync する。
 				 */
+				s_background = TRUE;	/* ANDROID-BGSTOP: ここから表に戻るまで、ゲストを動かさない */
 				fddd88_flush();
 				sxsi_allflash();
 				np2_saveresume();
 				safio_syncall();
 				syncimages();
+				break;
+
+			case SDL_APP_WILLENTERFOREGROUND:
+			case SDL_APP_DIDENTERFOREGROUND:
+				/* ANDROID-BGSTOP: 裏と表を素早く繰り返しても、SDL は裏のイベント 1 つごとに、後で必ず表のイベントを送る */
+				s_background = FALSE;
 				break;
 
 			case SDL_QUIT:
