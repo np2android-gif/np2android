@@ -241,6 +241,8 @@ object SettingsDialog {
         val machine = Np2Native.machineCfg()
         var extMem = machine?.extMem ?: 0
         var multiple = machine?.multiple ?: 1
+        val cpu = Np2Native.cpuCfg()?.takeIf { it.supported }
+        var i586 = cpu?.i586 ?: false
         if (machine != null) {
             root.addView(TextView(context).apply {
                 setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Medium)
@@ -258,6 +260,9 @@ object SettingsDialog {
                 if (multiple != machine.runningMultiple) {
                     parts += context.getString(R.string.machine_clock_value,
                         machine.runningMultiple, mhz(machine.baseClock, machine.runningMultiple))
+                }
+                if (cpu != null && i586 != cpu.running586) {
+                    parts += context.getString(if (cpu.running586) R.string.cpu_586 else R.string.cpu_486)
                 }
                 pending.text = if (parts.isEmpty()) "" else context.getString(R.string.machine_pending, parts.joinToString("・"))
                 pending.visibility = if (parts.isEmpty()) View.GONE else View.VISIBLE
@@ -306,6 +311,23 @@ object SettingsDialog {
                 setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small)
                 text = context.getString(R.string.machine_clock_note)
             })
+            if (cpu != null) {
+                root.addView(Switch(context).apply {
+                    text = context.getString(R.string.cpu_586_switch)
+                    isChecked = i586
+                    gravity = Gravity.CENTER_VERTICAL
+                    setOnCheckedChangeListener { _, b ->
+                        i586 = b
+                        Np2Native.setCpuCfg(b)
+                        updatePending()
+                    }
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    .apply { topMargin = (12 * dp).toInt() })
+                root.addView(TextView(context).apply {
+                    setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small)
+                    text = context.getString(R.string.cpu_586_note)
+                })
+            }
             updatePending()
             root.addView(pending)
         }
@@ -542,6 +564,9 @@ object SettingsDialog {
                 val changed = (extMem != machine.extMem) || (multiple != machine.multiple)
                 val differs = (extMem != machine.runningExtMem) || (multiple != machine.runningMultiple)
                 if (changed && differs) parts += context.getString(R.string.settings_reset_machine)
+            }
+            if (cpu != null && i586 != cpu.i586 && i586 != cpu.running586) {
+                parts += context.getString(R.string.settings_reset_cpu)
             }
             if (sound != null && soundEdit != null && soundEdit.changedFrom(sound)) {
                 parts += context.getString(R.string.settings_reset_sound)

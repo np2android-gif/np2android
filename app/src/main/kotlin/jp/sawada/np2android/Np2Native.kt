@@ -147,6 +147,23 @@ object Np2Native {
 
     fun soundCfg(): SoundCfg? = getSoundCfg()?.takeIf { it.size >= 12 }?.let { SoundCfg(it) }
 
+    /** CPU の設定 (np2.cfg の USE_I586)。[CpuCfg] の順の配列を返す。UI スレッドから呼んでよい */
+    @JvmStatic external fun getCpuCfg(): IntArray?
+    /** 586 (Pentium) と名乗るかを np2.cfg に保存する。次のリセットで反映される */
+    @JvmStatic external fun setCpuCfg(i586: Boolean)
+
+    /** [getCpuCfg] の中身 */
+    class CpuCfg(a: IntArray) {
+        /** np2.cfg の値 (次のリセットで反映される) */
+        val i586 = a[0] != 0
+        /** 今動いている CPU (リセットかステートロードのときに決まる) */
+        val running586 = a[1] != 0
+        /** このビルドで使えるか (IA-32 版だけ) */
+        val supported = a[2] != 0
+    }
+
+    fun cpuCfg(): CpuCfg? = getCpuCfg()?.takeIf { it.size >= 3 }?.let { CpuCfg(it) }
+
     /**
      * 画面の設定 (np2.cfg の USEGD5430。NP21/W と同じ名前)。[ScreenCfg] の順の配列を返す。UI スレッドから呼んでよい
      */

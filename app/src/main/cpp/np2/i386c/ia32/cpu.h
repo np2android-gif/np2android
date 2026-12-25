@@ -350,6 +350,24 @@ typedef struct {
 extern I386FPU		i386fpu;
 #endif
 
+/*
+ * ANDROID-CPU586: 586 (Pentium) と名乗るかと、TSC (ステートの "CPU586")。
+ * mode586 はリセットのときに np2cfg.cpu586 から決める。0 なら今までどおり 486 と名乗り、RDTSC は #UD。
+ * tsc は nevent_progress で進める。今の値は CPU_TSC で読む
+ */
+typedef struct {
+	UINT32	mode586;
+	UINT32	port043b;	/* I/O 43Bh (io/necio.c)。bit2 = 15〜16MB を RAM にする */
+	UINT64	tsc;
+} I386CPU586;
+
+extern I386CPU586	i386cpu586;
+
+#define	CPU_MODE586		i386cpu586.mode586
+#define	CPU_PORT043B	i386cpu586.port043b
+#define	CPU_TSCBASE		i386cpu586.tsc
+#define	CPU_TSC			(CPU_TSCBASE + (SINT32)(CPU_BASECLOCK - CPU_REMCLOCK))
+
 #define	CPU_STATSAVE	i386core.s
 
 #define	CPU_ADRSMASK	i386core.s.cpu_stat.adrsmask
@@ -432,6 +450,13 @@ extern sigjmp_buf	exec_1step_jmpbuf;
 #else
 #define	CPU_FEATURES		(CPU_FEATURE_CMOV)
 #endif
+
+
+/* ANDROID-CPU586: 586 と名乗るときの版と機能 (Pentium P54C)。MSR は TSC だけなので、MSR のビットは立てない */
+#define	CPU_VERSION_486		((CPU_FAMILY << 8) | (CPU_MODEL << 4) | CPU_STEPPING)
+#define	CPU_VERSION_586		((5 << 8) | (2 << 4) | 12)
+#define	CPU_VERSION			((CPU_MODE586) ? CPU_VERSION_586 : CPU_VERSION_486)
+#define	CPU_FEATURES_586	(CPU_FEATURES|CPU_FEATURE_TSC|CPU_FEATURE_CX8)
 
 
 #define	CPU_REGS_BYTEL(n)	CPU_STATSAVE.cpu_regs.reg[(n)].b.l
@@ -693,6 +718,7 @@ do { \
 void ia32_init(void);
 void ia32_initreg(void);
 void ia32_setextsize(UINT32 size);
+void ia32_setextram16(BOOL ram);	/* ANDROID-CPU586 */
 #if defined(SUPPORT_CL_GD5430)
 void memp_update_extfastlimit(void);	/* ANDROID-WAB: cpumem.c */
 #endif

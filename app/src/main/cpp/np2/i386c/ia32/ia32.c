@@ -28,6 +28,7 @@
 #include "ia32.mcr"
 
 I386CORE	i386core;
+I386CPU586	i386cpu586;	/* ANDROID-CPU586: ステートの "CPU586" (cpu.h) */
 #if defined(USE_FPU) && defined(SUPPORT_FPU_SOFTFLOAT3)
 I386FPU		i386fpu;	/* ANDROID-FPU: ステートの "FPU" (cpu.h) */
 #endif
@@ -120,6 +121,24 @@ ia32_setextsize(UINT32 size)
 #endif
 #if defined(IA32_TLB_HOSTPTR)
 	tlb_drop_hostptr();	/* ANDROID-TLB: 拡張メモリの場所と大きさが変わることがある */
+#endif
+}
+
+/*
+ * ANDROID-CPU586: 15〜16MB (F00000h〜FFFFFFh) を拡張メモリにするか、今までどおりの窓 (PEGC・BIOS) にするか。
+ * 拡張メモリの大きさが同じだと ia32_setextsize は上限を変えないので、リセットとステートロードでも呼ぶ (necio_bind)
+ */
+void
+ia32_setextram16(BOOL ram)
+{
+
+	if (CPU_EXTMEM != NULL) {
+		CPU_EXTLIMIT16 = min(CPU_EXTMEMSIZE + 0x100000, (UINT32)((ram) ? 0x1000000 : 0xf00000));
+	}
+#if defined(SUPPORT_CL_GD5430)
+	memp_update_extfastlimit();
+#else
+	CPU_EXTFASTLIMIT16 = CPU_EXTLIMIT16;
 #endif
 }
 

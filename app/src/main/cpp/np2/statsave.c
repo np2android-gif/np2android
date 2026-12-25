@@ -1444,6 +1444,13 @@ const SFENTRY	*tblterm;
 			continue;
 		}
 #endif
+#if defined(CPUCORE_IA32)
+		/* ANDROID-CPU586: 486 で動いているなら節を書かない (今までの版と行き来できる) */
+		if ((tbl->arg1 == &i386cpu586) && (!CPU_MODE586)) {
+			tbl++;
+			continue;
+		}
+#endif
 		ret |= statflag_createsection(sffh, tbl);
 		switch(tbl->type) {
 			case STATFLAG_BIN:
@@ -1656,6 +1663,12 @@ const SFENTRY	*tblterm;
 	s_lgy98loaded = FALSE;		/* ANDROID-LAN */
 #endif
 
+#if defined(CPUCORE_IA32)
+	/* ANDROID-CPU586: ステートに "CPU586" の節が無ければ (0.86-a58 まで)、設定に関係なく 486 */
+	CPU_MODE586 = 0;
+	CPU_TSCBASE = 0;
+	CPU_PORT043B = 0;
+#endif
 	CPU_RESET();
 	CPU_SETEXTSIZE((UINT32)pccore.extmem);
 	nevent_allreset();

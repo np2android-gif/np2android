@@ -100,6 +100,7 @@ const OEMCHAR np2version[] = OEMTEXT(NP2VER_CORE);
 #if defined(SUPPORT_LGY98)
 				0, 0, 0, {0, 0, 0, 0, 0, 0},				/* ANDROID-LAN: uselgy98, lgy98io (0 = 10D0h), lgy98irq (0 = 6), lgy98mac (0 = Ç‹ÇæçÏÇ¡ÇƒÇ¢Ç»Ç¢) */
 #endif
+				0,											/* ANDROID-CPU586: cpu586 */
 				};
 
 	PCCORE	pccore = {	PCBASECLOCK25, PCBASEMULTIPLE,
@@ -403,6 +404,11 @@ void pccore_reset(void) {
 	pccore_set(&np2cfg);
 	nevent_allreset();
 
+#if defined(CPUCORE_IA32)	/* ANDROID-CPU586 */
+	CPU_MODE586 = (np2cfg.cpu586) ? 1 : 0;
+	CPU_TSCBASE = 0;
+	CPU_PORT043B = 0;
+#endif
 	CPU_RESET();
 	CPU_SETEXTSIZE((UINT32)pccore.extmem);
 

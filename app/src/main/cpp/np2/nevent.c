@@ -74,6 +74,9 @@ void nevent_progress(void)
 	NEVENTITEM item;
 
 	CPU_CLOCK += CPU_BASECLOCK;
+#if defined(CPUCORE_IA32)	/* ANDROID-CPU586 */
+	CPU_TSCBASE += CPU_BASECLOCK;
+#endif
 	nEvents = 0;
 	nextbase = NEVENT_MAXCLOCK;
 	for (i = 0; i < g_nevent.readyevents; i++)
