@@ -108,17 +108,23 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved)
 /*
  * NewStringUTF は (modified) UTF-8 として不正なバイト列を渡すと CheckJNI で abort する。
  * ファイル名やステート情報に SJIS 等が混ざっても落ちないよう、1〜3 バイトの正しい並びだけ通し
- * それ以外は '?' に置き換える。
+ * それ以外は '?' に置き換える。出る長さは元の長さを超えない。
+ * メモリが取れないときは NULL を返す (呼び出し側は NULL を「文字列なし」として扱う)。
  */
 static jstring newstring(JNIEnv *env, const char *src)
 {
-	char buf[1024];
+	char *buf;
+	jstring ret;
 	const unsigned char *p = (const unsigned char *)src;
 	size_t n = 0;
 	int len;
 	int i;
 
-	while ((*p != '\0') && (n + 4 < sizeof(buf))) {
+	buf = (char *)SDL_malloc(SDL_strlen(src) + 1);
+	if (buf == NULL) {
+		return NULL;
+	}
+	while (*p != '\0') {
 		if (*p < 0x80) {
 			len = 1;
 		}
@@ -147,7 +153,9 @@ static jstring newstring(JNIEnv *env, const char *src)
 		p += len;
 	}
 	buf[n] = '\0';
-	return (*env)->NewStringUTF(env, buf);
+	ret = (*env)->NewStringUTF(env, buf);
+	SDL_free(buf);
+	return ret;
 }
 
 static void notify(int type, int a, int b, const char *text)
