@@ -82,10 +82,14 @@ static void sxsi_disconnect(SXSIDEV sxsi) {
 
 	if (sxsi) {
 		locked = cdlock(sxsi);
-		if (sxsi->flag & SXSIFLAG_FILEOPENED) {
 #if defined(SUPPORT_IDEIO)
+		/* ANDROID-CDDA: 裏に回るとファイルだけ先に閉じる (sxsi_allflash)。その後の入れ替えでも知らせる。
+		   READY でないと ideio_notify は何もしないので、flag を消す前に呼ぶ */
+		if (sxsi->flag & SXSIFLAG_READY) {
 			ideio_notify(sxsi->drv, 0);
+		}
 #endif
+		if (sxsi->flag & SXSIFLAG_FILEOPENED) {
 			(*sxsi->close)(sxsi);
 		}
 		if (sxsi->flag & SXSIFLAG_READY) {
