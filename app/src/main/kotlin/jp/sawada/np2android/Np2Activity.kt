@@ -627,7 +627,8 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
 
     private fun safeArea(): SafeArea {
         val insets = window.decorView.rootWindowInsets ?: return SafeArea(0, 0, 0, 0)
-        val cutout = insets.displayCutout
+        // 切り欠きの情報は Android 9 から。それより前で読むと NoSuchMethodError で落ちる
+        val cutout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) insets.displayCutout else null
         fun radius(pos: Int): Int =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) insets.getRoundedCorner(pos)?.radius ?: 0 else 0
         val tl = radius(RoundedCorner.POSITION_TOP_LEFT)
