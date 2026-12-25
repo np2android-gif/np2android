@@ -17,6 +17,8 @@ set(PORT ${CMAKE_CURRENT_SOURCE_DIR}/port)
 
 # CPU コア: OFF = i286c (0.86 の Android テンプレートと同じ), ON = IA-32
 option(NP2_IA32 "Use IA-32 CPU core" OFF)
+option(NP2_TLB_HOSTPTR "ANDROID-TLB: Read and write ordinary RAM directly on a TLB hit (IA-32 only)" ON)
+option(NP2_TLB_VERIFY "ANDROID-TLB: Test build. Check every direct access against the original lookup (slow)" OFF)
 option(NP2_FPU "ANDROID-FPU: Use the SoftFloat 3e x87 FPU from NP2kai (IA-32 only)" OFF)
 
 file(GLOB NP2_SOURCES CONFIGURE_DEPENDS
@@ -88,6 +90,13 @@ if(NP2_IA32)
     # IA32_REBOOT_ON_PANIC: ia32_panic (トリプルフォルトなど) でアプリを終了せずにリセットする
     # (np2kai と同じ定義。Android 向けの処理は interface.c の ANDROID-CPU)
     set(NP2_CPU_DEFINES CPUCORE_IA32 IA32_REBOOT_ON_PANIC)
+    # ANDROID-TLB: TLB に RAM の場所を覚えさせる近道 (i386c/README-ANDROID.txt)。OFF にすると元の読み書きに戻る
+    if(NP2_TLB_HOSTPTR)
+        list(APPEND NP2_CPU_DEFINES IA32_TLB_HOSTPTR)
+        if(NP2_TLB_VERIFY)
+            list(APPEND NP2_CPU_DEFINES IA32_TLB_HOSTPTR_VERIFY)
+        endif()
+    endif()
     # ANDROID-FPU: NP2_FPU=ON で NP2kai の SoftFloat 3e 版 FPU を入れる (486DX を名乗る)。
     # OFF なら今までどおり fpdummy.c だけ (486SX)。D8h〜DFh は起動時に fpu_initialize が差し替える
     if(NP2_FPU)

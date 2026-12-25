@@ -77,3 +77,19 @@ FPU (SoftFloat 3e 版、CMake の NP2_FPU、/* ANDROID-FPU */)
       起きない。
     - FPU 有りでは MOV CR0 で EM が常に 0 になる (xnp2 の元のまま)。
     - CPUID の CMOV のビットが立っている (xnp2 の元のまま。486 には無い命令)。
+
+メモリの読み書きの近道 (CMake の NP2_TLB_HOSTPTR、既定 ON、/* ANDROID-TLB */)
+  ページングが有効なとき (Windows など)、読み書きのたびに TLB を引く関数と、番地の種類を調べる関数 (memp_*) を
+  通っていた。TLB の項目に、ページが普通の RAM ならホスト側の場所 (host) も覚えさせ、TLB に当たったときは
+  関数を呼ばずに直接読み書きする (ia32/paging.h の tlb_hostptr)。命令の読み込み (cpu_codefetch*) も同じ。
+  TLB の大きさ・入れ替え・消し方と、CPU のクロックの数え方は変えていない。
+    - 近道を使うのは 8・16・32 ビットの読み書きと、読んで書く命令。64・80 ビット (FPU) とページをまたぐものは元のまま。
+    - 場所を覚えるのは、A20 がオンで、物理アドレスが 0〜9FFFFh か、拡張メモリの近道の上限
+      (CPU_EXTFASTLIMIT16・CPU_EXTFASTLIMIT) の下のページだけ。VRAM・EMS・ROM・PEGC・ウィンドウアクセラレータの窓は
+      覚えない。
+    - 覚えた場所を忘れさせるのは、A20 の切り替え (CPU_A20EN・ia32a20enable)、拡張メモリの確保 (ia32_setextsize)、
+      窓と上限の変更 (memp_update_extfastlimit)。tlb_drop_hostptr を呼ぶ。TLB そのものは消さない。
+      RAM の割り当てを変える処理を足すときは、ここに足すこと。リセットとステートのロードは tlb_init で全部消える。
+    - 場所はステートに入らない。ステートの形式は変わらない。
+  ページングが無効なとき (多くの MS-DOS) は、元の読み書きのまま。
+  テスト用: NP2_TLB_VERIFY=ON で、近道のたびに元の引き方と比べ、違いを logcat の np2tlb に出す (とても遅い)。

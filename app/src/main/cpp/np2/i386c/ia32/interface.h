@@ -45,7 +45,11 @@
 
 #define CPU_isEI		(CPU_FLAG & I_FLAG)
 #define CPU_isDI		(!CPU_isEI)
+#if defined(IA32_TLB_HOSTPTR)	/* ANDROID-TLB: the physical address changes, so forget the host pointers */
+#define	CPU_A20EN(en)		do { CPU_ADRSMASK = (en)?0xffffffff:0x000fffff; tlb_drop_hostptr(); } while (0)
+#else
 #define	CPU_A20EN(en)		CPU_ADRSMASK = (en)?0xffffffff:0x000fffff;
+#endif
 
 #define CPU_INITIALIZE()		i386c_initialize()
 #define	CPU_DEINITIALIZE()

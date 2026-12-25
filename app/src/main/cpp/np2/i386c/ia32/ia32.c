@@ -118,6 +118,9 @@ ia32_setextsize(UINT32 size)
 	CPU_EXTFASTLIMIT16 = CPU_EXTLIMIT16;
 	CPU_EXTFASTLIMIT = CPU_EXTLIMIT;
 #endif
+#if defined(IA32_TLB_HOSTPTR)
+	tlb_drop_hostptr();	/* ANDROID-TLB: 拡張メモリの場所と大きさが変わることがある */
+#endif
 }
 
 void

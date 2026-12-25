@@ -345,6 +345,12 @@ exc:
 /*
  * code fetch
  */
+#if defined(IA32_TLB_HOSTPTR)	/* ANDROID-TLB: the inline versions in paging.h fall back to these */
+#define	cpu_codefetch	cpu_codefetch_slow
+#define	cpu_codefetch_w	cpu_codefetch_w_slow
+#define	cpu_codefetch_d	cpu_codefetch_d_slow
+#endif
+
 UINT8 MEMCALL
 cpu_codefetch(UINT32 offset)
 {
@@ -402,6 +408,12 @@ cpu_codefetch_d(UINT32 offset)
 	EXCEPTION(GP_EXCEPTION, 0);
 	return 0;	/* compiler happy */
 }
+
+#if defined(IA32_TLB_HOSTPTR)
+#undef	cpu_codefetch
+#undef	cpu_codefetch_w
+#undef	cpu_codefetch_d
+#endif
 
 /*
  * additional physical address memory access functions

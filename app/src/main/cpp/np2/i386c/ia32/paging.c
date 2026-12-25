@@ -26,6 +26,12 @@
 #include "compiler.h"
 #include "cpu.h"
 #include "ia32.mcr"
+#if defined(IA32_TLB_HOSTPTR)	/* ANDROID-TLB */
+#include "cpumem.h"
+#if defined(IA32_TLB_HOSTPTR_VERIFY)
+#include <android/log.h>
+#endif
+#endif
 
 /*
  * ページフォルト例外
@@ -108,7 +114,7 @@
  * +-----+-----------+-----+-----+---+
  */
 #if !defined(USE_PAGE_ACCESS_TABLE)
-#define	page_access	0xd0ddd0ff
+#define	page_access	CPU_PAGE_ACCESS_BITS
 #else	/* USE_PAGE_ACCESS_TABLE */
 static const UINT8 page_access_bit[32] = {
 	1,	/* CR0: n, CPL: s, PTE: s, PTE: r, ope: r */
@@ -180,17 +186,6 @@ static const UINT8 page_access_bit[32] = {
  * +- CR3(物理アドレス)
  */
 
-/* TLB */
-struct tlb_entry {
-	UINT32	tag;	/* linear address */
-#define	TLB_ENTRY_TAG_VALID		(1 << 0)
-/*	pde & pte & CPU_PTE_WRITABLE	(1 << 1)	*/
-/*	pde & pte & CPU_PTE_USER_MODE	(1 << 2)	*/
-#define	TLB_ENTRY_TAG_DIRTY		CPU_PTE_DIRTY		/* (1 << 6) */
-#define	TLB_ENTRY_TAG_GLOBAL		CPU_PTE_GLOBAL_PAGE	/* (1 << 8) */
-#define	TLB_ENTRY_TAG_MAX_SHIFT		12
-	UINT32	paddr;	/* physical address */
-};
 static void MEMCALL tlb_update(UINT32 laddr, UINT entry, int ucrw);
 
 /* paging */
@@ -787,15 +782,79 @@ do { \
 	(ep)->tag |= (bit) & (CPU_PTE_WRITABLE|CPU_PTE_USER_MODE); \
 } while (/*CONSTCOND*/ 0)
 
-#define	NTLB		2	/* 0: DTLB, 1: ITLB */
-#define	NENTRY		(1 << 6)
-#define	TLB_ENTRY_SHIFT	12
-#define	TLB_ENTRY_MASK	(NENTRY - 1)
+#if defined(IA32_TLB_HOSTPTR)
+tlb_t ia32_tlb[NTLB];	/* ANDROID-TLB: paging.h の tlb_hostptr から見る */
+#define	tlb	ia32_tlb
 
-typedef struct {
-	struct tlb_entry entry[NENTRY];
-} tlb_t;
+/*
+ * ANDROID-TLB: 物理アドレスのページが、いつも同じ場所の普通の RAM なら、その場所を返す。
+ * memp_read8・memp_write8 (cpumem.c) が関数の表やウィンドウアクセラレータの窓を通らずに読み書きする範囲と同じ。
+ * 0xA0000〜0x10FFFF (VRAM・EMS・ROM など) は切り替わるので入れない。A20 がオフの間は、番地が変わるので使わない
+ */
+static UINT8 * MEMCALL
+tlb_ram_page(UINT32 paddr)
+{
+
+	if (CPU_ADRSMASK != 0xffffffff)
+		return NULL;
+	if (paddr < 0xa0000)
+		return mem + paddr;
+	if (paddr < USE_HIMEM)
+		return NULL;
+	if (paddr < 0x01000000)
+		return (paddr + CPU_PAGE_SIZE <= CPU_EXTFASTLIMIT16) ? (CPU_EXTMEMBASE + paddr) : NULL;
+	if ((paddr < CPU_EXTFASTLIMIT) && (CPU_PAGE_SIZE <= CPU_EXTFASTLIMIT - paddr))
+		return CPU_EXTMEMBASE + paddr;
+	return NULL;
+}
+
+/*
+ * ANDROID-TLB: 覚えた場所だけを忘れる。TLB の中身 (ゲストから見える変換) は変えない。
+ * A20 の切り替え、拡張メモリの確保のやり直し、ウィンドウアクセラレータの窓の変更のときに呼ぶ
+ */
+void
+tlb_drop_hostptr(void)
+{
+	int i;
+	int n;
+
+	for (n = 0; n < NTLB; n++) {
+		for (i = 0; i < NENTRY; i++) {
+			tlb[n].entry[i].host = NULL;
+		}
+	}
+}
+
+#if defined(IA32_TLB_HOSTPTR_VERIFY)
+/*
+ * ANDROID-TLB: テスト用。近道が返した場所を、元の tlb_lookup と今のメモリの割り当てから求めた場所と比べる。
+ * 違ったら、最初の 20 回だけ記録する。約 1 億回ごとに、比べた回数と違った回数を記録する
+ */
+void MEMCALL
+tlb_verify_hostptr(UINT32 laddr, int ucrw, const UINT8 *ptr)
+{
+	static UINT64 count;
+	static UINT64 ng;
+	const struct tlb_entry *ep;
+	const UINT8 *page;
+
+	ep = tlb_lookup(laddr, ucrw);
+	page = (ep != NULL) ? tlb_ram_page(ep->paddr) : NULL;
+	if ((page == NULL) || (page + (laddr & CPU_PAGE_MASK) != ptr)) {
+		if (++ng <= 20) {
+			__android_log_print(ANDROID_LOG_ERROR, "np2tlb", "NG laddr=%08x ucrw=%x paddr=%08x",
+			    laddr, ucrw, (ep != NULL) ? ep->paddr : 0xffffffff);
+		}
+	}
+	if (!(++count & 0x7ffffff)) {
+		__android_log_print(ANDROID_LOG_INFO, "np2tlb", "checked=%llu ng=%llu",
+		    (unsigned long long)count, (unsigned long long)ng);
+	}
+}
+#endif
+#else
 static tlb_t tlb[NTLB];
+#endif
 
 void
 tlb_init(void)
@@ -892,4 +951,7 @@ tlb_update(UINT32 laddr, UINT entry, int bit)
 	TLB_SET_TAG_ADDR(ep, laddr);
 	TLB_SET_TAG_FLAGS(ep, entry, bit);
 	ep->paddr = entry & CPU_PTE_BASEADDR_MASK;
+#if defined(IA32_TLB_HOSTPTR)
+	ep->host = tlb_ram_page(ep->paddr);	/* ANDROID-TLB */
+#endif
 }

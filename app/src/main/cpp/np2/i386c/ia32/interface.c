@@ -113,6 +113,9 @@ ia32a20enable(BOOL enable)
 {
 
 	CPU_ADRSMASK = (enable)?0xffffffff:0x00ffffff;
+#if defined(IA32_TLB_HOSTPTR)
+	tlb_drop_hostptr();	/* ANDROID-TLB */
+#endif
 }
 
 void

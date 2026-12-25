@@ -371,6 +371,9 @@ void memp_update_extfastlimit(void) {
 	}
 	CPU_EXTFASTLIMIT16 = limit16;
 	CPU_EXTFASTLIMIT = limit4g;
+#if defined(IA32_TLB_HOSTPTR)
+	tlb_drop_hostptr();		/* ANDROID-TLB: 窓が動いたので、覚えた場所を忘れる */
+#endif
 }
 
 void MEMCALL memp_mmio_range_add(UINT32 address, UINT32 leng) {

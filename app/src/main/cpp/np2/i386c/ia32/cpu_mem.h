@@ -70,9 +70,15 @@ UINT32 MEMCALL cpu_vmemory_RMW_d(int idx, UINT32 offset, UINT32 (CPUCALL *func)(
 /*
  * code fetch
  */
+#if defined(IA32_TLB_HOSTPTR)	/* ANDROID-TLB: cpu_codefetch* are inline functions in paging.h */
+UINT8 MEMCALL cpu_codefetch_slow(UINT32 offset);
+UINT16 MEMCALL cpu_codefetch_w_slow(UINT32 offset);
+UINT32 MEMCALL cpu_codefetch_d_slow(UINT32 offset);
+#else
 UINT8 MEMCALL cpu_codefetch(UINT32 offset);
 UINT16 MEMCALL cpu_codefetch_w(UINT32 offset);
 UINT32 MEMCALL cpu_codefetch_d(UINT32 offset);
+#endif
 
 /*
  * additional physical address function
