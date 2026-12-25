@@ -220,27 +220,50 @@ BRESULT fdd_read_dcp(FDDFILE fdd) {
 	return(SUCCESS);
 }
 
+//	E5hで埋める(新規トラックの初期値。存在しないトラックを読んだときと同じ)
+static BRESULT filltrack_dcp(FILEH hdl, UINT32 pos, UINT32 length) {
+
+	UINT8	tmp[0x0400];
+	UINT	size;
+
+	FillMemory(tmp, sizeof(tmp), 0xe5);
+	if (file_seek(hdl, (FILEPOS)pos, FSEEK_SET) != (FILEPOS)pos) {
+		return(FAILURE);
+	}
+	while(length) {
+		size = (length < sizeof(tmp)) ? (UINT)length : (UINT)sizeof(tmp);
+		if (file_write(hdl, tmp, size) != size) {
+			return(FAILURE);
+		}
+		length -= size;
+	}
+	return((file_flush(hdl) == 0) ? SUCCESS : FAILURE);
+}
+
 BRESULT makenewtrack_dcp(FDDFILE fdd) {
 
 #if 1
 	FILEH	hdl;
-//	UINT	curtrack;
 	UINT	newtrack;
 
+	UINT32	fulltrack;
 	UINT32	tracksize;
 	UINT32	length;
 	UINT	size;
-	UINT	rsize;
-//	int		t;
 	UINT8	tmp[0x0400];
-//	UINT32	cur;
 
-	int		i;
+	UINT	i;
 	UINT32	ptr;
+	UINT32	end;
 	UINT32	fdsize;
 
 	if (fdd->protect) {
 		fddlasterror = 0x70;
+		return(FAILURE);
+	}
+	newtrack = (fdc.treg[fdc.us] << 1) + fdc.hd;
+	if (newtrack >= DCP_TRACKMAX) {
+		fddlasterror = 0xc0;
 		return(FAILURE);
 	}
 
@@ -252,58 +275,72 @@ BRESULT makenewtrack_dcp(FDDFILE fdd) {
 
 	fdsize = (UINT32)file_getsize(hdl);
 
-	newtrack = (fdc.treg[fdc.us] << 1) + fdc.hd;
-	tracksize = fdd->inf.xdf.sectors * (128 << fdd->inf.xdf.n);
+	fulltrack = fdd->inf.xdf.sectors * (128 << fdd->inf.xdf.n);
+	tracksize = fulltrack;
 	if (fdd->inf.dcp.head.mediatype == DCP_DISK_2HD_BAS && newtrack == 0) {
 		tracksize /= 2;
 	}
-	//	ずらし始めるオフセット取得
-	ptr = 0;
-	for (i = newtrack; i < DCP_TRACKMAX; i++) {
+	//	新しいトラックの位置(ptr)と、今あるトラックの終わり(end)を、オフセットの表から求める
+	ptr = DCP_HEADERSIZE;
+	end = DCP_HEADERSIZE;
+	for (i = 0; i < DCP_TRACKMAX; i++) {
 		if (fdd->inf.dcp.ptr[i] != 0) {
-			ptr = fdd->inf.dcp.ptr[i];
-			break;
-		}
-	}
-	if (ptr != 0) {
-//		ptr += fdd->inf.xdf.headersize;
-		length = fdsize - ptr;
-
-		while(length) {
-			if (length >= (long)(sizeof(tmp))) {
-				size = sizeof(tmp);
+			end = fdd->inf.dcp.ptr[i];
+			if (fdd->inf.dcp.head.mediatype == DCP_DISK_2HD_BAS && i == 0) {
+				end += fulltrack / 2;
 			}
 			else {
-				size = length;
+				end += fulltrack;
 			}
+			if (i < newtrack) {
+				ptr = end;
+			}
+		}
+	}
+	if (end < fdsize) {
+		end = fdsize;
+	}
+
+	//	先に末尾へ1トラック分足す。容量が足りなければ、今の中身に触れる前にここで失敗する
+	if (filltrack_dcp(hdl, end, tracksize) != SUCCESS) {
+		file_setsize(hdl, fdsize);
+		goto mntd_err;
+	}
+	//	新しいトラックより後ろを、終わりの方から1トラック分ずらす
+	length = end - ptr;
+	if (length) {
+		while(length) {
+			size = (length < sizeof(tmp)) ? (UINT)length : (UINT)sizeof(tmp);
 			length -= size;
-			file_seek(hdl, (FILEPOS)ptr + length, 0);
-			rsize = file_read(hdl, tmp, size);
-			file_seek(hdl, (FILEPOS)ptr + length + tracksize, 0);
-			file_write(hdl, tmp, rsize);
-		}
-
-		//	各トラックのオフセット再計算
-		fdd->inf.dcp.ptr[newtrack] = ptr;
-		ptr += tracksize;
-		for (i = newtrack+1; i < DCP_TRACKMAX; i++) {
-			if (fdd->inf.dcp.ptr[i] != 0) {
-				fdd->inf.dcp.ptr[i] = ptr;
-				ptr += tracksize;
+			if ((file_seek(hdl, (FILEPOS)ptr + length, FSEEK_SET) != (FILEPOS)ptr + length) ||
+				(file_read(hdl, tmp, size) != size) ||
+				(file_seek(hdl, (FILEPOS)ptr + length + tracksize, FSEEK_SET) != (FILEPOS)ptr + length + tracksize) ||
+				(file_write(hdl, tmp, size) != size)) {
+				goto mntd_err;
 			}
 		}
-	}
-	else {
-		if (newtrack >= DCP_TRACKMAX) {
-			file_close(hdl);
-			return(FAILURE);
+		if (filltrack_dcp(hdl, ptr, tracksize) != SUCCESS) {
+			goto mntd_err;
 		}
-		fdd->inf.dcp.ptr[newtrack] = fdsize;
+	}
+	if (file_close(hdl) != 0) {
+		fddlasterror = 0xc0;
+		return(FAILURE);
 	}
 
-	file_close(hdl);
-
+	//	書けたので、各トラックのオフセットを変える
+	fdd->inf.dcp.ptr[newtrack] = ptr;
+	for (i = newtrack+1; i < DCP_TRACKMAX; i++) {
+		if (fdd->inf.dcp.ptr[i] != 0) {
+			fdd->inf.dcp.ptr[i] += tracksize;
+		}
+	}
 	return(SUCCESS);
+
+mntd_err:
+	file_close(hdl);
+	fddlasterror = 0xc0;
+	return(FAILURE);
 #else
 	return(FAILURE);
 #endif
