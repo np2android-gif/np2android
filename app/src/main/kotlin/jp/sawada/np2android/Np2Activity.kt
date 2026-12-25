@@ -271,13 +271,24 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
                 .setTitle("同じ名前のファイルがあります")
                 .setMessage("$name はすでに取り込まれています。\n" +
                         "上書きすると、取り込み済みのイメージに保存された変更は失われます。")
-                .setPositiveButton("上書きする") { _, _ -> copyAndInsert(uri, dest, target) }
+                .setPositiveButton("上書きする") { _, _ ->
+                    if (DiskImages.isInUse(dest)) showOverwriteInUse(dest) else copyAndInsert(uri, dest, target)
+                }
                 .setNeutralButton("既存のものを使う") { _, _ -> menu.insert(target, dest) }
                 .setNegativeButton("キャンセル", null)
                 .show()
         } else {
             copyAndInsert(uri, dest, target)
         }
+    }
+
+    /** 使用中のイメージは上書きできないことを知らせる (差し替えると、開いているドライブの書き込みで壊れる) */
+    private fun showOverwriteInUse(dest: File) {
+        dialog()
+            .setTitle(R.string.disk_in_use_title)
+            .setMessage(getString(R.string.disk_overwrite_in_use, dest.name))
+            .setPositiveButton(R.string.ok, null)
+            .show()
     }
 
     private fun copyAndInsert(uri: Uri, dest: File, target: Np2Menu.DiskTarget) {
@@ -309,6 +320,8 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
                 progress.dismiss()
                 if (error == null) {
                     menu.insert(target, dest)
+                } else if (error is DiskImages.InUseException) {
+                    showOverwriteInUse(dest)
                 } else {
                     menu.toast("取り込みに失敗しました: ${error.message}")
                 }

@@ -61,8 +61,26 @@ object DiskImages {
         name.replace(Regex("""[/\\:*?"<>|\u0000-\u001f]"""), "_").trim().ifEmpty { "disk" }
 
     /**
+     * [file] をエミュレータが使用中 (またはリセットの後に使う) か。直接開いたものは仮想パスなので、実体のパスでも比べる
+     * (作業フォルダのファイルを「端末のファイルを直接開く」で入れることもできる)。
+     * 共有ストレージは大文字と小文字を区別しない (「dos.nhd」と「DOS.NHD」は同じファイル) ので、区別せずに比べる。
+     * 区別するストレージでは別のファイルでも断ることがあるが、壊れない側なのでよい
+     */
+    fun isInUse(file: File): Boolean {
+        val real = DiskImageSource.realPathOfDisk(file.path)
+        return Np2Native.getDisksInUse().orEmpty().filterNotNull()
+            .any {
+                it.equals(file.path, ignoreCase = true) ||
+                        (real != null && DiskImageSource.realPathOfDisk(it).equals(real, ignoreCase = true))
+            }
+    }
+
+    /** 上書きする先が使用中なので、差し替えなかった */
+    class InUseException(file: File) : Exception("in use: ${file.name}")
+
+    /**
      * [uri] の内容を [dest] にコピーする (呼び出し側でワーカースレッドから呼ぶこと)。
-     * 途中で失敗したら中途半端なファイルを残さない。
+     * 途中で失敗したら中途半端なファイルを残さない。差し替える直前に [dest] が使用中なら、[InUseException] で止める。
      */
     fun copy(context: Context, uri: Uri, dest: File, onProgress: (Long) -> Unit) {
         val tmp = File(dest.parentFile, dest.name + ".part")
@@ -81,7 +99,10 @@ object DiskImages {
                     }
                 }
             }
-            if (dest.exists()) dest.delete()
+            if (dest.exists()) {
+                if (isInUse(dest)) throw InUseException(dest)
+                dest.delete()
+            }
             if (!tmp.renameTo(dest)) error("rename failed: $dest")
         } finally {
             tmp.delete()

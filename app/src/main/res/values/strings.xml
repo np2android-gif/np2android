@@ -33,6 +33,7 @@
     <string name="disk_hdd_unavailable">%2$s に設定されている %1$s は SD カードなどにあり、今は開けません。%2$s は未接続として動いています。\nSD カードなどをつないでから、アプリを開き直すか、メニューの履歴から入れ直してください。</string>
     <string name="disk_in_use_title">このイメージは使用中です</string>
     <string name="disk_in_use_message">%1$s は %2$s で使用中です。\n同じイメージを2つのドライブで使うとイメージが壊れるため、%3$s には入れられません。</string>
+    <string name="disk_overwrite_in_use">%1$s は使用中です。取り出してから、もう一度取り込んでください。HDD は、外した後にリセットが必要です。</string>
     <string name="disk_mount_failed_title">ディスクイメージを使えません</string>
     <string name="disk_mount_failed">%1$s を %2$s に入れられませんでした。\n対応していない形式か、イメージのサイズや中身が壊れている可能性があります。</string>
     <string name="disk_hdd_failed">%2$s に設定されている %1$s を開けませんでした。%2$s は未接続として起動しています。\n対応していない形式か、イメージが壊れている・見つからない可能性があります。メニューから設定し直してください。</string>
