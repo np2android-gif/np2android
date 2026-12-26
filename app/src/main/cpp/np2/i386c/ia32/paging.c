@@ -785,6 +785,14 @@ do { \
 #if defined(IA32_TLB_HOSTPTR)
 tlb_t ia32_tlb[NTLB];	/* ANDROID-TLB: paging.h の tlb_hostptr から見る */
 #define	tlb	ia32_tlb
+struct tlb_fast_entry ia32_tlb_fast[NTLB][NENTRY];
+#define	TLB_FAST_SET_NONE(n, idx) \
+do { \
+	struct tlb_fast_entry *fp__ = &ia32_tlb_fast[(n)][(idx)]; \
+	fp__->tag[0] = fp__->tag[1] = fp__->tag[2] = fp__->tag[3] = TLB_FAST_NONE; \
+	if ((n) == 1) \
+		cpu_codefetch_forget(); \
+} while (/*CONSTCOND*/ 0)
 
 /*
  * ANDROID-TLB: 物理アドレスのページが、いつも同じ場所の普通の RAM なら、その場所を返す。
@@ -795,10 +803,10 @@ static UINT8 * MEMCALL
 tlb_ram_page(UINT32 paddr)
 {
 
+	if (paddr < 0xa0000)
+		return mem + paddr;		/* A20 がオフでも、番地は変わらない */
 	if (CPU_ADRSMASK != 0xffffffff)
 		return NULL;
-	if (paddr < 0xa0000)
-		return mem + paddr;
 	if (paddr < USE_HIMEM)
 		return NULL;
 	if (paddr < 0x01000000)
@@ -820,8 +828,34 @@ tlb_drop_hostptr(void)
 
 	for (n = 0; n < NTLB; n++) {
 		for (i = 0; i < NENTRY; i++) {
-			tlb[n].entry[i].host = NULL;
+			TLB_FAST_SET_NONE(n, i);
 		}
+	}
+}
+
+/*
+ * ANDROID-TLB: ページングが無効なとき、普通の RAM のページを近道の表に覚える。データと命令の両方に入れる。
+ * ページングを切り替えるときは tlb_flush(1) で全部消えるので、両方の項目が混ざることはない
+ */
+void MEMCALL
+tlb_fast_identity(UINT32 laddr)
+{
+	struct tlb_fast_entry *fp;
+	UINT8 *host;
+	UINT32 page;
+	int idx;
+	int n;
+
+	page = laddr & ~(UINT32)CPU_PAGE_MASK;
+	host = tlb_ram_page(page);
+	if (host == NULL)
+		return;
+	cpu_codefetch_forget();
+	idx = (laddr >> TLB_ENTRY_SHIFT) & TLB_ENTRY_MASK;
+	for (n = 0; n < NTLB; n++) {
+		fp = &ia32_tlb_fast[n][idx];
+		fp->host = host;
+		fp->tag[0] = fp->tag[1] = fp->tag[2] = fp->tag[3] = page;
 	}
 }
 
@@ -838,8 +872,13 @@ tlb_verify_hostptr(UINT32 laddr, int ucrw, const UINT8 *ptr)
 	const struct tlb_entry *ep;
 	const UINT8 *page;
 
-	ep = tlb_lookup(laddr, ucrw);
-	page = (ep != NULL) ? tlb_ram_page(ep->paddr) : NULL;
+	if (!CPU_STAT_PAGING) {
+		ep = NULL;
+		page = tlb_ram_page(laddr & ~(UINT32)CPU_PAGE_MASK);
+	} else {
+		ep = tlb_lookup(laddr, ucrw);
+		page = (ep != NULL) ? tlb_ram_page(ep->paddr) : NULL;
+	}
 	if ((page == NULL) || (page + (laddr & CPU_PAGE_MASK) != ptr)) {
 		if (++ng <= 20) {
 			__android_log_print(ANDROID_LOG_ERROR, "np2tlb", "NG laddr=%08x ucrw=%x paddr=%08x",
@@ -851,6 +890,17 @@ tlb_verify_hostptr(UINT32 laddr, int ucrw, const UINT8 *ptr)
 		    (unsigned long long)count, (unsigned long long)ng);
 	}
 }
+
+void MEMCALL
+tlb_verify_codefetch(UINT32 offset, UINT length, const UINT8 *ptr)
+{
+
+	if ((offset > CPU_CS_DESC.u.seg.limit) || (length - 1 > CPU_CS_DESC.u.seg.limit - offset)
+	    || (((CPU_CS_DESC.u.seg.segbase + offset) & CPU_PAGE_MASK) + length > CPU_PAGE_SIZE)) {
+		ptr = NULL;
+	}
+	tlb_verify_hostptr(CPU_CS_DESC.u.seg.segbase + offset, CPU_PAGE_READ_CODE | CPU_STAT_USER_MODE, ptr);
+}
 #endif
 #else
 static tlb_t tlb[NTLB];
@@ -861,6 +911,9 @@ tlb_init(void)
 {
 
 	memset(tlb, 0, sizeof(tlb));
+#if defined(IA32_TLB_HOSTPTR)
+	tlb_drop_hostptr();
+#endif
 }
 
 void MEMCALL
@@ -880,6 +933,9 @@ tlb_flush(BOOL allflush)
 			ep = &tlb[n].entry[i];
 			if (TLB_IS_VALID(ep) && !TLB_IS_GLOBAL(ep)) {
 				TLB_SET_INVALID(ep);
+#if defined(IA32_TLB_HOSTPTR)
+				TLB_FAST_SET_NONE(n, i);
+#endif
 			}
 		}
 	}
@@ -899,6 +955,9 @@ tlb_flush_page(UINT32 laddr)
 		if (TLB_IS_VALID(ep)) {
 			if ((laddr & TLB_TAG_MASK) == TLB_GET_TAG_ADDR(ep)) {
 				TLB_SET_INVALID(ep);
+#if defined(IA32_TLB_HOSTPTR)
+				TLB_FAST_SET_NONE(n, idx);
+#endif
 			}
 		}
 	}
@@ -952,6 +1011,27 @@ tlb_update(UINT32 laddr, UINT entry, int bit)
 	TLB_SET_TAG_FLAGS(ep, entry, bit);
 	ep->paddr = entry & CPU_PTE_BASEADDR_MASK;
 #if defined(IA32_TLB_HOSTPTR)
-	ep->host = tlb_ram_page(ep->paddr);	/* ANDROID-TLB */
+	/* ANDROID-TLB */
+	{
+		struct tlb_fast_entry *fp = &ia32_tlb_fast[n][idx];
+		UINT8 *host = tlb_ram_page(ep->paddr);
+		int i;
+		UINT b;
+
+		if (n == 1)
+			cpu_codefetch_forget();
+		fp->host = host;
+		for (i = 0; i < 4; i++) {
+			/* page_access の表の番号 (bit0 = 書き込み、bit3 = ユーザー モード) */
+			b  = ((i & 2) ? CPU_PAGE_WRITE : 0) | ((i & 1) ? CPU_PAGE_USER_MODE : 0);
+			b |= ep->tag & (CPU_PTE_WRITABLE|CPU_PTE_USER_MODE);
+			b |= CPU_STAT_WP;
+			if ((host != NULL) && (CPU_PAGE_ACCESS_BITS & (1U << b)) && (!(i & 2) || TLB_IS_DIRTY(ep))) {
+				fp->tag[i] = laddr & ~(UINT32)CPU_PAGE_MASK;
+			} else {
+				fp->tag[i] = TLB_FAST_NONE;
+			}
+		}
+	}
 #endif
 }

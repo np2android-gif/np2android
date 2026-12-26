@@ -37,7 +37,7 @@ cpu_vmemoryread_##width(int idx, UINT32 offset) \
 	addr = sdp->u.seg.segbase + offset; \
 \
 	if (!CPU_STAT_PM) \
-		return cpu_memoryread_##width(addr); \
+		return cpu_real_memoryread_##width(addr); \
 \
 	if (!SEG_IS_VALID(sdp)) { \
 		exc = GP_EXCEPTION; \
@@ -50,7 +50,7 @@ cpu_vmemoryread_##width(int idx, UINT32 offset) \
 		if (!check_limit_upstairs(sdp, offset, (length), SEG_IS_32BIT(sdp))) \
 			goto range_failure; \
 	} \
-	return cpu_lmemoryread_##width(addr, CPU_PAGE_READ_DATA | CPU_STAT_USER_MODE); \
+	return cpu_lmemoryread_##width(addr, CPU_PAGE_READ_DATA | CPU_UCRW_USER); \
 \
 range_failure: \
 	VERBOSE(("cpu_vmemoryread_" #width ": type = %d, offset = %08x, length = %d, limit = %08x", sdp->type, offset, length, sdp->u.seg.limit)); \
@@ -73,7 +73,7 @@ cpu_vmemorywrite_##width(int idx, UINT32 offset, valtype value) \
 	addr = sdp->u.seg.segbase + offset; \
 \
 	if (!CPU_STAT_PM) { \
-		cpu_memorywrite_##width(addr, value); \
+		cpu_real_memorywrite_##width(addr, value); \
 		return; \
 	} \
 \
@@ -88,7 +88,7 @@ cpu_vmemorywrite_##width(int idx, UINT32 offset, valtype value) \
 		if (!check_limit_upstairs(sdp, offset, (length), SEG_IS_32BIT(sdp))) \
 			goto range_failure; \
 	} \
-	cpu_lmemorywrite_##width(addr, value, CPU_PAGE_WRITE_DATA | CPU_STAT_USER_MODE); \
+	cpu_lmemorywrite_##width(addr, value, CPU_PAGE_WRITE_DATA | CPU_UCRW_USER); \
 	return; \
 \
 range_failure: \
@@ -114,9 +114,9 @@ cpu_vmemory_RMW_##width(int idx, UINT32 offset, UINT32 (CPUCALL *func)(UINT32, v
 	addr = sdp->u.seg.segbase + offset; \
 \
 	if (!CPU_STAT_PM) { \
-		value = cpu_memoryread_##width(addr); \
+		value = cpu_real_memoryread_##width(addr); \
 		result = (*func)(value, arg); \
-		cpu_memorywrite_##width(addr, (valtype)result); \
+		cpu_real_memorywrite_##width(addr, (valtype)result); \
 		return value; \
 	} \
 \

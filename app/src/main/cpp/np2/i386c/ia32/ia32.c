@@ -285,6 +285,9 @@ set_cpl(int new_cpl)
 {
 	int cpl = new_cpl & 3;
 
+#if defined(IA32_TLB_HOSTPTR)
+	cpu_codefetch_forget();		/* ANDROID-TLB: load_cs からも呼ばれる */
+#endif
 	CPU_STAT_CPL = (UINT8)cpl;
 	CPU_STAT_USER_MODE = (cpl == 3) ? CPU_MODE_USER : CPU_MODE_SUPERVISER;
 }
