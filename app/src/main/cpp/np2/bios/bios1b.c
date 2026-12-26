@@ -837,6 +837,23 @@ static UINT16 boot_fd(REG8 drv, REG8 type) {
    起動できる区画がないとき・区画の先頭に 55AAh がないときは、今までどおりダミーの IPL を動かす。 */
 #include	"fdd/hddboot.res"
 
+/* ANDROID-IPLSIG: 前の版で作ったディスクのダミーの IPL には、本物の IPL の 00FEh にある 55AAh が無い。
+   Windows 98 はこれが無い HDD を保護モードで使わず、互換モード (BIOS 経由) にするので、
+   区画から起動するときに、まだ 0 なら書き足す (書けないディスクでは何もしない) */
+static void boot_hd_iplsig(REG8 drv) {
+
+	UINT8	ipl[512];
+
+	if (sxsi_read(drv, 0, ipl, sizeof(ipl)) >= 0x20) {
+		return;
+	}
+	if ((ipl[0xfe] == 0) && (ipl[0xff] == 0)) {
+		ipl[0xfe] = 0x55;
+		ipl[0xff] = 0xaa;
+		sxsi_write(drv, 0, ipl, sizeof(ipl));
+	}
+}
+
 static void boot_hd_part(REG8 drv) {
 
 	SXSIDEV	sxsi;
@@ -873,6 +890,7 @@ const UINT8	*e;
 		if ((pbr[510] != 0x55) || (pbr[511] != 0xaa)) {
 			continue;
 		}
+		boot_hd_iplsig(drv);					/* ANDROID-IPLSIG */
 		CopyMemory(mem + 0x1f800, pbr, sizeof(pbr));
 		mem[0x1fc00] = 0xea;					/* JMP FAR 1F80:0000 */
 		STOREINTELWORD(mem + 0x1fc01, 0x0000);
