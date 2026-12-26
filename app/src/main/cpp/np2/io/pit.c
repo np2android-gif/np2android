@@ -376,8 +376,10 @@ static void IOOUTCALL pit_o77(UINT port, REG8 dat) {
 		pitch = pit.ch + chnum;
 		pit_setflag(pitch, dat);
 		if (chnum == 0) {		// 書込みで itimerのirrがリセットされる…
-			pic.pi[0].irr &= (~1);
+			/* ANDROID-PITLATCH: ラッチ (カウンタの値を読むだけの命令) では消さない。消すと、届く直前の
+			 * タイマー割り込みが 1 回なくなり、Windows 98 の QueryPerformanceCounter が次の割り込みまで止まる */
 			if (dat & 0x30) {	// 一応ラッチ時は割り込みをセットしない
+				pic.pi[0].irr &= (~1);
 				pitch->flag |= PIT_FLAG_I;
 			}
 		}
