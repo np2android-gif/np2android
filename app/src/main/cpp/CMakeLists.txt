@@ -19,8 +19,6 @@ set(PORT ${CMAKE_CURRENT_SOURCE_DIR}/port)
 option(NP2_IA32 "Use IA-32 CPU core" OFF)
 option(NP2_TLB_HOSTPTR "ANDROID-TLB: Read and write ordinary RAM directly on a TLB hit (IA-32 only)" ON)
 option(NP2_TLB_VERIFY "ANDROID-TLB: Test build. Check every direct access against the original lookup (slow)" OFF)
-option(NP2_PGO "ANDROID-PGO: Optimize with the recorded profile in pgo/ (arm64-v8a, not Debug)" ON)
-option(NP2_PGO_GENERATE "ANDROID-PGO: Test build. Record a profile (slow, see pgo/README.txt)" OFF)
 option(NP2_FPU "ANDROID-FPU: Use the SoftFloat 3e x87 FPU from NP2kai (IA-32 only)" OFF)
 
 file(GLOB NP2_SOURCES CONFIGURE_DEPENDS
@@ -168,25 +166,6 @@ target_compile_options(main PRIVATE
 # LTO (-flto=thin) は効果が誤差程度だったので使わない。
 target_compile_options(main PRIVATE $<$<NOT:$<CONFIG:Debug>>:-O3>)
 target_link_options(main PRIVATE -Wl,-Bsymbolic)
-
-# ---- ANDROID-PGO: 実際に動かした記録を使う最適化 (pgo/README.txt) ------------------------------
-# static な関数の名前には、既定ではソースのフルパスが付く。記録に PC のフォルダのパスが入り、別のフォルダでは
-# 記録が合わなくなるので、ファイル名だけにする (記録を取るときと使うときで同じにする)。
-set(NP2_PROFDATA ${CMAKE_CURRENT_SOURCE_DIR}/pgo/np2-${ANDROID_ABI}.profdata)
-set(NP2_PGO_NAMES "SHELL:-mllvm -static-func-full-module-prefix=false")
-if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-    # -O0 では使わない
-elseif(NP2_PGO_GENERATE)
-    message(STATUS "ANDROID-PGO: recording build")
-    target_compile_definitions(main PRIVATE NP2_PGO_GENERATE)
-    target_compile_options(main PRIVATE -fprofile-generate ${NP2_PGO_NAMES})
-    target_link_options(main PRIVATE -fprofile-generate)
-elseif(NP2_PGO AND EXISTS ${NP2_PROFDATA})
-    message(STATUS "ANDROID-PGO: using ${NP2_PROFDATA}")
-    # -pgso=false: 記録で動かなかった所を、大きさ優先 (遅いコード) にしない
-    target_compile_options(main PRIVATE -fprofile-use=${NP2_PROFDATA} ${NP2_PGO_NAMES} "SHELL:-mllvm -pgso=false")
-    set_property(SOURCE ${NP2_SOURCES} ${NP2_CPU_SOURCES} APPEND PROPERTY OBJECT_DEPENDS ${NP2_PROFDATA})
-endif()
 
 target_link_libraries(main PRIVATE SDL2 log android)
 

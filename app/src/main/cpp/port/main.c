@@ -7,7 +7,6 @@
 #include "dosio.h"
 #include "np2.h"
 #include "np2bridge.h"
-#include "np2pgo.h"
 #include <android/log.h>
 
 int SDL_main(int argc, char *argv[])
@@ -32,9 +31,7 @@ int SDL_main(int argc, char *argv[])
 	__android_log_print(ANDROID_LOG_INFO, "np2", "data dir: %s", path);
 
 	file_setcd(path);
-	np2pgo_init(path);			/* ANDROID-PGO */
 	ret = np2_main(argc, argv);
-	np2pgo_write();				/* ANDROID-PGO */
 	np2bridge_onexit();
 	return ret;
 }

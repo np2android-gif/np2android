@@ -32,7 +32,6 @@
 #include "diskimage/fd/fdd_d88.h"
 #include "fdd/sxsi.h"
 #include "android_safio.h"
-#include "np2pgo.h"
 #include <fcntl.h>
 #include <unistd.h>
 
@@ -534,7 +533,6 @@ void taskmng_rol(void) {
 				np2_saveresume();
 				safio_syncall();
 				syncimages();
-				np2pgo_write();			/* ANDROID-PGO: 記録を取るビルドだけ */
 				break;
 
 			case SDL_APP_WILLENTERFOREGROUND:
