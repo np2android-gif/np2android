@@ -60,6 +60,44 @@ CPU_REGS cpu_debug_rep_regs;
 #endif
 
 
+/*
+ * ANDROID-EXEC: 前置きも繰り返しも無い命令 (大半) は、exec_1step から命令の関数へそのまま進む。前置き・文字列の命令の
+ * 処理を同じ関数に置くと、使わなくても毎回たくさんのレジスタを保存するので、別の関数に分けた。
+ * op は、もう読んだ 1 バイト目
+ */
+#if !defined(IA32_INSTRUCTION_TRACE) && !defined(DEBUG)
+#define	EXEC_SPLIT
+#endif
+
+#if defined(EXEC_SPLIT)
+static void __attribute__((noinline)) exec_1step_prefix(UINT32 op);
+
+void
+exec_1step(void)
+{
+	UINT32 op;
+
+	CPU_PREV_EIP = CPU_EIP;
+	CPU_STATSAVE.cpu_inst = CPU_STATSAVE.cpu_inst_default;
+
+#if defined(ENABLE_TRAP)
+	steptrap(CPU_CS, CPU_EIP);
+#endif
+
+	GET_PCBYTE(op);
+	if (__builtin_expect(!(insttable_info[op] & (INST_PREFIX|INST_STRING)), 1)) {
+		(*insttable_1byte[CPU_INST_OP32][op])();
+		return;
+	}
+	exec_1step_prefix(op);
+}
+
+static void
+exec_1step_prefix(UINT32 op)
+{
+	int prefix;
+
+#else	/* !EXEC_SPLIT */
 void
 exec_1step(void)
 {
@@ -114,7 +152,12 @@ exec_1step(void)
 	ctx[ctx_index].opbytes = 0;
 #endif
 
+#endif	/* !EXEC_SPLIT */
+
 	for (prefix = 0; prefix < MAX_PREFIX; prefix++) {
+#if defined(EXEC_SPLIT)
+		if (prefix != 0)
+#endif
 		GET_PCBYTE(op);
 #if defined(IA32_INSTRUCTION_TRACE)
 		ctx[ctx_index].op[prefix] = op;

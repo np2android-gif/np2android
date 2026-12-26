@@ -354,15 +354,17 @@ exc:
 UINT8 MEMCALL
 cpu_codefetch(UINT32 offset)
 {
-	const int ucrw = CPU_PAGE_READ_CODE | CPU_STAT_USER_MODE;
+	const int ucrw = CPU_PAGE_READ_CODE | CPU_UCRW_USER;
 	descriptor_t *sdp;
 	UINT32 addr;
 
 	sdp = &CPU_CS_DESC;
 	addr = sdp->u.seg.segbase + offset;
 
-	if (!CPU_STAT_PM)
+	if (!CPU_STAT_PM) {
+		TLB_FAST_IDENTITY(addr);
 		return cpu_memoryread(addr);
+	}
 	if (offset <= sdp->u.seg.limit)
 		return cpu_lmemoryread(addr, ucrw);
 
@@ -373,15 +375,17 @@ cpu_codefetch(UINT32 offset)
 UINT16 MEMCALL
 cpu_codefetch_w(UINT32 offset)
 {
-	const int ucrw = CPU_PAGE_READ_CODE | CPU_STAT_USER_MODE;
+	const int ucrw = CPU_PAGE_READ_CODE | CPU_UCRW_USER;
 	descriptor_t *sdp;
 	UINT32 addr;
 
 	sdp = &CPU_CS_DESC;
 	addr = sdp->u.seg.segbase + offset;
 
-	if (!CPU_STAT_PM)
+	if (!CPU_STAT_PM) {
+		TLB_FAST_IDENTITY(addr);
 		return cpu_memoryread_w(addr);
+	}
 	if (offset <= sdp->u.seg.limit - 1)
 		return cpu_lmemoryread_w(addr, ucrw);
 
@@ -392,15 +396,17 @@ cpu_codefetch_w(UINT32 offset)
 UINT32 MEMCALL
 cpu_codefetch_d(UINT32 offset)
 {
-	const int ucrw = CPU_PAGE_READ_CODE | CPU_STAT_USER_MODE;
+	const int ucrw = CPU_PAGE_READ_CODE | CPU_UCRW_USER;
 	descriptor_t *sdp;
 	UINT32 addr;
 
 	sdp = &CPU_CS_DESC;
 	addr = sdp->u.seg.segbase + offset;
 
-	if (!CPU_STAT_PM)
+	if (!CPU_STAT_PM) {
+		TLB_FAST_IDENTITY(addr);
 		return cpu_memoryread_d(addr);
+	}
 
 	if (offset <= sdp->u.seg.limit - 3)
 		return cpu_lmemoryread_d(addr, ucrw);
@@ -413,6 +419,74 @@ cpu_codefetch_d(UINT32 offset)
 #undef	cpu_codefetch
 #undef	cpu_codefetch_w
 #undef	cpu_codefetch_d
+
+/*
+ * ANDROID-TLB: 命令の読み込みの近道 (paging.h) で、範囲の外だったとき。ページが普通の RAM なら、新しい範囲を覚える
+ */
+struct codefetch_window ia32_codefetch;
+
+static void
+codefetch_remember(UINT32 offset, const UINT8 *ptr)
+{
+	const UINT32 inpage = (CPU_CS_DESC.u.seg.segbase + offset) & CPU_PAGE_MASK;
+	const UINT32 back = min(inpage, offset);
+	const UINT32 rest = CPU_CS_DESC.u.seg.limit - (offset - back);	/* offset <= limit は確認済み */
+	UINT32 len;
+
+	len = CPU_PAGE_SIZE - (inpage - back);
+	if (rest < len)
+		len = rest + 1;
+	ia32_codefetch.start = offset - back;
+	ia32_codefetch.host = ptr - back;
+	ia32_codefetch.len_b = len;
+	ia32_codefetch.len_w = len - 1;
+	ia32_codefetch.len_d = (len > 3) ? (len - 3) : 0;
+}
+
+UINT8 MEMCALL
+cpu_codefetch_miss(UINT32 offset)
+{
+	const UINT8 *ptr;
+
+	if (offset <= CPU_CS_DESC.u.seg.limit) {
+		ptr = tlb_hostptr(CPU_CS_DESC.u.seg.segbase + offset, CPU_PAGE_READ_CODE | CPU_UCRW_USER, 1);
+		if (ptr != NULL) {
+			codefetch_remember(offset, ptr);
+			return *ptr;
+		}
+	}
+	return cpu_codefetch_slow(offset);
+}
+
+UINT16 MEMCALL
+cpu_codefetch_w_miss(UINT32 offset)
+{
+	const UINT8 *ptr;
+
+	if (offset <= CPU_CS_DESC.u.seg.limit - 1) {
+		ptr = tlb_hostptr(CPU_CS_DESC.u.seg.segbase + offset, CPU_PAGE_READ_CODE | CPU_UCRW_USER, 2);
+		if (ptr != NULL) {
+			codefetch_remember(offset, ptr);
+			return LOADINTELWORD(ptr);
+		}
+	}
+	return cpu_codefetch_w_slow(offset);
+}
+
+UINT32 MEMCALL
+cpu_codefetch_d_miss(UINT32 offset)
+{
+	const UINT8 *ptr;
+
+	if (offset <= CPU_CS_DESC.u.seg.limit - 3) {
+		ptr = tlb_hostptr(CPU_CS_DESC.u.seg.segbase + offset, CPU_PAGE_READ_CODE | CPU_UCRW_USER, 4);
+		if (ptr != NULL) {
+			codefetch_remember(offset, ptr);
+			return LOADINTELDWORD(ptr);
+		}
+	}
+	return cpu_codefetch_d_slow(offset);
+}
 #endif
 
 /*
@@ -464,6 +538,27 @@ cpu_memorywrite_f(UINT32 paddr, const REG80 *value)
  */
 #define	CHOOSE_EXCEPTION(sreg) \
 	(((sreg) == CPU_SS_INDEX) ? SS_EXCEPTION : GP_EXCEPTION)
+
+#if defined(IA32_TLB_HOSTPTR)
+/* ANDROID-TLB: リアル モードでもページングは無効なので、cpu_lmemory* の近道がそのまま使える */
+#define	cpu_real_memoryread_b(a)	cpu_lmemoryread_b((a), CPU_PAGE_READ_DATA)
+#define	cpu_real_memoryread_w(a)	cpu_lmemoryread_w((a), CPU_PAGE_READ_DATA)
+#define	cpu_real_memoryread_d(a)	cpu_lmemoryread_d((a), CPU_PAGE_READ_DATA)
+#define	cpu_real_memorywrite_b(a,v)	cpu_lmemorywrite_b((a), (v), CPU_PAGE_WRITE_DATA)
+#define	cpu_real_memorywrite_w(a,v)	cpu_lmemorywrite_w((a), (v), CPU_PAGE_WRITE_DATA)
+#define	cpu_real_memorywrite_d(a,v)	cpu_lmemorywrite_d((a), (v), CPU_PAGE_WRITE_DATA)
+#else
+#define	cpu_real_memoryread_b		cpu_memoryread_b
+#define	cpu_real_memoryread_w		cpu_memoryread_w
+#define	cpu_real_memoryread_d		cpu_memoryread_d
+#define	cpu_real_memorywrite_b		cpu_memorywrite_b
+#define	cpu_real_memorywrite_w		cpu_memorywrite_w
+#define	cpu_real_memorywrite_d		cpu_memorywrite_d
+#endif
+#define	cpu_real_memoryread_q		cpu_memoryread_q
+#define	cpu_real_memoryread_f		cpu_memoryread_f
+#define	cpu_real_memorywrite_q		cpu_memorywrite_q
+#define	cpu_real_memorywrite_f		cpu_memorywrite_f
 
 #include "cpu_mem.mcr"
 

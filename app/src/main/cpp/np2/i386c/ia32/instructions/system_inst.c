@@ -316,6 +316,11 @@ MOV_CdRd(void)
 			}
 
 			CPU_STAT_WP = (CPU_CR0 & CPU_CR0_WP) ? 0x10 : 0;
+#if defined(IA32_TLB_HOSTPTR)
+			if ((reg ^ CPU_CR0) & CPU_CR0_WP) {
+				tlb_drop_hostptr();	/* ANDROID-TLB: 許可を WP から先に調べて覚えているため */
+			}
+#endif
 			break;
 
 		case 2: /* CR2 */

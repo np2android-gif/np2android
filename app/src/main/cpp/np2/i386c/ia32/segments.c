@@ -394,6 +394,10 @@ segdesc_set_default(int idx, UINT16 selector, descriptor_t *sdp)
 	__ASSERT(((unsigned int)idx < CPU_SEGREG_NUM));
 	__ASSERT((sdp != NULL));
 
+#if defined(IA32_TLB_HOSTPTR)
+	if (idx == CPU_CS_INDEX)
+		cpu_codefetch_forget();	/* ANDROID-TLB */
+#endif
 	sdp->u.seg.segbase = (UINT32)selector << 4;
 	sdp->u.seg.limit = 0xffff;
 	sdp->u.seg.c = (idx == CPU_CS_INDEX) ? 1 : 0;	/* code or data */

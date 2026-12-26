@@ -17,7 +17,7 @@ set(PORT ${CMAKE_CURRENT_SOURCE_DIR}/port)
 
 # CPU コア: OFF = i286c (0.86 の Android テンプレートと同じ), ON = IA-32
 option(NP2_IA32 "Use IA-32 CPU core" OFF)
-option(NP2_TLB_HOSTPTR "ANDROID-TLB: Read and write ordinary RAM directly on a TLB hit (IA-32 only)" ON)
+option(NP2_TLB_HOSTPTR "ANDROID-TLB: Read and write ordinary RAM directly without going through the TLB functions (IA-32 only)" ON)
 option(NP2_TLB_VERIFY "ANDROID-TLB: Test build. Check every direct access against the original lookup (slow)" OFF)
 option(NP2_FPU "ANDROID-FPU: Use the SoftFloat 3e x87 FPU from NP2kai (IA-32 only)" OFF)
 
