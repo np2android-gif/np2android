@@ -62,6 +62,12 @@ static BRESULT writehddipl(FILEH fh, UINT ssize, UINT32 tsize) {
 		work[ssize - 2] = 0x55;
 		work[ssize - 1] = 0xaa;
 	}
+	if (ssize == 512) {
+		/* ANDROID-IPLSIG: FDISK が書く本物の IPL と同じく、00FEh にも 55AAh を置く。
+		   Windows 98 は、これが無い HDD を保護モードで使わず、互換モード (BIOS 経由) にする */
+		work[0xfe] = 0x55;
+		work[0xff] = 0xaa;
+	}
 	if (file_write(fh, work, sizeof(work)) != sizeof(work)) {
 		return(FAILURE);
 	}
