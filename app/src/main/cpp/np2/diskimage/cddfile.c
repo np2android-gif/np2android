@@ -371,6 +371,85 @@ long set_trkinfo(FILEH fh, _CDTRK *trk, UINT trks, FILELEN imagesize) {
 
 
 
+#if defined(__ANDROID__)
+/*
+ * ANDROID-CDIMG: CD 上の位置 pos から、イメージの中の場所を求める。
+ * track にはトラックの番号 (0 から)、fpos にはセクタの先頭が入る。
+ * .cue の PREGAP は CD の上にだけあって、イメージには無い。その中なら FALSE を返す
+ * (track は手前のトラック)。INDEX 00 の範囲はイメージにあるので、手前のトラックに含む。
+ * pos が CD の終わりより前なのは、呼ぶ側で確認する。
+ */
+BOOL cd_locate(const CDINFO cdinfo, UINT32 pos, UINT *track, FILEPOS *fpos) {
+
+const _CDTRK	*trk;
+	UINT		i;
+	UINT32		extra;
+	FILEPOS		base;
+
+	trk = cdinfo->trk;
+	base = (FILEPOS)cdinfo->trk[0].start_offset;
+	*track = 0;
+	if (pos < trk[0].str_sec) {				//	最初のトラックより前もイメージにある
+		*fpos = base + (FILEPOS)pos * trk[0].sector_size;
+		return(TRUE);
+	}
+	base += (FILEPOS)trk[0].str_sec * trk[0].sector_size;
+	for (i = 0; i + 1 < cdinfo->trks; i++) {
+		extra = (UINT32)get_extra_pregap_sectors(&trk[i], &trk[i + 1]);
+		if (pos < trk[i + 1].str_sec - extra) {
+			break;
+		}
+		if (pos < trk[i + 1].str_sec) {
+			*track = i;
+			return(FALSE);
+		}
+		base += (FILEPOS)(trk[i + 1].str_sec - extra - trk[i].str_sec) * trk[i].sector_size;
+	}
+	*track = i;
+	*fpos = base + (FILEPOS)(pos - trk[i].str_sec) * trk[i].sector_size;
+	return(TRUE);
+}
+
+/*
+ * ANDROID-CDIMG: 2352・2448 バイト/セクタの中で、ユーザーデータが始まる位置。
+ * MODE1 は 16。MODE2 の XA 形式は、同じ 4 バイトが 2 回続くサブヘッダがあるので 24
+ */
+static UINT rawdatapos(const UINT8 *raw) {
+
+static const UINT8 sync[12] = {0x00, 0xff, 0xff, 0xff, 0xff, 0xff,
+							0xff, 0xff, 0xff, 0xff, 0xff, 0x00};
+
+	if ((raw[15] == 2) && (!memcmp(raw, sync, sizeof(sync))) &&
+		(!memcmp(raw + 16, raw + 20, 4))) {
+		return(24);
+	}
+	return(16);
+}
+
+//	ANDROID-CDIMG: fpos から始まる 1 セクタのユーザーデータを読む (size は 2048 まで)
+static BRESULT readuserdata(FILEH fh, FILEPOS fpos, UINT16 secsize, UINT8 *buf, UINT size) {
+
+	UINT8	raw[2352];
+
+	if (secsize >= 2352) {
+		if ((file_seek(fh, fpos, FSEEK_SET) != fpos) ||
+			(file_read(fh, raw, sizeof(raw)) != sizeof(raw))) {
+			return(FAILURE);
+		}
+		CopyMemory(buf, raw + rawdatapos(raw), size);
+		return(SUCCESS);
+	}
+	if (secsize == 2336) {					//	MODE2/2336 は、サブヘッダから入っている
+		fpos += 8;
+	}
+	if ((file_seek(fh, fpos, FSEEK_SET) != fpos) ||
+		(file_read(fh, buf, size) != size)) {
+		return(FAILURE);
+	}
+	return(SUCCESS);
+}
+#endif
+
 //	----
 //	イメージファイル内全トラックセクタ長2048byte用
 REG8 sec2048_read(SXSIDEV sxsi, FILEPOS pos, UINT8 *buf, UINT size) {
@@ -483,7 +562,11 @@ REG8 sec2352_read_with_ecc(SXSIDEV sxsi, FILEPOS pos, UINT8 *buf, UINT size) {
 		if (file_read(fh, bufdata, rsize) != rsize) {
 			return(0xd0);
 		}
+#if defined(__ANDROID__)
+		memcpy(buf, bufdata + rawdatapos(bufdata), MIN(size, 2048));	/* ANDROID-CDIMG */
+#else
 		memcpy(buf, bufdata+16, MIN(size, 2048));
+#endif
 		memcpy(bufedc, bufdata+16+2048, 4);
 		memcpy(bufecc, bufdata+16+2048+4+8, 276);
 
@@ -525,6 +608,14 @@ REG8 sec2448_read(SXSIDEV sxsi, FILEPOS pos, UINT8 *buf, UINT size) {
 	cdinfo = (CDINFO)sxsi->hdl;
 	fh = cdinfo->fh;
 	while(size) {
+#if defined(__ANDROID__)	/* ANDROID-CDIMG */
+		fpos = (FILEPOS)((pos * 2448) + cdinfo->trk[0].start_offset);
+		rsize = MIN(size, 2048);
+		CPU_REMCLOCK -= rsize;
+		if (readuserdata(fh, fpos, 2448, buf, rsize) != SUCCESS) {
+			return(0xd0);
+		}
+#else
 		fpos = (FILEPOS)((pos * 2448) + 16 + cdinfo->trk[0].start_offset);
 		if (file_seek(fh, fpos, FSEEK_SET) != fpos) {
 			return(0xd0);
@@ -534,6 +625,7 @@ REG8 sec2448_read(SXSIDEV sxsi, FILEPOS pos, UINT8 *buf, UINT size) {
 		if (file_read(fh, buf, rsize) != rsize) {
 			return(0xd0);
 		}
+#endif
 		buf += rsize;
 		size -= rsize;
 		pos++;
@@ -551,7 +643,9 @@ REG8 sec_read(SXSIDEV sxsi, FILEPOS pos, UINT8 *buf, UINT size) {
 	FILEPOS	fpos;
 	UINT	rsize;
 	UINT	i;
+#if !defined(__ANDROID__)
 	UINT32	secs;
+#endif
 
 	if (sxsi_prepare(sxsi) != SUCCESS) {
 		return(0x60);
@@ -564,6 +658,19 @@ REG8 sec_read(SXSIDEV sxsi, FILEPOS pos, UINT8 *buf, UINT size) {
 	fh = cdinfo->fh;
 
 	while (size) {
+#if defined(__ANDROID__)	/* ANDROID-CDIMG */
+		rsize = MIN(size, 2048);
+		CPU_REMCLOCK -= rsize;
+		if (pos >= sxsi->totals) {
+			return(0x40);
+		}
+		if (!cd_locate(cdinfo, (UINT32)pos, &i, &fpos)) {
+			ZeroMemory(buf, rsize);			//	イメージに無い PREGAP
+		}
+		else if (readuserdata(fh, fpos, cdinfo->trk[i].sector_size, buf, rsize) != SUCCESS) {
+			return(0xd0);
+		}
+#else
 		fpos = 0;
 		secs = 0;
 		for (i = 0; i < cdinfo->trks; i++) {
@@ -586,6 +693,7 @@ REG8 sec_read(SXSIDEV sxsi, FILEPOS pos, UINT8 *buf, UINT size) {
 		if (file_read(fh, buf, rsize) != rsize) {
 			return(0xd0);
 		}
+#endif
 		buf += rsize;
 		size -= rsize;
 		pos++;
@@ -638,6 +746,12 @@ void set_secread(SXSIDEV sxsi, const _CDTRK *trk, UINT trks) {
 			secsize = 0;
 			break;
 		}
+#if defined(__ANDROID__)	/* ANDROID-CDIMG: イメージに無い PREGAP があると、位置の計算が要る */
+		if (trk[i].pregap_offset_ex != 0) {
+			secsize = 0;
+			break;
+		}
+#endif
 	}
 	if (secsize != 0) {
 		switch (secsize) {
@@ -650,6 +764,11 @@ void set_secread(SXSIDEV sxsi, const _CDTRK *trk, UINT trks) {
 			case	2448:
 				sxsi->read = sec2448_read;
 				break;
+#if defined(__ANDROID__)	/* ANDROID-CDIMG: MODE2/2336 など */
+			default:
+				sxsi->read = sec_read;
+				break;
+#endif
 		}
 	}
 	else {
@@ -688,6 +807,14 @@ BRESULT setsxsidev(SXSIDEV sxsi, const OEMCHAR *path, const _CDTRK *trk, UINT tr
 	if ((trk == NULL) || (trks == 0)) {
 		goto sxsiope_err1;
 	}
+#if defined(__ANDROID__)
+	/* ANDROID-CDIMG: 壊れた .cue・.mds の、ありえないセクタの大きさでは開かない (0 での割り算も防ぐ) */
+	for (i = 0; i < trks; i++) {
+		if ((trk[i].sector_size < 2048) || (trk[i].sector_size > 2448)) {
+			goto sxsiope_err1;
+		}
+	}
+#endif
 
 	fh = file_open_rb(path);
 	if (fh == FILEH_INVALID) {
@@ -772,12 +899,17 @@ BRESULT setsxsidev(SXSIDEV sxsi, const OEMCHAR *path, const _CDTRK *trk, UINT tr
 
 	mediatype = 0;
 	for (i = 0; i < trks; i++) {
+#if defined(__ANDROID__)
+		/* ANDROID-CDIMG: 種類はビット 2 で見る。.mds では、コピーの印が付いて 12h や 16h になることがある */
+		mediatype |= (cdinfo->trk[i].adr_ctl & 0x04) ? SXSIMEDIA_DATA : SXSIMEDIA_AUDIO;
+#else
 		if (cdinfo->trk[i].adr_ctl == TRACKTYPE_DATA) {
 			mediatype |= SXSIMEDIA_DATA;
 		}
 		else if (cdinfo->trk[i].adr_ctl == TRACKTYPE_AUDIO) {
 			mediatype |= SXSIMEDIA_AUDIO;
 		}
+#endif
 	}
 
 	//	リードアウトトラックを生成

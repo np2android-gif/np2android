@@ -229,7 +229,13 @@ BRESULT openmds(SXSIDEV sxsi, const OEMCHAR *fname) {
 		//	MDS_TRACKMODE_AUDIO
 		//	MDS_TRACKMODE_MODE1
 		//	のみ、認識対象
+#if defined(__ANDROID__)
+		/* ANDROID-CDIMG: MODE2 も認識する。リードインの項目と、表に入らない 100 個目からは飛ばす */
+		if ((MDS_TB.mode >= MDS_TRACKMODE_AUDIO) && (MDS_TB.mode <= MDS_TRACKMODE_MODE2_FORM2) &&
+			(MDS_TB.point < MDS_POINT_TRACK_FIRST) && (index < NELEMENTS(trk))) {
+#else
 		if (MDS_TB.mode == MDS_TRACKMODE_AUDIO || MDS_TB.mode == MDS_TRACKMODE_MODE1) {
+#endif
 			trk[index].adr_ctl		= MDS_TB.adr_ctl;
 			trk[index].point		= MDS_TB.point;
 			trk[index].pos			= ((MDS_TB.min * 60) + MDS_TB.sec) * 75 + MDS_TB.frame;

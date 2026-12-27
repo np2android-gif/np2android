@@ -13,6 +13,9 @@ static const OEMCHAR str_img[] = OEMTEXT(".img");
 
 static const OEMCHAR str__mode1[] = OEMTEXT("MODE=1");
 static const OEMCHAR str__mode0[] = OEMTEXT("MODE=0");
+#if defined(__ANDROID__)
+static const OEMCHAR str__mode2[] = OEMTEXT("MODE=2");		/* ANDROID-CDIMG */
+#endif
 
 #if 0
 "Entry"
@@ -69,6 +72,11 @@ BRESULT openccd(SXSIDEV sxsi, const OEMCHAR *fname) {
 		else if (!milstr_cmp(buf, str__mode0)) {
 			curtype = 0x10;
 		}
+#if defined(__ANDROID__)	/* ANDROID-CDIMG: 前のトラックの種類が残り、音楽に見えることがあった */
+		else if (!milstr_cmp(buf, str__mode2)) {
+			curtype = 0x14;
+		}
+#endif
 		argc = milstr_getarg(buf, argv, NELEMENTS(argv));
 		if ((argc >= 2) && (!milstr_cmp(argv[0] + 1, str_track))) {
 			curtrk = (UINT8)milstr_solveINT(argv[1]);
@@ -80,6 +88,11 @@ BRESULT openccd(SXSIDEV sxsi, const OEMCHAR *fname) {
 					curpos0 = (UINT32)milstr_solveINT(argv[1] + 2);
 					continue;
 				}
+#if defined(__ANDROID__)	/* ANDROID-CDIMG: "INDEX 2" からは、新しいトラックではない */
+				if ((UINT8)milstr_solveINT(argv[1]) != 1) {
+					continue;
+				}
+#endif
 				trk[index].adr_ctl		= curtype;
 				trk[index].point		= curtrk;
 				trk[index].pos			= (UINT32)milstr_solveINT(argv[1] + 2);

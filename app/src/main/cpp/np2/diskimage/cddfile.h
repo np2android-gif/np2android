@@ -42,6 +42,11 @@ REG8 sec2352_read_with_ecc(SXSIDEV sxsi, FILEPOS pos, UINT8 *buf, UINT size);
 REG8 sec2448_read(SXSIDEV sxsi, FILEPOS pos, UINT8 *buf, UINT size);
 REG8 sec_read(SXSIDEV sxsi, FILEPOS pos, UINT8 *buf, UINT size);
 
+#if defined(__ANDROID__)
+/* ANDROID-CDIMG: CD 上の位置から、イメージの中の場所を求める (fdd/sxsicd.c も使う) */
+BOOL cd_locate(const CDINFO cdinfo, UINT32 pos, UINT *track, FILEPOS *fpos);
+#endif
+
 BRESULT cd_reopen(SXSIDEV sxsi);
 void cd_close(SXSIDEV sxsi);
 void cd_destroy(SXSIDEV sxsi);

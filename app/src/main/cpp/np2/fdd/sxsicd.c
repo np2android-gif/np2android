@@ -92,61 +92,30 @@ CDTRK sxsicd_gettrk(SXSIDEV sxsi, UINT *tracks) {
 
 /*
  * CD-DA 用に 1 セクタ (2352 バイト) を読む。pos は CD 上の位置。
- * np2kai の sxsicd_readraw() と同じ計算。CUE の PREGAP (イメージに実体の無いセクタ) を除く処理は、
- * np2kai では ideio.c にあるが、xnp2 の ideio.c は変えないのでここで行う。
+ * CUE の PREGAP (イメージに実体の無いセクタ) は無音を返す。位置の計算は diskimage/cddfile.c の cd_locate()
  */
 static BRESULT readraw(SXSIDEV sxsi, long pos, void *buf) {
 
 	CDINFO	cdinfo;
 	FILEH	fh;
 	FILEPOS	fpos;
-	UINT16	secsize;
-	SINT32	i;
-	UINT32	secs;
+	UINT	trk;
 
 	cdinfo = (CDINFO)sxsi->hdl;
-	if ((cdinfo == NULL) || (cdinfo->trks == 0) || (pos < 0)) {
+	if ((cdinfo == NULL) || (cdinfo->trks == 0) || (pos < 0) || (pos >= sxsi->totals)) {
 		return(FAILURE);
 	}
-	for (i=cdinfo->trks - 1; i>0; i--) {
-		if (cdinfo->trk[i].pos <= (UINT32)pos) {
-			break;
-		}
-	}
-	if (pos < (long)cdinfo->trk[i].pregap_offset_ex) {
-		ZeroMemory(buf, 2352);			/* 実体の無い PREGAP は無音 */
+	if (!cd_locate(cdinfo, (UINT32)pos, &trk, &fpos)) {
+		ZeroMemory(buf, 2352);
 		return(SUCCESS);
 	}
-	pos -= (long)cdinfo->trk[i].pregap_offset_ex;
-	if (pos >= sxsi->totals) {
-		return(FAILURE);
-	}
-
-	secsize = 0;
-	for (i=cdinfo->trks - 1; i>=0; i--) {
-		if (cdinfo->trk[i].pos <= (UINT32)pos) {
-			secsize = cdinfo->trk[i].sector_size;
-			break;
-		}
-	}
-	if ((secsize == 0) || (secsize == 2048)) {
-		return(FAILURE);
+	if (cdinfo->trk[trk].sector_size < 2352) {
+		return(FAILURE);				/* 2048・2336 バイト/セクタには、全体が入っていない */
 	}
 	if (sxsi_prepare(sxsi) != SUCCESS) {
 		return(FAILURE);
 	}
 	fh = cdinfo->fh;
-	fpos = 0;
-	secs = 0;
-	for (i=0; i<(SINT32)cdinfo->trks; i++) {
-		if ((cdinfo->trk[i].str_sec <= (UINT32)pos) && ((UINT32)pos <= cdinfo->trk[i].end_sec)) {
-			fpos += (pos - secs) * cdinfo->trk[i].sector_size;
-			break;
-		}
-		fpos += (FILEPOS)cdinfo->trk[i].sectors * cdinfo->trk[i].sector_size;
-		secs += cdinfo->trk[i].sectors;
-	}
-	fpos += (FILEPOS)cdinfo->trk[0].start_offset;
 	if ((file_seek(fh, fpos, FSEEK_SET) != fpos) ||
 		(file_read(fh, buf, 2352) != 2352)) {
 		return(FAILURE);
