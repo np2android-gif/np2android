@@ -133,21 +133,29 @@ CD-ROM (sxsicd)
   fdd/sxsicd.c を中継ぎに書き替えた (xnp2 の元のコードは #else 側に残している):
     拡張子で np2kai の読み取りを選び (.cue・.ccd・.cdm・.mds、それ以外は ISO/生イメージ)、開いたあと
     np2kai のトラック表を xnp2 の形 (種類・番号・開始位置) に変換して ATAPI・CD-DA に渡す。
-    CD-DA の 1 セクタ読み (sxsicd_readraw) は np2kai と同じ計算で、np2kai では ideio.c にある
-    CUE の PREGAP (イメージに実体の無いセクタ) を除く処理もここで行う。
+    CD-DA の 1 セクタ読み (sxsicd_readraw) の位置は、cddfile.c の cd_locate() で求める (下の ANDROID-CDIMG)。
   fdd/sxsicd.h: トラック表の型を _CDTRK_NP2 (xnp2 の形) と _CDTRK_KAI (np2kai の形) に分けた。
     np2kai のファイルは NP2KAI_CDTRK を定義してコンパイルし (CMakeLists.txt)、_CDTRK が np2kai の形になる。
   読める形式 (拡張子で決める。np2kai と同じ)
     .iso・生イメージ: 2048・2352・2448 バイト/セクタ (ファイルの大きさで判定。xnp2 と違い "CD001" は見ない)
     .cue : 最初の FILE ... BINARY だけを使う (WAVE や複数ファイルは np2kai も未対応)。MODE1・MODE2・AUDIO・PREGAP
     .ccd・.cdm : 同じ名前の .img (2352 バイト/セクタ)。.sub は使わない
-    .mds : 同じ名前の .mdf (AUDIO と MODE1 のトラック。サブチャンネル付きの 2448 バイト/セクタも可)
+    .mds : 同じ名前の .mdf (AUDIO・MODE1・MODE2 のトラック。サブチャンネル付きの 2448 バイト/セクタも可)
   np2kai のファイルへの変更 (/* ANDROID-SAF */ の印あり)
     cddfile.c: Windows 用の img_dosio.h を読まない。xnp2 の SXSIDEV に無い cdflag_ecc (ECC の状態) を使わない。
                1 トラックのときは形式が決めたセクタの大きさで数える (2048 から順に試すと、2352・2448 バイト/
                セクタでセクタ数が 128 の倍数のとき 2048 で割り切れてしまい、セクタ数を誤る)
     cddfile.h: _CDINFO のトラック表を _CDTRK_KAI と名前で指定し、xnp2 の形の表 (np2trk) を足した
     cdd_mds.c: xnp2 に無い INT32 を定義。64 ビットの値 (packed 構造体の中) を 1 バイトずつ読む
+  イメージの中の位置と、トラックの種類 (印 ANDROID-CDIMG。0.86-a68)
+    cddfile.c: CD 上の位置からイメージの中の場所を求める cd_locate() を足し、sec_read と sxsicd_readraw が使う。
+               .cue の PREGAP はイメージに無いので、位置から除き、その中は 0 (無音) を返す。PREGAP があるときは
+               セクタの大きさがそろっていても sec_read を使う。2352・2448 バイト/セクタの MODE2 (XA) は、
+               セクタの見出しを見てデータの始まりを 24 にする。MODE2/2336 も読む。
+               ありえない大きさのセクタ (壊れた .cue・.mds) では開かない。
+    cdd_ccd.c: MODE=2 をデータとして扱う。INDEX 2 からを新しいトラックにしない。
+    cdd_mds.c: MODE2 のトラックも認識する。リードインの項目と、表に入らない 100 個目からは飛ばす。
+    トラックがデータかどうかは、種類のビット 2 で見る (.mds の音楽は、コピーの印が付いて 12h のことがある)。
   ドライブは IDE のセカンダリ・マスター (sxsi のドライブ番号 0x02) で、IDE が有効なら常につながっている。
   目次ファイル (.cue・.ccd・.cdm・.mds) が名前で開く本体 (.bin・.img・.mdf) は、port/android_safio.c で
   目次ファイルと同じ ID に付けた付属ファイルとして開く。
@@ -157,6 +165,12 @@ CD-ROM (sxsicd)
   ゲスト側の例 (MS-DOS 6.2): CONFIG.SYS に DEVICE=NECCDD.SYS /D:CD101 と LASTDRIVE=Z、
   起動後に MSCDEX /D:CD101 /L:Q
   FreeDOS(98) では PATACD.SYS と SHSUCDX.COM で動くことを確認している。
+
+CD のコマンド (cbus/atapicmd.c、印 ANDROID-CDCMD。0.86-a68)
+  - 25h (READ CAPACITY) は、最後のセクタの番地と 2048 を返す。CD が無いときと、入れ替えの後に「空」と答えて
+    いる間は 02h/3Ah。前は、データを返さずに成功だけを返していた。
+  - 43h・42h は、1 バイト目のビット 1 が 0 なら番地 (LBA) で返す。43h は開始トラック (AAh も) と、2 バイト目の
+    形式も見る。Windows・MS-DOS のドライバは、43h の形式 0 をビット 1 を立てて全曲で出すので、答えは変わらない。
 
 音楽 CD (cbus/atapicmd.c・cbus/ideio.c・fdd/sxsi.c・fdd/sxsicd.c、印 ANDROID-CDDA。0.86-a50)
   ロック

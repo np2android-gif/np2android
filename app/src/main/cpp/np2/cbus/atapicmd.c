@@ -312,20 +312,33 @@ static void atapi_cmd_prevent_allow_medium_removal(IDEDRV drv) {
 	cmddone(drv);
 }
 
-// 0x25: READ CAPACITY
-static void atapi_cmd_read_capacity(IDEDRV drv) {
-
-	/* XXX */
-	cmddone(drv);
-}
-
 /* ANDROID-IDE: CD をその場で入れ替えた後、保護モードのドライバの TEST UNIT READY に「空」と答えている間なら TRUE。
-   読み取り (28h・BEh) も同じに答える。回数も印も変えない (TEST UNIT READY だけで消費する)。
+   読み取り (28h・BEh) と容量 (25h) も同じに答える。回数も印も変えない (TEST UNIT READY だけで消費する)。
    IDEIO_MEDIA_CHANGED は起動・リセットの直後にも立つので、それだけでは決めない */
 static BOOL isswapwait(IDEDRV drv) {
 
 	return((drv->swapwait != 0) && (drv->media & IDEIO_MEDIA_CHANGED) &&
 			(CPU_STAT_PM) && (!CPU_STAT_VM86));
+}
+
+static void readcd_error(IDEDRV drv, UINT8 sk, UINT16 asc);
+static void storelba(UINT8 *ptr, UINT32 pos);
+
+// 0x25: READ CAPACITY
+/* ANDROID-CDCMD: 最後のセクタの番地と、セクタの大きさを返す。前は、データを返さずに成功だけを返していた */
+static void atapi_cmd_read_capacity(IDEDRV drv) {
+
+	SXSIDEV	sxsi;
+
+	sxsi = sxsi_getptr(drv->sxsidrv);
+	if ((!(drv->media & IDEIO_MEDIA_LOADED)) || (isswapwait(drv)) || (sxsi == NULL) ||
+		(!(sxsi->flag & SXSIFLAG_READY)) || (sxsi->totals <= 0)) {
+		readcd_error(drv, ATAPI_SK_NOT_READY, ATAPI_ASC_MEDIUM_NOT_PRESENT);
+		return;
+	}
+	storelba(drv->buf + 0, (UINT32)(sxsi->totals - 1));
+	storelba(drv->buf + 4, 2048);
+	senddata(drv, 8, 8);
 }
 
 // 0x28: READ(10)
@@ -517,10 +530,10 @@ static const UINT8 sync[12] = {0x00, 0xff, 0xff, 0xff, 0xff, 0xff,
 			break;
 		}
 	}
-	audio = (trk[i].type == TRACKTYPE_AUDIO)?TRUE:FALSE;
+	audio = (trk[i].type & 0x04)?FALSE:TRUE;		/* ANDROID-CDIMG: .mds の音楽は 12h のことがある */
 
 	if (sxsicd_readraw(sxsi, (long)drv->sector, raw) == SUCCESS) {
-		if ((!audio) && (i + 1 < trks) && (trk[i + 1].type == TRACKTYPE_AUDIO) &&
+		if ((!audio) && (i + 1 < trks) && (!(trk[i + 1].type & 0x04)) &&
 			(memcmp(raw, sync, sizeof(sync)))) {
 			audio = TRUE;				// データの後の音楽トラックの INDEX 00 (pos より前)
 		}
@@ -906,6 +919,14 @@ static void storemsf(UINT8 *ptr, UINT32 pos) {
 	ptr[3] = msfbyte(f);
 }
 
+static void storelba(UINT8 *ptr, UINT32 pos) {
+
+	ptr[0] = (UINT8)(pos >> 24);
+	ptr[1] = (UINT8)(pos >> 16);
+	ptr[2] = (UINT8)(pos >> 8);
+	ptr[3] = (UINT8)pos;
+}
+
 
 // 0x42: READ SUB CHANNEL
 static void atapi_cmd_readsubch(IDEDRV drv) {
@@ -918,6 +939,7 @@ static void atapi_cmd_readsubch(IDEDRV drv) {
 	UINT	tracks;
 	UINT	r;
 	UINT32	pos;
+	BOOL	msf;
 
 	sxsi = sxsi_getptr(drv->sxsidrv);
 	if ((sxsi == NULL) || (sxsi->devtype != SXSIDEV_CDROM) ||
@@ -927,6 +949,7 @@ static void atapi_cmd_readsubch(IDEDRV drv) {
 	}
 	trk = sxsicd_gettrk(sxsi, &tracks);
 	leng = (drv->buf[7] << 8) + drv->buf[8];
+	msf = (drv->buf[1] & 0x02)?TRUE:FALSE;		/* ANDROID-CDCMD: 0 なら番地 (LBA) で返す */
 	subq = drv->buf[2] & 0x40;
 	cmd = drv->buf[3];
 
@@ -958,8 +981,14 @@ static void atapi_cmd_readsubch(IDEDRV drv) {
 				drv->buf[5] = trk[r].type;
 				drv->buf[6] = trk[r].track;
 				drv->buf[7] = 1;
-				storemsf(drv->buf + 8, pos + 150);
-				storemsf(drv->buf + 12, pos - trk[r].pos);
+				if (msf) {
+					storemsf(drv->buf + 8, pos + 150);
+					storemsf(drv->buf + 12, pos - trk[r].pos);
+				}
+				else {
+					storelba(drv->buf + 8, pos);
+					storelba(drv->buf + 12, pos - trk[r].pos);
+				}
 			}
 			senddata(drv, 16, leng);
 			break;
@@ -981,6 +1010,8 @@ static void atapi_cmd_readtoc(IDEDRV drv) {
 	UINT	datasize;
 	UINT8	*ptr;
 	UINT	i;
+	BOOL	msf;
+	UINT8	strack;
 
 	sxsi = sxsi_getptr(drv->sxsidrv);
 	if ((sxsi == NULL) || (sxsi->devtype != SXSIDEV_CDROM) ||
@@ -991,26 +1022,46 @@ static void atapi_cmd_readtoc(IDEDRV drv) {
 	trk = sxsicd_gettrk(sxsi, &tracks);
 
 	leng = (drv->buf[7] << 8) + drv->buf[8];
-	format = (drv->buf[9] >> 6);
+	/* ANDROID-CDCMD: 番地の形 (0 なら LBA)、形式 (2 バイト目が 0 なら 9 バイト目)、開始トラックの指定を見る */
+	msf = (drv->buf[1] & 0x02)?TRUE:FALSE;
+	format = drv->buf[2] & 0x0f;
+	if (format == 0) {
+		format = (drv->buf[9] >> 6);
+	}
+	strack = drv->buf[6];
 	TRACEOUT(("atapi_cmd_readtoc fmt=%d leng=%d", format, leng));
 
 	switch (format) {
 	case 0: // track info
-		datasize = (tracks * 8) + 10;
+		for (i=0; i<tracks; i++) {				/* 0xaa はリードアウトだけになる */
+			if (trk[i].track >= strack) {
+				break;
+			}
+		}
+		if ((i >= tracks) && (strack != 0xaa)) {
+			readcd_error(drv, ATAPI_SK_ILLEGAL_REQUEST, ATAPI_ASC_INVALID_FIELD_IN_CDB);
+			break;
+		}
+		datasize = ((tracks - i + 1) * 8) + 2;
 		drv->buf[0] = (UINT8)(datasize >> 8);
 		drv->buf[1] = (UINT8)(datasize >> 0);
-		drv->buf[2] = 1;
-		drv->buf[3] = (UINT8)tracks;
+		drv->buf[2] = trk[0].track;
+		drv->buf[3] = trk[tracks - 1].track;
 		ptr = drv->buf + 4;
-		for (i=0; i<=tracks; i++) {
+		for (; i<=tracks; i++) {
 			ptr[0] = 0;
 			ptr[1] = trk[i].type;
 			ptr[2] = trk[i].track;
 			ptr[3] = 0;
-			storemsf(ptr + 4, trk[i].pos + 150);
+			if (msf) {
+				storemsf(ptr + 4, trk[i].pos + 150);
+			}
+			else {
+				storelba(ptr + 4, trk[i].pos);
+			}
 			ptr += 8;
 		}
-		senddata(drv, (tracks * 8) + 12, leng);
+		senddata(drv, datasize + 2, leng);
 		break;
 
 	case 1:	// multi session
@@ -1020,12 +1071,17 @@ static void atapi_cmd_readtoc(IDEDRV drv) {
 		drv->buf[3] = 0x01;
 		drv->buf[5] = 0x14;
 		drv->buf[6] = 0x01;
-		drv->buf[10] = 0x02;
+		if (msf) {
+			storemsf(drv->buf + 8, 150);
+		}
+		else {
+			storelba(drv->buf + 8, 0);
+		}
 		senddata(drv, 12, leng);
 		break;
 
 	default:
-		senderror(drv);
+		readcd_error(drv, ATAPI_SK_ILLEGAL_REQUEST, ATAPI_ASC_INVALID_FIELD_IN_CDB);
 		break;
 	}
 }
