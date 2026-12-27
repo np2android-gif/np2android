@@ -34,7 +34,11 @@ object DiskImageSource {
     private const val TAG = "NP2SAF"
     private const val PREFS = "saf_disks"
     private const val KEY = "entries"
-    /** 永続 URI 権限には上限 (アプリごとに 128〜512) があるので、履歴はこの件数までにする */
+    /**
+     * 永続 URI 権限には上限 (アプリごとに 128〜512) があるので、履歴はこの件数までにする。ステートなどが使っている
+     * ものは数えない (外すと、選び直しても ID が変わり、そのステートからは開けなくなる)。C 側の表の大きさ
+     * (port/android_safio.c の SAFIO_MAX) は、ステートの分を足しても足りるようにしてある
+     */
     private const val MAX_HISTORY = 16
     private const val AUTH_EXTERNAL = "com.android.externalstorage.documents"
     private const val AUTH_DOWNLOADS = "com.android.providers.downloads.documents"
@@ -256,18 +260,44 @@ object DiskImageSource {
      * np2.cfg・レジューム (np2sdl2.sav)・ステートスロット (np2sdl2.s00〜) に書かれた仮想パスの ID。
      * どれも仮想パスをそのままの文字列で持っている (ステートは STATPATH 構造体の path)。
      */
-    private fun referencedIds(context: Context): Set<String> {
+    private fun referencedIds(context: Context): Set<String> = scanReferencedIds(context).first
+
+    /** [referencedIds] と、全部のファイルを調べられたか */
+    private fun scanReferencedIds(context: Context): Pair<Set<String>, Boolean> {
         val dir = DiskImages.dataDir(context)
         // クイックセーブ (s00) とスロット 1〜4 (s01〜s04)
         val files = listOf("np2.cfg", "np2sdl2.sav") + (Np2Menu.QUICK_SLOT..Np2Menu.SLOTS).map { "np2sdl2.s%02d".format(it) }
         val ids = mutableSetOf<String>()
+        var complete = true
         // 前回の CD-ROM (np2.cfg には保存されないので、アプリの設定に持っている)
         savedCdPath(context)?.takeIf { it.startsWith("saf:/") }?.let { ids += it.removePrefix("saf:/").substringBefore('/') }
         val t0 = SystemClock.elapsedRealtime()
         for (f in files.map { java.io.File(dir, it) }.filter { it.isFile }) {
-            runCatching { scanSafIds(f, ids) }.onFailure { Log.w(TAG, "scan failed: ${f.name}", it) }
+            runCatching { ids += safIdsOf(f) }.onFailure {
+                Log.w(TAG, "scan failed: ${f.name}", it)
+                complete = false
+            }
         }
-        Log.i(TAG, "referenced at startup: $ids (${SystemClock.elapsedRealtime() - t0} ms)")
+        Log.i(TAG, "referenced: $ids (${SystemClock.elapsedRealtime() - t0} ms)")
+        return ids to complete
+    }
+
+    private class Scanned(val modified: Long, val length: Long, val ids: Set<String>)
+    private val scanned = mutableMapOf<String, Scanned>()
+
+    /**
+     * [f] に書かれた仮想パスの ID。大きなステートは調べるのに時間がかかるので、変わっていなければ前の結果を使う
+     * (履歴が多いと、ディスクを開くたびに調べるため)
+     */
+    private fun safIdsOf(f: File): Set<String> {
+        val modified = f.lastModified()
+        val length = f.length()
+        synchronized(scanned) { scanned[f.path] }
+            ?.takeIf { it.modified == modified && it.length == length && length > SCAN_CHUNK }
+            ?.let { return it.ids }
+        val ids = mutableSetOf<String>()
+        scanSafIds(f, ids)
+        synchronized(scanned) { scanned[f.path] = Scanned(modified, length, ids) }
         return ids
     }
 
@@ -695,24 +725,35 @@ object DiskImageSource {
     // ---- 履歴の更新 ---------------------------------------------------------
 
     private fun remember(context: Context, entry: Entry) {
-        val dropped: List<Entry>
-        synchronized(this) {
+        val over = synchronized(this) {
             val list = entries(context)
             list.removeAll { it.id == entry.id || it.uri == entry.uri }
             list += entry
-            dropped = trim(list)
             save(context)
+            list.size > MAX_HISTORY
+        }
+        if (!over) return
+        // ステートを読むのに時間がかかることがあるので、UI スレッドを待たせないよう、鍵を持たずに調べる
+        val (referenced, complete) = scanReferencedIds(context)
+        // 調べられなかったファイルがあれば、使っているものを外すおそれがあるので、今回は外さない
+        if (!complete) return
+        val dropped = synchronized(this) {
+            trim(entries(context), entry.id, referenced).also { if (it.isNotEmpty()) save(context) }
         }
         for (e in dropped) release(context, e)
     }
 
-    /** 上限を超えた分を古い順に外す。使用中のものは外さない。外したものを返す */
-    private fun trim(list: MutableList<Entry>): List<Entry> {
-        if (list.size <= MAX_HISTORY) return emptyList()
+    /**
+     * 上限を超えた分を古い順に外す。[referenced] (ステートなどが使っているもの) は数えず、外さない。
+     * 使用中のものと、今開いた [opened] (まだドライブに入っていない) も外さない。外したものを返す
+     */
+    private fun trim(list: MutableList<Entry>, opened: String, referenced: Set<String>): List<Entry> {
+        val others = list.filter { it.id !in referenced }
+        if (others.size <= MAX_HISTORY) return emptyList()
         val inUse = runCatching { Np2Native.getDisksInUse()?.filterNotNull() }.getOrNull().orEmpty()
-        val dropped = list.sortedBy { it.lastUsed }
-            .filter { e -> inUse.none { it.startsWith(e.pathPrefix) } }
-            .take(list.size - MAX_HISTORY)
+        val dropped = others.sortedBy { it.lastUsed }
+            .filter { e -> e.id != opened && inUse.none { it.startsWith(e.pathPrefix) } }
+            .take(others.size - MAX_HISTORY)
         list.removeAll(dropped)
         return dropped
     }

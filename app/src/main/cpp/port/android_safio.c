@@ -18,8 +18,11 @@
 #define LOGI(...)	__android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 #define LOGE(...)	__android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
-/* 履歴の上限より多めに取る */
-#define SAFIO_MAX	32
+/*
+ * 履歴の上限より多めに取る。履歴は、ステートが使うものを除いて 16 件まで (DiskImageSource.kt の MAX_HISTORY)。
+ * ステート 5 つとレジュームが別々のディスクを使っても足りる数にする
+ */
+#define SAFIO_MAX	128
 #define SAFIO_IDLEN	40
 
 typedef struct {
