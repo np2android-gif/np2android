@@ -60,6 +60,35 @@ object DiskImages {
     fun sanitize(name: String): String =
         name.replace(Regex("""[/\\:*?"<>|\u0000-\u001f]"""), "_").trim().ifEmpty { "disk" }
 
+    /** エミュレータに渡せるパスの長さ (UTF-8 のバイト数)。C 側の MAX_PATH (256、終わりの 0 を含む) に合わせる */
+    private const val MAX_PATH_BYTES = 255
+
+    /** [file] のパスが長すぎて、エミュレータで開けない */
+    fun isPathTooLong(file: File): Boolean = file.absolutePath.toByteArray().size > MAX_PATH_BYTES
+
+    /**
+     * [dir] に置くとパスが長すぎる [name] を、拡張子を残して縮める。収まるならそのまま返す。
+     * 前の部分が同じ別の名前と重ならないよう、元の名前から決まる印を付ける。拡張子を除いた名前で決めるので、
+     * .ccd と .img のように拡張子だけが違う組は、縮めても組のまま
+     */
+    fun fitName(dir: File, name: String): String {
+        if (!isPathTooLong(File(dir, name))) return name
+        val dot = name.lastIndexOf('.')
+        val base = if (dot > 0) name.substring(0, dot) else name
+        val tail = "~%08x".format(base.hashCode()) + name.substring(base.length)
+        val room = MAX_PATH_BYTES - File(dir, tail).absolutePath.toByteArray().size
+        var end = 0
+        var used = 0
+        while (end < base.length) {
+            // 「𠮷」や絵文字 (Java では 2 文字分) の途中で切らない
+            val next = end + Character.charCount(base.codePointAt(end))
+            used += base.substring(end, next).toByteArray().size
+            if (used > room) break
+            end = next
+        }
+        return base.substring(0, end) + tail
+    }
+
     /**
      * [file] をエミュレータが使用中 (またはリセットの後に使う) か。直接開いたものは仮想パスなので、実体のパスでも比べる
      * (作業フォルダのファイルを「端末のファイルを直接開く」で入れることもできる)。

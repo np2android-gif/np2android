@@ -36,6 +36,7 @@
     <string name="disk_overwrite_in_use">%1$s は使用中です。取り出してから、もう一度取り込んでください。HDD は、外した後にリセットが必要です。</string>
     <string name="disk_mount_failed_title">ディスクイメージを使えません</string>
     <string name="disk_mount_failed">%1$s を %2$s に入れられませんでした。\n対応していない形式か、イメージのサイズや中身が壊れている可能性があります。</string>
+    <string name="disk_name_too_long">%1$s は名前が長すぎるため、使えません。「ファイル管理」で短い名前に変えてから、もう一度選んでください。</string>
     <string name="disk_hdd_failed">%2$s に設定されている %1$s を開けませんでした。%2$s は未接続として起動しています。\n対応していない形式か、イメージが壊れている・見つからない可能性があります。メニューから設定し直してください。</string>
     <string name="disk_hdd_readonly">このイメージは書き込み禁止で開きました。HDD への書き込みはエラーになります。</string>
     <string name="cd_ejected">CD-ROM を取り出しました</string>

@@ -448,6 +448,13 @@ int STRCALL milutf8_charsize(const char *str) {
 			return(3);
 		}
 	}
+	else if ((str[0] & 0xf8) == 0xf0) {
+		if (((str[1] & 0xc0) == 0x80) &&
+			((str[2] & 0xc0) == 0x80) &&
+			((str[3] & 0xc0) == 0x80)) {
+			return(4);
+		}
+	}
 	return(0);
 }
 

@@ -265,11 +265,12 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
                 .show()
             return
         }
-        val dest = File(DiskImages.diskDir(this), name)
+        val dir = DiskImages.diskDir(this)
+        val dest = File(dir, DiskImages.fitName(dir, name))
         if (dest.exists()) {
             dialog()
                 .setTitle("同じ名前のファイルがあります")
-                .setMessage("$name はすでに取り込まれています。\n" +
+                .setMessage("${dest.name} はすでに取り込まれています。\n" +
                         "上書きすると、取り込み済みのイメージに保存された変更は失われます。")
                 .setPositiveButton("上書きする") { _, _ ->
                     if (DiskImages.isInUse(dest)) showOverwriteInUse(dest) else copyAndInsert(uri, dest, target)

@@ -176,7 +176,8 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
             .setView(box)
             .setPositiveButton(R.string.newdisk_create) { _, _ ->
                 val base = DiskImages.sanitize(edit.text.toString()).removeSuffix(".${t.ext}")
-                createNewDisk(t, param, File(DiskImages.diskDir(ctx), "$base.${t.ext}"))
+                val dir = DiskImages.diskDir(ctx)
+                createNewDisk(t, param, File(dir, DiskImages.fitName(dir, "$base.${t.ext}")))
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
@@ -325,6 +326,15 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
     }
 
     fun insert(t: DiskTarget, file: File) {
+        // 「ファイル」アプリなどで作業フォルダに置いたもの (取り込むときは縮めている)
+        if (DiskImages.isPathTooLong(file)) {
+            builder()
+                .setTitle(R.string.disk_mount_failed_title)
+                .setMessage(ctx.getString(R.string.disk_name_too_long, file.name))
+                .setPositiveButton(R.string.ok, null)
+                .show()
+            return
+        }
         if (refuseDoubleMount(t, file.absolutePath, file.name)) return
         if (t.kind == DiskImages.Kind.FDD) {
             // 結果は np2 から onFddResult で届く

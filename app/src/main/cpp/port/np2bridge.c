@@ -106,55 +106,79 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved)
 	return JNI_VERSION_1_6;
 }
 
+/* UTF-8 の 1 文字を取り出す。返すのはバイト数で、正しくない並びなら 0 (途中の '\0' より先は読まない) */
+static int utf8char(const UINT8 *p, UINT32 *code)
+{
+	UINT32 c = p[0];
+	int len;
+	int i;
+
+	if (c < 0x80) {
+		len = 1;
+	}
+	else if ((c & 0xe0) == 0xc0) {
+		len = 2;
+		c &= 0x1f;
+	}
+	else if ((c & 0xf0) == 0xe0) {
+		len = 3;
+		c &= 0x0f;
+	}
+	else if ((c & 0xf8) == 0xf0) {
+		len = 4;
+		c &= 0x07;
+	}
+	else {
+		return 0;
+	}
+	for (i = 1; i < len; i++) {
+		if ((p[i] & 0xc0) != 0x80) {
+			return 0;
+		}
+		c = (c << 6) | (p[i] & 0x3f);
+	}
+	if ((len == 4) && ((c < 0x10000) || (c > 0x10ffff))) {
+		return 0;
+	}
+	*code = c;
+	return len;
+}
+
 /*
- * NewStringUTF は (modified) UTF-8 として不正なバイト列を渡すと CheckJNI で abort する。
- * ファイル名やステート情報に SJIS 等が混ざっても落ちないよう、1〜3 バイトの正しい並びだけ通し
- * それ以外は '?' に置き換える。出る長さは元の長さを超えない。
+ * C の文字列 (UTF-8) を Java の文字列にする。NewStringUTF は正しくないバイト列を渡すと CheckJNI で abort するので、
+ * UTF-16 に変換して渡す。ファイル名やステート情報に SJIS 等が混ざっても落ちないよう、正しくないバイトは '?' に
+ * 置き換える。「𠮷」や絵文字 (4 バイト) も元のまま渡す (Kotlin は、ここから受け取ったパスを使用中かの確認に使う)。
  * メモリが取れないときは NULL を返す (呼び出し側は NULL を「文字列なし」として扱う)。
  */
 static jstring newstring(JNIEnv *env, const char *src)
 {
-	char *buf;
+	const UINT8 *p = (const UINT8 *)src;
+	jchar *buf;
 	jstring ret;
-	const unsigned char *p = (const unsigned char *)src;
-	size_t n = 0;
+	UINT32 c;
+	jsize n = 0;
 	int len;
-	int i;
 
-	buf = (char *)SDL_malloc(SDL_strlen(src) + 1);
+	/* UTF-16 の数は、元のバイト数を超えない */
+	buf = (jchar *)SDL_malloc((SDL_strlen(src) + 1) * sizeof(jchar));
 	if (buf == NULL) {
 		return NULL;
 	}
 	while (*p != '\0') {
-		if (*p < 0x80) {
+		len = utf8char(p, &c);
+		if (len == 0) {
+			c = '?';
 			len = 1;
 		}
-		else if ((*p & 0xe0) == 0xc0) {
-			len = 2;
-		}
-		else if ((*p & 0xf0) == 0xe0) {
-			len = 3;
-		}
-		else {
-			len = 0;
-		}
-		for (i = 1; i < len; i++) {
-			if ((p[i] & 0xc0) != 0x80) {
-				len = 0;
-				break;
-			}
-		}
-		if (len == 0) {
-			buf[n++] = '?';
-			p++;
-			continue;
-		}
-		SDL_memcpy(buf + n, p, len);
-		n += len;
 		p += len;
+		if (c >= 0x10000) {
+			c -= 0x10000;
+			buf[n++] = (jchar)(0xd800 | (c >> 10));
+			c = 0xdc00 | (c & 0x3ff);
+		}
+		buf[n++] = (jchar)c;
 	}
-	buf[n] = '\0';
-	ret = (*env)->NewStringUTF(env, buf);
+	ret = (*env)->NewString(env, buf, n);
 	SDL_free(buf);
 	return ret;
 }

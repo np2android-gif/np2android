@@ -37,7 +37,7 @@ static BRESULT setmboxitem(MBOX *mb, const OEMCHAR *str, UINT type) {
 	OEMCHAR	*dst;
 	int		rem;
 	int		w;
-	OEMCHAR	work[4];
+	OEMCHAR	work[8];
 	int		width;
 	POINT_T	pt;
 	int		leng;

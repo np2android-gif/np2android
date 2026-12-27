@@ -2772,7 +2772,7 @@ static void vramsub_text(VRAMHDL dst, void *fhdl, const OEMCHAR *str,
 											UINT32 color, MIX_RECT *mr)) {
 
 	int			leng;
-	OEMCHAR		buf[4];
+	OEMCHAR		buf[8];
 	RECT_T		rect;
 	FNTDAT		fnt;
 	MIX_RECT	mr;
