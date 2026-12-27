@@ -11,6 +11,7 @@ import android.widget.RadioGroup
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import kotlin.math.roundToInt
 
 /** アプリ側 (Kotlin) の設定。エミュレータ本体の設定は np2.cfg (内蔵メニュー) 側にある */
 class Settings(context: Context) {
@@ -156,13 +157,14 @@ object SettingsDialog {
             val label = TextView(context).apply {
                 setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Medium)
             }
-            val steps = ((max - min) / step).toInt()
+            // 小数の誤差で 1 つ少なくならないよう、切り捨てずに四捨五入する
+            val steps = ((max - min) / step).roundToInt()
             fun update(v: Float) { label.text = "$title: ${format(v)}" }
             update(value)
             root.addView(label)
             root.addView(SeekBar(context).apply {
                 this.max = steps
-                progress = ((value - min) / step).toInt().coerceIn(0, steps)
+                progress = ((value - min) / step).roundToInt().coerceIn(0, steps)
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
                         val v = min + p * step
@@ -210,9 +212,9 @@ object SettingsDialog {
         slider("マウスの速さ", 0.25f, 3.0f, 0.25f, settings.mouseSpeed,
             { "×%.2f".format(it) }) { settings.mouseSpeed = it }
         slider("フルキーボードの高さ (横画面)", 0.3f, 0.7f, 0.05f, settings.keyboardHeight,
-            { "${(it * 100).toInt()}%" }) { settings.keyboardHeight = it }
+            { "${(it * 100).roundToInt()}%" }) { settings.keyboardHeight = it }
         slider("ソフトキーの不透明度", 0.2f, 1.0f, 0.1f, settings.keyOpacity,
-            { "${(it * 100).toInt()}%" }) { settings.keyOpacity = it }
+            { "${(it * 100).roundToInt()}%" }) { settings.keyOpacity = it }
         root.addView(TextView(context).apply {
             setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Medium)
             text = context.getString(R.string.key_legends)
