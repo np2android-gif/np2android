@@ -2,7 +2,7 @@ bios/ (互換 BIOS)
 =====================
 
 xnp2 の bios をそのまま使っている。Android 向けに変えたところを書く。
-変更箇所には /* ANDROID-BIOS */・/* ANDROID-SERIAL */・/* ANDROID-W98IDE */ の印を付けている。
+変更箇所には /* ANDROID-BIOS */・/* ANDROID-SERIAL */・/* ANDROID-W98IDE */ などの印を付けている。
 
 0481h (BIOS_FLAG3) の bit6 を立てる (新しいキーボードの印)
   bios.c の bios_reinitbyswitch() で mem[MEMB_BIOS_FLAG3] |= 0x40 とする。biosmem.h に
@@ -97,3 +97,17 @@ INT 18h の表示の開始・停止を I/O で行う (0.86-a45)
   (fdd/newdisk.c)、前の版で作ったディスクは、上の形で区画から起動するとき、00FEh の 2 バイトが 0 なら
   55AAh を書き足す (bios1b.c の boot_hd_iplsig())。起動しないほうの IDE の HDD も、先頭がダミーの IPL の
   ままなら、HDD から起動するときに書き足す (boot_hd_iplsig2())。印は /* ANDROID-IPLSIG */。
+
+V86 の INT 1Ch AH=02h・03h の I/O を x86 の命令で出す (0.86-a65)
+  bios1c.c の AH=02h・03h (インターバルタイマー) は、I/O 71h・77h に V86 の I/O 許可ビットマップで
+  罠が掛かっているとき、C からは I/O を出さない (/* ANDROID-W98TIMER */、0.86-a38)。それだけだと、
+  Windows 98 の DOS 窓で INT 1Ch AH=02h を使うプログラムに INT 07h が来ず、FDISK の警告音などで
+  待ち続けて止まる。そこで、FD80:03C0h に同じ I/O (77h に 36h、71h に 6000h か 4E00h、02h の bit0 を 0)
+  を出す x86 の命令を置き (bios0x1c_initialize())、罠が掛かっているときは INT 1Ch の入口からそこへ移る
+  (/* ANDROID-V86TIMER */)。Windows の VTD がこれを捕まえ、VM ごとのタイマーとして扱うので、
+  Windows が決めたタイマーの周期は変わらない。その後の IRQ0 は biosfd80.res の INT 08h が受け、
+  0000:058Ah を減らし、0 になると INT 07h を呼ぶ (元のまま)。
+  INT 18h・1Bh の BIOS I/O エミュレーションを使わないのは、控えが 1 つしかなく、IRQ0 の処理から
+  呼ばれる AH=03h が INT 1Bh の I/O の途中に入ると壊れるため。
+  前の版のレジュームやステートの ROM には命令が無いので、前の版と同じく I/O を出さない。
+  リセットで反映される。罠が掛かっていないとき (MS-DOS など) は今までどおり。

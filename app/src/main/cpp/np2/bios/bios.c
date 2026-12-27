@@ -379,6 +379,9 @@ void bios_initialize(void) {
 	mem[BIOS_BASE + BIOSOFST_18 + 2] = 0x90;
 	mem[BIOS_BASE + BIOSOFST_18 + 3] = 0xcf;
 #endif
+#if defined(__ANDROID__)	/* ANDROID-V86TIMER: âºëz 86 ÉÇÅ[ÉhÇÃ INT 1Ch ÇÃÇΩÇﬂÇÃ x86 ÇÃñΩóﬂ (bios1c.c) */
+	bios0x1c_initialize();
+#endif
 	CopyMemory(mem + 0x1c0000, mem + ITF_ADRS, 0x08000);
 	CopyMemory(mem + 0x1e8000, mem + 0x0e8000, 0x10000);
 }

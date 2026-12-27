@@ -30,7 +30,9 @@ enum {
 	BIOSOFST_1c		= 0x00ac,					// Timer
 	BIOSOFST_1f		= 0x00b0,					// Ext
 
-	BIOSOFST_WAIT	= 0x00b4					// FDD waiting
+	BIOSOFST_WAIT	= 0x00b4,					// FDD waiting
+
+	BIOSOFST_1c_V86	= 0x03c0					// ANDROID-V86TIMER: Timer (I/O を x86 の命令で出す)
 };
 
 
@@ -79,6 +81,9 @@ void fddbios_equip(REG8 type, BOOL clear);
 REG16 bootstrapload(void);
 
 void bios0x1c(void);
+#if defined(__ANDROID__)	/* ANDROID-V86TIMER */
+void bios0x1c_initialize(void);
+#endif
 
 void bios0x1f(void);
 
