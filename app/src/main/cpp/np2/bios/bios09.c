@@ -8,9 +8,23 @@
 
 void bios0x09_init(void) {
 
-	iocore_out8(0x43, 0x3a);		// keyboard reset-high
-	iocore_out8(0x43, 0x32);		// keyboard reset-low
-	iocore_out8(0x43, 0x16);		// error reset
+#if defined(__ANDROID__)
+	/* ANDROID-V86KBD: キーボードのポートが保護されている V86 (Windows 98 の DOS 窓など) では、同じ I/O を
+	 * INT 18h の入口の x86 の命令で出し、Windows の VKD に渡す (NP21/W と同じ)。直接書くとキーボードが
+	 * 本当にリセットされ、ロック中のカナ (72h) が送り直されて、Windows がカナキーを押されたと見てしまう。
+	 * 後に積んだものから先に出るので、逆の順に積む */
+	if (biosioemu_trapped(0x43)) {
+		biosioemu_push8(0x43, 0x16);		// error reset
+		biosioemu_push8(0x43, 0x32);		// keyboard reset-low
+		biosioemu_push8(0x43, 0x3a);		// keyboard reset-high
+	}
+	else
+#endif
+	{
+		iocore_out8(0x43, 0x3a);		// keyboard reset-high
+		iocore_out8(0x43, 0x32);		// keyboard reset-low
+		iocore_out8(0x43, 0x16);		// error reset
+	}
 	ZeroMemory(mem + 0x00502, 0x20);
 	ZeroMemory(mem + 0x00528, 0x13);
 	SETBIOSMEM16(MEMW_KB_SHIFT_TBL, 0x0e00);
