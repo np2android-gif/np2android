@@ -10,6 +10,7 @@ import android.util.SparseArray
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 
 /**
  * マルチタッチ対応のソフトキーボード。
@@ -17,6 +18,7 @@ import android.view.View
  * android.inputmethodservice.KeyboardView (API 29 で非推奨、2 本目の指で 1 本目が離される) の代わり。
  * 指ごと (pointerId) に押したキーを記録し、その指が離れたときにだけそのキーを離す。
  * 押した後に指がずれても、押したキーは変わらない (ゲーム操作で誤って別キーに移らないように)。
+ * 画面の操作のキー (MENU・⌨・▦・ページ切り替え) は、指をキーの外へずらして離すか、タッチが取り消されると実行しない。
  *
  * ANDROID-KBD: クイックセーブ・ロード (121・122) は、[LONG_PRESS_MS] 押し続けたときだけ、その場で 1 回実行する
  * (誤って触れて今の状態を上書き・巻き戻ししないように)。それより早く離すか、指がキーの外へずれたら取り消す。
@@ -41,6 +43,8 @@ class SoftKeyboardView(
     private val density = resources.displayMetrics.density
     private val inset = 2f * density
     private val corner = 6f * density
+    /** 離すときの指のわずかなずれは、キーの上とみなす */
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
 
     private val bgPaint = Paint().apply { color = Color.argb(0x40, 0, 0, 0) }
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(0x70, 0x30, 0x38, 0x48) }
@@ -131,12 +135,13 @@ class SoftKeyboardView(
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
-                val id = e.getPointerId(e.actionIndex)
+                val i = e.actionIndex
+                val id = e.getPointerId(i)
                 val kr = pointers.get(id) ?: return true
                 pointers.remove(id)
                 cancelLongPress(id)
                 longFired.remove(kr)
-                releaseKey(kr)
+                releaseKey(kr, cancelled = !contains(kr, e.getX(i), e.getY(i), slop))
             }
             MotionEvent.ACTION_CANCEL -> releaseAll()
         }
@@ -144,9 +149,10 @@ class SoftKeyboardView(
         return true
     }
 
-    private fun contains(kr: KeyRect, x: Float, y: Float) =
-        x >= kr.rect.left - inset && x < kr.rect.right + inset &&
-            y >= kr.rect.top - inset && y < kr.rect.bottom + inset
+    private fun contains(kr: KeyRect, x: Float, y: Float, extra: Float = 0f): Boolean {
+        val m = inset + extra
+        return x >= kr.rect.left - m && x < kr.rect.right + m && y >= kr.rect.top - m && y < kr.rect.bottom + m
+    }
 
     private fun isLongPressKey(code: Int) =
         code == SoftKeyCodes.STATE_SAVE || code == SoftKeyCodes.STATE_LOAD
@@ -170,26 +176,28 @@ class SoftKeyboardView(
         longTasks.remove(id)
     }
 
-    private fun releaseKey(kr: KeyRect) {
+    private fun releaseKey(kr: KeyRect, cancelled: Boolean) {
         if (isLongPressKey(kr.key.code)) {
             // 長押しのキーは押したときも離したときもエミュレータへは何も送らない
         } else if (kr.key.code == SoftKeyCodes.PAGE) {
-            if (pages.size > 1) {
+            if (pages.size > 1 && !cancelled) {
                 releaseAll()
                 page = (page + 1) % pages.size
                 layoutKeys()
             }
         } else {
-            controller.release(kr.key.code)
+            controller.release(kr.key.code, cancelled)
         }
         invalidate()
     }
 
-    /** このビューで押されているキーをすべて離す */
+    /** このビューで押されているキーをすべて離す (指が離れたわけではないので、画面の操作のキーは実行しない) */
     fun releaseAll() {
         for (i in 0 until pointers.size()) {
             val kr = pointers.valueAt(i)
-            if (kr.key.code != SoftKeyCodes.PAGE && !isLongPressKey(kr.key.code)) controller.release(kr.key.code)
+            if (kr.key.code != SoftKeyCodes.PAGE && !isLongPressKey(kr.key.code)) {
+                controller.release(kr.key.code, cancelled = true)
+            }
         }
         for (i in 0 until longTasks.size()) removeCallbacks(longTasks.valueAt(i))
         longTasks.clear()

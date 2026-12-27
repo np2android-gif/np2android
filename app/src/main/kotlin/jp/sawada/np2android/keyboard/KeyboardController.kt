@@ -86,7 +86,8 @@ class KeyboardController(private val actions: Actions) {
         }
     }
 
-    fun release(code: Int) {
+    /** [cancelled] = true なら、指をキーの外へずらしたか、タッチが取り消された。画面の操作 (MENU など) を実行しない */
+    fun release(code: Int, cancelled: Boolean = false) {
         val n = (pressCount[code] ?: 0) - 1
         if (n > 0) {
             pressCount[code] = n
@@ -104,7 +105,8 @@ class KeyboardController(private val actions: Actions) {
             }
             code == SoftKeyCodes.MOUSE_LEFT -> Np2Native.mouseButton(Np2Native.MOUSE_LEFT, false)
             code == SoftKeyCodes.MOUSE_RIGHT -> Np2Native.mouseButton(Np2Native.MOUSE_RIGHT, false)
-            // 以下は離したときに実行 (押した指をずらしてキャンセルする余地を残す)
+            // 以下はキーの上で離したときだけ実行 (押した指をずらせばキャンセルできる)
+            cancelled -> {}
             code == SoftKeyCodes.MENU -> actions.openMenu()
             code == SoftKeyCodes.TOGGLE_KEYBOARD -> actions.toggleKeyboard()
             code == SoftKeyCodes.TOGGLE_SIDE -> actions.toggleSide()
