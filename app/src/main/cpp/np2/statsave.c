@@ -1117,6 +1117,9 @@ static int flagload_fm(STFLAGH sfh, const SFENTRY *tbl)
 	if (nSaveFlags & FLAG_CS4231)
 	{
 		ret |= cs4231_sfload(sfh);
+		/* ANDROID-SNDRATE: 再生の刻み (step12) はサンプリング周波数で変わる。ステートには保存したときの周波数の
+		 * 値が入っているので、今の周波数で計算し直す (しないと、周波数が違うと音の高さと速さが変わる) */
+		cs4231_update();
 	}
 	if (nSaveFlags & FLAG_AMD98)
 	{
@@ -1781,6 +1784,7 @@ const SFENTRY	*tblterm;
 		}
 	}
 	statflag_close(sffh);
+	beep_update();		/* ANDROID-SNDRATE: "BEEP" と "PIT" の節を読んだ後に行う */
 #if defined(SUPPORT_HOSTDRV)
 	/* ANDROID-HOSTDRV: 今ホストドライブが無効なら、ステートのマウント状態を戻さない (#1) */
 	if (np2cfg.hdrvroot[0] == '\0') {

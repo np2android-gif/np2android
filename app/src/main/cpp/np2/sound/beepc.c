@@ -74,11 +74,10 @@ void beep_reset(void) {
 	g_beep.mode = 1;
 }
 
-void beep_hzset(UINT16 cnt) {
+static void sethz(UINT16 cnt) {
 
 	double	hz;
 
-	sound_sync();
 	g_beep.hz = 0;
 	if ((cnt & 0xff80) && (beepcfg.rate)) {
 		hz = 65536.0 / 4.0 * pccore.baseclock / beepcfg.rate / cnt;
@@ -87,6 +86,19 @@ void beep_hzset(UINT16 cnt) {
 			return;
 		}
 	}
+}
+
+void beep_hzset(UINT16 cnt) {
+
+	sound_sync();
+	sethz(cnt);
+}
+
+/* ANDROID-SNDRATE: g_beep.hz はサンプリング周波数で変わる。ステートをロードした後に、今の周波数で計算し直す
+ * (ロードの途中のクロックで音を作らないよう、sound_sync は呼ばない) */
+void beep_update(void) {
+
+	sethz(pit.ch[1].value);
 }
 
 void beep_modeset(void) {

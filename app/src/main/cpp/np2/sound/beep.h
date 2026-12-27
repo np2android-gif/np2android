@@ -48,6 +48,7 @@ void beep_changeclock(void);
 
 void beep_reset(void);
 void beep_hzset(UINT16 cnt);
+void beep_update(void);
 void beep_modeset(void);
 void beep_eventinit(void);
 void beep_eventreset(void);
@@ -65,6 +66,7 @@ void SOUNDCALL beep_getpcm(BEEP bp, SINT32 *pcm, UINT count);
 #define beep_setvol(v)
 #define beep_changeclock()
 #define beep_hzset(c)
+#define beep_update()
 #define beep_modeset()
 #define beep_eventreset()
 #define beep_lheventset(b)
