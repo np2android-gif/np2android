@@ -384,7 +384,10 @@ static BRESULT write_data(UINT num, UINT32 pos, UINT size, UINT seg, UINT off) {
 		return(FAILURE);
 	}
 	if (!size) {
-		file_write(fh, work, 0);
+		/* ANDROID-HOSTDRV: 0 バイトの書き込みは、ファイルの長さを今の位置に変える */
+		if (file_setsize(fh, (FILELEN)pos) != 0) {
+			return(FAILURE);
+		}
 	}
 	else {
 		do {
@@ -579,7 +582,11 @@ static void read_file(INTRST intrst) {
 	cx = LOADINTELWORD(intrst->r.w.cx);
 	file_size = LOADINTELDWORD(sft.file_size);
 	file_pos = LOADINTELDWORD(sft.file_pos);
-	if (cx > (file_size - file_pos)) {
+	if (file_pos >= file_size) {	/* ANDROID-HOSTDRV: 終わりより後ろでは 0 バイト */
+		cx = 0;
+		STOREINTELWORD(intrst->r.w.cx, cx);
+	}
+	else if (cx > (file_size - file_pos)) {
 		cx = (UINT16)(file_size - file_pos);
 		STOREINTELWORD(intrst->r.w.cx, cx);
 	}
@@ -790,13 +797,20 @@ static void open_file(INTRST intrst) {
 	if (pathishostdrv(intrst, &sc) != SUCCESS) {
 		return;
 	}
-//	fetch_sft(intrst, &sft);
-	ZeroMemory(&sft, sizeof(sft));
+	/* ANDROID-HOSTDRV: 開き方 (読む・書く) は DOS が SFT に入れている。元は 0 にして、いつも読み取り専用で開いていた */
+	fetch_sft(intrst, &sft);
 
 	if ((is_wildcards(intrst->fcbname_ptr)) ||
-		(hostdrvs_getrealpath(&hdp, intrst->filename_ptr) != SUCCESS) ||
-		(hdp.di.attr & 0x10)) {
+		(hostdrvs_newrealpath(&hdp, intrst->filename_ptr) != SUCCESS)) {
 		fail(intrst, ERR_PATHNOTFOUND);
+		return;
+	}
+	if (!hdp.di.exist) {	/* ANDROID-HOSTDRV: フォルダはあるがファイルが無い (追記するソフトは、これを見て新しく作る) */
+		fail(intrst, ERR_FILENOTFOUND);
+		return;
+	}
+	if (hdp.di.attr & 0x10) {
+		fail(intrst, ERR_ACCESSDENIED);
 		return;
 	}
 	TRACEOUT(("open_file: %s -> %s %d", intrst->filename_ptr,
@@ -893,6 +907,7 @@ static void create_file(INTRST intrst) {
 	hdf->mode = HDFMODE_READ | HDFMODE_WRITE;
 	file_cpyname(hdf->path, hdp.path, sizeof(hdf->path));
 
+	hdp.di.size = 0;	/* ANDROID-HOSTDRV: 前からあったファイルも空になった */
 	fill_sft(intrst, &sft, listarray_getpos(hostdrv.fhdl, hdf), &hdp.di);
 	init_sft(&sft);
 
@@ -1170,6 +1185,9 @@ static void ext_openfile(INTRST intrst) {
 	file_cpyname(hdf->path, hdp.path, sizeof(hdf->path));
 
 	STOREINTELWORD(intrst->r.w.cx, cx);
+	if (create) {
+		hdp.di.size = 0;	/* ANDROID-HOSTDRV: create_file と同じ */
+	}
 	fill_sft(intrst, &sft, listarray_getpos(hostdrv.fhdl, hdf), &hdp.di);
 	init_sft(&sft);
 	store_sft(intrst, &sft);
