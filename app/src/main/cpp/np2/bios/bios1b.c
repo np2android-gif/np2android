@@ -839,7 +839,8 @@ static UINT16 boot_fd(REG8 drv, REG8 type) {
 
 /* ANDROID-IPLSIG: 前の版で作ったディスクのダミーの IPL には、本物の IPL の 00FEh にある 55AAh が無い。
    Windows 98 はこれが無い HDD を保護モードで使わず、互換モード (BIOS 経由) にするので、
-   区画から起動するときに、まだ 0 なら書き足す (書けないディスクでは何もしない) */
+   HDD から起動するときに、まだ 0 なら書き足す (書けないディスクでは何もしない)。
+   起動するディスクには区画から起動するとき、もう 1 台の IDE の HDD には boot_hd_iplsig2 で書く */
 static void boot_hd_iplsig(REG8 drv) {
 
 	UINT8	ipl[512];
@@ -851,6 +852,31 @@ static void boot_hd_iplsig(REG8 drv) {
 		ipl[0xfe] = 0x55;
 		ipl[0xff] = 0xaa;
 		sxsi_write(drv, 0, ipl, sizeof(ipl));
+	}
+}
+
+/* ANDROID-IPLSIG: 起動しないほうの IDE の HDD も、先頭がダミーの IPL のままなら書き足す */
+static void boot_hd_iplsig2(REG8 bootdrv) {
+
+	REG8	drv;
+	SXSIDEV	sxsi;
+	UINT8	ipl[512];
+
+	for (drv=0x80; drv<0x82; drv++) {
+		if (drv == bootdrv) {
+			continue;
+		}
+		sxsi = sxsi_getptr(drv);
+		if ((sxsi == NULL) || (sxsi->devtype != SXSIDEV_HDD) ||
+			(!(sxsi->flag & SXSIFLAG_READY)) || (sxsi->size != 512)) {
+			continue;
+		}
+		if (sxsi_read(drv, 0, ipl, sizeof(ipl)) >= 0x20) {
+			continue;
+		}
+		if (memcmp(ipl, hdddiskboot, sizeof(hdddiskboot)) == 0) {
+			boot_hd_iplsig(drv);
+		}
 	}
 }
 
@@ -917,6 +943,7 @@ static REG16 boot_hd(REG8 drv) {
 	if (ret < 0x20) {
 #if defined(__ANDROID__)	/* ANDROID-NEWHDD */
 		boot_hd_part(drv);
+		boot_hd_iplsig2(drv);				/* ANDROID-IPLSIG */
 #endif
 		mem[MEMB_DISK_BOOT] = drv;
 		return(0x1fc0);

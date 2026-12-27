@@ -95,4 +95,5 @@ INT 18h の表示の開始・停止を I/O で行う (0.86-a45)
   HDD を保護モードの IDE ドライバで使わず、互換モード (BIOS 経由) にするので、ようこその画面が
   「0 で除算」で止まることがあった。新しいディスク (セクタ 512 バイト) には 00FEh にも 55AAh を書き
   (fdd/newdisk.c)、前の版で作ったディスクは、上の形で区画から起動するとき、00FEh の 2 バイトが 0 なら
-  55AAh を書き足す (bios1b.c の boot_hd_iplsig())。印は /* ANDROID-IPLSIG */。
+  55AAh を書き足す (bios1b.c の boot_hd_iplsig())。起動しないほうの IDE の HDD も、先頭がダミーの IPL の
+  ままなら、HDD から起動するときに書き足す (boot_hd_iplsig2())。印は /* ANDROID-IPLSIG */。

@@ -359,6 +359,17 @@ static void IOOUTCALL ideio_o430(UINT port, REG8 dat) {
 	}
 }
 
+/* ANDROID-IDE: Windows 9x の VxD (リング 0) が実行中か。VMM のコードのセレクタは 28h に決まっている。
+   Windows NT・2000 のカーネルは 08h で、28h は TSS なので重ならない。DOS と仮想 86 モードは含まない */
+static BOOL iswin9xvxd(void) {
+
+#if defined(CPUCORE_IA32)
+	return((CPU_STAT_PM) && (!CPU_STAT_VM86) && (CPU_CS == 0x0028));
+#else
+	return(FALSE);
+#endif
+}
+
 static REG8 IOINPCALL ideio_i430(UINT port) {
 
 	UINT	bank;
@@ -370,8 +381,10 @@ static REG8 IOINPCALL ideio_i430(UINT port) {
 	TRACEOUT(("ideio getbank%d %.2x [%.4x:%.8x]",
 									(port >> 1) & 1, ret, CPU_CS, CPU_EIP));
 	/* ANDROID-IDE: 430h では、選んでいるバンクにスレーブがあれば bit6 を立てる (np2kai の ideio_i430 から)。
-	   Windows 2000 は bit6 が 1 のときだけスレーブを探す。下位ビットと bank への書き戻しは xnp2 のまま */
-	if (!((port >> 1) & 1)) {
+	   Windows 2000 は bit6 が 1 のときだけスレーブを探す。下位ビットと bank への書き戻しは xnp2 のまま。
+	   Windows 9x の IDE ドライバ (ESDI_506.PDR) には立てない (iswin9xvxd)。起動のときに 1 度だけここを読み、
+	   bit6 が 1 だと別の種類のコントローラーとして扱い、初期化をやめて 2 台とも互換モードになる */
+	if ((!((port >> 1) & 1)) && (!iswin9xvxd())) {
 		IDEDEV	dev = getidedev();
 		if ((dev != NULL) && (dev->drv[1].device != IDETYPE_NONE)) {
 			return((ret & 0x81) | 0x40);
