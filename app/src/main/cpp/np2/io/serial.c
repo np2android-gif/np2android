@@ -245,7 +245,8 @@ static void IOOUTCALL rs232c_o32(UINT port, REG8 dat) {
 				rs232c.mul = 10 * 16;
 			}
 			else {
-				rs232c.mul = ((dat >> 1) & 6) + 10;
+				/* ANDROID-RSSTART: 半ビットの数。スタート ビットの 1 ビット (2) が抜けていた */
+				rs232c.mul = ((dat >> 1) & 6) + 10 + 2;
 				if (dat & 0x10) {
 					rs232c.mul += 2;
 				}

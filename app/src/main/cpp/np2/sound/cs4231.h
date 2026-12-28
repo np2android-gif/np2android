@@ -158,6 +158,7 @@ extern "C"
 void cs4231_dma(NEVENTITEM item);
 REG8 DMACCALL cs4231dmafunc(REG8 func);
 void cs4231_datasend(REG8 dat);
+REG8 cs4231_capsilence(void);	/* ANDROID-WSSCAP */
 
 void cs4231_initialize(UINT rate);
 void cs4231_setvol(UINT vol);

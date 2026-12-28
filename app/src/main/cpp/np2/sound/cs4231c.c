@@ -197,6 +197,26 @@ static UINT framestobytes(REG8 datafmt, UINT frames) {
 	return((frames * cs4231_framenibbles[datafmt >> 4]) >> 1);
 }
 
+/* ANDROID-WSSCAP: 録音の形式。I28 は MODE2 だけにあり、MODE1 では録音も I8 の形式になる */
+static REG8 capturefmt(void) {
+
+	return((cs4231.reg.mode_id & MODE2) ? cs4231.reg.cap_datafmt : cs4231.reg.datafmt);
+}
+
+/* ANDROID-WSSCAP: 録音の無音の 1 バイト。16 ビット PCM と ADPCM は 0 */
+REG8 cs4231_capsilence(void) {
+
+	switch(capturefmt() & 0xe0) {
+		case 0x00:			// 8bit PCM
+			return(0x80);
+		case 0x20:			// u-Law
+			return(0xff);
+		case 0x60:			// A-Law
+			return(0xd5);
+	}
+	return(0x00);
+}
+
 /* ANDROID-WSSCOMP: 再生のカウンタ (I14・I15) が 1 回りするバイト数。ADPCM は 4 バイトで 1 数える */
 static UINT32 playcountbytes(void) {
 
@@ -357,7 +377,7 @@ void cs4231_dma(NEVENTITEM item) {
 			}
 			else if (capture_dma) {
 				size = min((UINT)dmastartcount(dmach) + 1,
-					framestobytes(cs4231.reg.cap_datafmt, CS4231_BUFREADSMP));
+					framestobytes(capturefmt(), CS4231_BUFREADSMP));
 				r = dmac_putcapture_(dmach, size);
 			}
 
@@ -718,8 +738,7 @@ static UINT dmac_putcapture_(DMACH dmach, UINT size) {
 		return 0;
 	}
 
-	/* 8-bit linear PCM is unsigned.  Other formats are harmlessly zeroed. */
-	silence = ((cs4231.reg.cap_datafmt & 0xe0) == 0x00) ? 0x80 : 0x00;
+	silence = cs4231_capsilence();
 	addr = dmach->adrs.d;
 	if (!(dmach->mode & 0x20)) {
 		for (i = 0; i < leng; i++) {

@@ -274,7 +274,11 @@ REG8 IOINPCALL cs4231io0_r8(UINT port) {
 			}
 			return(cs4231.intflag);
 
-		case 0x07:
+		case 0x07:		// PIO Data Register (R3)
+			/* ANDROID-WSSCAP: ò^âπíÜÇÕÅAò^âπÇÃå`éÆÇÃñ≥âπÇï‘Ç∑ */
+			if ((cs4231.reg.iface & (CEN | CPIO)) == (CEN | CPIO)) {
+				return(cs4231_capsilence());
+			}
 			return(0x80);
 	}
 	return(0);
