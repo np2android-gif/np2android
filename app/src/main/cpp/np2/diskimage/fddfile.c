@@ -162,6 +162,7 @@ const OEMCHAR	*p;
 	fdd = fddfile + drv;
 	fdd_fn = fddfunc + drv;	//	追加(Kai1)
 	fdd_fn->eject(fdd);		//	念のためイジェクト(Kai1)
+	fdd_fn->fdcresult = FALSE;	/* ANDROID-FDERR: NFD の印を次のイメージに残さない (NFD は下で立て直す) */
 	switch(fddtype) {
 		case FTYPE_FDI:
 			r = fdd_set_fdi(fdd, fdd_fn, fname, ro);

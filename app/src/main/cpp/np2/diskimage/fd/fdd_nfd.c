@@ -740,7 +740,8 @@ BRESULT fdd_write_nfd(FDDFILE fdd) {
 	newid.byST2 = 0;
 	idpos = (UINT32)((const UINT8 *)id - (const UINT8 *)&fdd->inf.nfd.head.r0);
 	if ((file_seek(hdl, idpos, FSEEK_SET) != (FILEPOS)idpos) ||
-		file_write(hdl, &newid, sizeof(newid)) != sizeof(newid)) {
+		file_write(hdl, &newid, sizeof(newid)) != sizeof(newid) ||
+		file_flush(hdl) != 0) {		/* ANDROID-FDERR: 書き出すまで失敗は分からない */
 		file_close(hdl);
 		fddlasterror = 0xc0;
 		return(FAILURE);
@@ -902,7 +903,8 @@ BRESULT fdd_formatinit_nfd(FDDFILE fdd) {
 	if ((file_seek(hdl, (FILEPOS)offset, FSEEK_SET) != (FILEPOS)offset) ||
 		(file_write(hdl, fdc.buf, size) != size) ||
 		(file_seek(hdl, 0, FSEEK_SET) != 0) ||
-		(file_write(hdl, &fdd->inf.nfd.head.r0, NFD_HEADERSIZE) != NFD_HEADERSIZE)) {
+		(file_write(hdl, &fdd->inf.nfd.head.r0, NFD_HEADERSIZE) != NFD_HEADERSIZE) ||
+		(file_flush(hdl) != 0)) {	/* ANDROID-FDERR */
 		file_close(hdl);
 		fddlasterror = 0xc0;
 		return(FAILURE);
@@ -1138,7 +1140,8 @@ BRESULT fdd_write_nfd1(FDDFILE fdd) {
 	sec_id.bySTS1 = 0;
 	sec_id.bySTS2 = 0;
 	if ((file_seek(hdl, idpos, FSEEK_SET) != (FILEPOS)idpos) ||
-		(file_write(hdl, &sec_id, sizeof(sec_id)) != sizeof(sec_id))) {
+		(file_write(hdl, &sec_id, sizeof(sec_id)) != sizeof(sec_id)) ||
+		(file_flush(hdl) != 0)) {	/* ANDROID-FDERR */
 		file_close(hdl);
 		fddlasterror = 0xc0;
 		return(FAILURE);

@@ -414,7 +414,8 @@ BRESULT fdd_write_xdf(FDDFILE fdd) {
     return (FAILURE);
   }
   if ((file_seek(hdl, seekp, FSEEK_SET) != seekp) ||
-      (file_write(hdl, fdc.buf, secsize) != secsize)) {
+      (file_write(hdl, fdc.buf, secsize) != secsize) ||
+      (file_flush(hdl) != 0)) { /* ANDROID-FDERR: 書き出すまで失敗は分からない */
     file_close(hdl);
     fddlasterror = 0xc0;
     return (FAILURE);
@@ -463,7 +464,8 @@ BRESULT fdd_formatinit_xdf(FDDFILE fdd) {
   memset(fdc.buf, fdc.d, size);
 
   if ((file_seek(hdl, seekp, FSEEK_SET) != seekp) ||
-      (file_write(hdl, fdc.buf, size) != size)) {
+      (file_write(hdl, fdc.buf, size) != size) ||
+      (file_flush(hdl) != 0)) { /* ANDROID-FDERR */
     file_close(hdl);
     fddlasterror = 0xc0;
     return (FAILURE);
@@ -520,8 +522,13 @@ BRESULT fdd_formatinit_xdf(FDDFILE fdd) {
           STOREINTELDWORD(fdi.sectors, fdc.sc);
           STOREINTELDWORD(fdi.surfaces, 2);
           STOREINTELDWORD(fdi.cylinders, cylinders);
-          file_seek(hdl, 0, FSEEK_SET);
-          file_write(hdl, &fdi, sizeof(fdi));
+          if ((file_seek(hdl, 0, FSEEK_SET) != 0) ||
+              (file_write(hdl, &fdi, sizeof(fdi)) != sizeof(fdi)) ||
+              (file_flush(hdl) != 0)) { /* ANDROID-FDERR */
+            file_close(hdl);
+            fddlasterror = 0xc0;
+            return (FAILURE);
+          }
         }
       }
     }

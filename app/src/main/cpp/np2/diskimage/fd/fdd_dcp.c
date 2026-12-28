@@ -27,6 +27,61 @@ static const __DCPINFO supportdcp[] = {
 	{0x21, {162, 154, 26, 1, DISKTYPE_2HD, 0}},	//	21h	2HD-26セクタ
 };
 
+/* ANDROID-BASTRK0: BASIC の 2HD (DCP の 11h と BKDSK の .hdb) は、シリンダ 0 の表の面だけが
+ * FM・128 バイト/セクタ (N=0) で、ほかは MFM・256 バイト/セクタ (N=1)。D88 にしたときと同じ見え方にする。
+ * 前は N=1 と答え、データは半分しか入れず、N=0 で読むとエラーにしていた。 */
+static BOOL isbasictrack0(FDDFILE fdd, UINT track) {
+
+	return((track == 0) && (fdd->inf.dcp.head.mediatype == DCP_DISK_2HD_BAS));
+}
+
+static UINT8 secn_dcp(FDDFILE fdd, UINT track) {
+
+	return(isbasictrack0(fdd, track) ? 0 : fdd->inf.xdf.n);
+}
+
+BRESULT fdd_seeksector_dcp(FDDFILE fdd) {
+
+	UINT8	mf;
+	BRESULT	r;
+
+	if (!isbasictrack0(fdd, (fdc.treg[fdc.us] << 1) + fdc.hd)) {
+		return(fdd_seeksector_common(fdd));
+	}
+	//	密度の判定だけが逆になる
+	mf = fdc.mf;
+	if (mf == 0x40) {
+		fddlasterror = 0xc0;
+		return(FAILURE);
+	}
+	fdc.mf = 0xff;
+	r = fdd_seeksector_common(fdd);
+	fdc.mf = mf;
+	return(r);
+}
+
+BRESULT fdd_readid_dcp(FDDFILE fdd) {
+
+	if (!isbasictrack0(fdd, (fdc.treg[fdc.us] << 1) + fdc.hd)) {
+		return(fdd_readid_common(fdd));
+	}
+	fddlasterror = 0x00;
+	if ((fdc.mf == 0x40) ||
+		(fdc.rpm[fdc.us] != fdd->inf.xdf.rpm) ||
+		(CTRL_FDMEDIA != fdd->inf.xdf.disktype)) {
+		fddlasterror = 0xe0;
+		return(FAILURE);
+	}
+	if (fdc.crcn >= fdd->inf.xdf.sectors) {
+		fdc.crcn = 0;
+	}
+	fdc.C = 0;
+	fdc.H = 0;
+	fdc.R = ++fdc.crcn;
+	fdc.N = 0;
+	return(SUCCESS);
+}
+
 BRESULT fdd_set_dcp(FDDFILE fdd, FDDFUNC fdd_fn, const OEMCHAR *fname, int ro) {
 
 const __DCPINFO	*dcp;
@@ -73,6 +128,11 @@ const __DCPINFO	*dcp;
 				size *= dcp->xdf.sectors;
 				size <<= (7 + dcp->xdf.n);
 				size += dcp->xdf.headersize;
+				/* ANDROID-BASTRK0: BASIC-2HD は track 0 が半分の長さ (下のオフセットの計算と同じ) */
+				if ((dcp->mediatype == DCP_DISK_2HD_BAS) &&
+					(fdsize == size - ((dcp->xdf.sectors << (7 + dcp->xdf.n)) / 2))) {
+					size = fdsize;
+				}
 				if (size != fdsize) {
 					return(FAILURE);
 				}
@@ -108,10 +168,10 @@ const __DCPINFO	*dcp;
 			fdd_fn->eject		= fdd_eject_xxx;
 			fdd_fn->diskaccess	= fdd_diskaccess_common;
 			fdd_fn->seek		= fdd_seek_common;
-			fdd_fn->seeksector	= fdd_seeksector_common;
+			fdd_fn->seeksector	= fdd_seeksector_dcp;
 			fdd_fn->read		= fdd_read_dcp;
 			fdd_fn->write		= fdd_write_dcp;
-			fdd_fn->readid		= fdd_readid_common;
+			fdd_fn->readid		= fdd_readid_dcp;
 			fdd_fn->writeid		= fdd_dummy_xxx;
 			fdd_fn->formatinit	= fdd_dummy_xxx;
 			fdd_fn->formating	= fdd_formating_xxx;
@@ -133,10 +193,10 @@ BRESULT fdd_read_dcp(FDDFILE fdd) {
 	long	seekp;
 
 	fddlasterror = 0x00;
-	if (fdd_seeksector_common(fdd)) {
+	if (fdd_seeksector_dcp(fdd)) {
 		return(FAILURE);
 	}
-	if (fdc.N != fdd->inf.xdf.n) {
+	if (fdc.N != secn_dcp(fdd, (fdc.treg[fdc.us] << 1) + fdc.hd)) {
 		fddlasterror = 0xc0;
 		return(FAILURE);
 	}
@@ -359,8 +419,14 @@ BRESULT refreshheader_dcp(FDDFILE fdd) {
 		fddlasterror = 0xc0;
 		return(FAILURE);
 	}
-	file_seek(hdl, 0, 0);
-	file_write(hdl, &fdd->inf.dcp.head, DCP_HEADERSIZE);
+	/* ANDROID-FDERR: ヘッダを書けないと、足したトラックが次に入れたときに見えない */
+	if ((file_seek(hdl, 0, FSEEK_SET) != 0) ||
+		(file_write(hdl, &fdd->inf.dcp.head, DCP_HEADERSIZE) != DCP_HEADERSIZE) ||
+		(file_flush(hdl) != 0)) {
+		file_close(hdl);
+		fddlasterror = 0xc0;
+		return(FAILURE);
+	}
 	file_close(hdl);
 
 	return(SUCCESS);
@@ -375,7 +441,7 @@ BRESULT fdd_write_dcp(FDDFILE fdd) {
 	long	seekp;
 
 	fddlasterror = 0x00;
-	if (fdd_seeksector_common(fdd)) {
+	if (fdd_seeksector_dcp(fdd)) {
 		fddlasterror = 0xe0;
 		return(FAILURE);
 	}
@@ -383,7 +449,7 @@ BRESULT fdd_write_dcp(FDDFILE fdd) {
 		fddlasterror = 0x70;
 		return(FAILURE);
 	}
-	if (fdc.N != fdd->inf.xdf.n) {
+	if (fdc.N != secn_dcp(fdd, (fdc.treg[fdc.us] << 1) + fdc.hd)) {
 		fddlasterror = 0xc0;
 		return(FAILURE);
 	}
@@ -417,7 +483,8 @@ BRESULT fdd_write_dcp(FDDFILE fdd) {
 			return(FAILURE);
 		}
 		if ((file_seek(hdl, seekp, FSEEK_SET) != seekp) ||
-			(file_write(hdl, fdc.buf, secsize) != secsize)) {
+			(file_write(hdl, fdc.buf, secsize) != secsize) ||
+			(file_flush(hdl) != 0)) {	/* ANDROID-FDERR: 書き出すまで失敗は分からない */
 			file_close(hdl);
 			fddlasterror = 0xc0;
 			return(FAILURE);
@@ -427,13 +494,16 @@ BRESULT fdd_write_dcp(FDDFILE fdd) {
 	else {
 		//	新規トラック挿入後、再帰呼び出し
 		BRESULT	r;
-		r = makenewtrack_dcp(fdd);
-		if (r != SUCCESS) {
-			return r;
+		if (fdd->inf.dcp.ptr[track] == 0) {		/* 0 でなければ、前にヘッダだけ書けなかったトラック */
+			r = makenewtrack_dcp(fdd);
+			if (r != SUCCESS) {
+				return r;
+			}
 		}
 		fdd->inf.dcp.head.trackmap[track] = 0x01;
 		r = refreshheader_dcp(fdd);
 		if (r != SUCCESS) {
+			fdd->inf.dcp.head.trackmap[track] = 0x00;
 			return r;
 		}
 		return(fdd_write_dcp(fdd));
@@ -487,7 +557,10 @@ BRESULT fdd_write_dcp(FDDFILE fdd) {
 	if (fdd->type == DISKTYPE_DCP ) {
 		if (fdd->inf.dcp.head.trackmap[track] != 0x01) {
 			fdd->inf.dcp.head.trackmap[track] = 0x01;
-			refreshheader_dcp(fdd);
+			if (refreshheader_dcp(fdd) != SUCCESS) {
+				fdd->inf.dcp.head.trackmap[track] = 0x00;
+				return(FAILURE);
+			}
 		}
 	}
 	return(SUCCESS);

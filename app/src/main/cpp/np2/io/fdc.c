@@ -737,6 +737,8 @@ static void FDC_WriteID(void) {							// cmd: 0d
 
 		case FDCEVENT_BUFRECV:
 			if (fdd_formating(fdc.buf)) {
+				/* ANDROID-FDERR: 理由を入れないと、ゲストには成功に見える */
+				fdc.stat[fdc.us] = fdc.us | (fdc.hd << 2) | FDCRLT_IC0 | FDCRLT_ND;
 				fdcsend_error7();
 				break;
 			}

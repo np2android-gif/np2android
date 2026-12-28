@@ -432,6 +432,9 @@ static REG8 fdd_operate(REG8 type, REG8 rpm, BOOL ndensity) {
 					fdc.H = 1;
 					fdc.R = 1;
 					if (biosfd_seek(fdc.treg[fdc.us], 0) != SUCCESS) {
+						if (size) {
+							fddlasterror = 0xe0;	/* ANDROID-FDERR: 残りがあるのに裏の面が無い。0 のままだと成功に見える */
+						}
 						break;
 					}
 				}
@@ -526,6 +529,9 @@ static REG8 fdd_operate(REG8 type, REG8 rpm, BOOL ndensity) {
 					fdc.H = 1;
 					fdc.R = 1;
 					if (biosfd_seek(fdc.treg[fdc.us], 0) != SUCCESS) {
+						if (size) {
+							fddlasterror = 0xe0;	/* ANDROID-FDERR: 残りがあるのに裏の面が無い。0 のままだと成功に見える */
+						}
 						break;
 					}
 				}
@@ -601,6 +607,9 @@ static REG8 fdd_operate(REG8 type, REG8 rpm, BOOL ndensity) {
 						fdc.H = 1;
 						fdc.R = 1;
 						if (biosfd_seek(fdc.treg[fdc.us], 0) != SUCCESS) {
+							if (size) {
+								fddlasterror = 0xe0;	/* ANDROID-FDERR */
+							}
 							break;
 						}
 					}
@@ -697,7 +706,9 @@ static REG8 fdd_operate(REG8 type, REG8 rpm, BOOL ndensity) {
 			pos = CPU_BP;
 			for (s=0; s<fdc.sc; s++) {
 				MEMR_READS(CPU_ES, pos, ID, 4);
-				fdd_formating(ID);
+				if ((fdd_formating(ID) != SUCCESS) && (fddlasterror)) {
+					break;						/* ANDROID-FDERR: イメージに書けなかった */
+				}
 				pos += 4;
 				if (ID[3] < 8) {
 					mtr_r += 128 << ID[3];
@@ -706,7 +717,7 @@ static REG8 fdd_operate(REG8 type, REG8 rpm, BOOL ndensity) {
 					mtr_r += 128 << 8;
 				}
 			}
-			ret_ah = 0x00;
+			ret_ah = fddlasterror;				// 0x00;
 			break;
 
 		case 0x0e:													// ver0.78

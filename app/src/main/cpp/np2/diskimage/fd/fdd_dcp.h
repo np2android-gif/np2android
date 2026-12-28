@@ -5,6 +5,8 @@ extern "C" {
 
 BRESULT	fdd_set_dcp(FDDFILE fdd, FDDFUNC fdd_fn, const OEMCHAR *fname, int ro);
 
+BRESULT	fdd_seeksector_dcp(FDDFILE fdd);
+BRESULT	fdd_readid_dcp(FDDFILE fdd);
 BRESULT	fdd_read_dcp(FDDFILE fdd);
 BRESULT	fdd_write_dcp(FDDFILE fdd);
 

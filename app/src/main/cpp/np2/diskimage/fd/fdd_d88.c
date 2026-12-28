@@ -463,8 +463,11 @@ BRESULT fdd_write_d88(FDDFILE fdd) {
 	D88SEC		p;
 	UINT		size;
 	UINT		secsize;
+	FILEH		fh;
+	long		seekp;
 
 	if (fdd->protect) {
+		fddlasterror = 0x70;
 		return(FAILURE);
 	}
 
@@ -490,7 +493,22 @@ BRESULT fdd_write_d88(FDDFILE fdd) {
 	}
 	if (size) {
 		CopyMemory(p+1, fdc.buf, size);
-		d88trk.write = TRUE;
+		/* ANDROID-FDERR: 書いたセクタは、すぐイメージにも書く (ベタなどと同じ)。前はトラックを移るときに
+		 * まとめて書いたので、書けなくてもゲストには成功に見え、その前にアプリが止まると消えた */
+		seekp = d88trk.fptr + (long)((UINT8 *)(p + 1) - d88trk.buf);
+		fh = file_open(fdd->fname);
+		if ((fh == FILEH_INVALID) ||
+			(file_seek(fh, seekp, FSEEK_SET) != seekp) ||
+			(file_write(fh, p + 1, size) != size) ||
+			(file_flush(fh) != 0)) {
+			if (fh != FILEH_INVALID) {
+				file_close(fh);
+			}
+			d88trk.fdd = NULL;				/* 次はイメージから読み直す */
+			fddlasterror = 0xc0;
+			return(FAILURE);
+		}
+		file_close(fh);
 	}
 	fddlasterror = 0x00;
 	return(SUCCESS);
@@ -569,7 +587,27 @@ static UINT8 formatsec = 0;
 static UINT8 formatwrt = 0;
 static UINT formatpos = 0;
 
-static int fileappend(FILEH hdl, FDDFILE fdd,
+/* ANDROID-FDERR: ずらす前に、増える分を末尾に足す。容量が足りなければ、今の中身に触れる前に失敗する */
+static BRESULT fileextend(FILEH hdl, long last, long apsize) {
+
+	UINT8	tmp[0x400];
+	UINT	size;
+
+	ZeroMemory(tmp, sizeof(tmp));
+	if (file_seek(hdl, last, FSEEK_SET) != last) {
+		return(FAILURE);
+	}
+	while(apsize > 0) {
+		size = (apsize < (long)sizeof(tmp)) ? (UINT)apsize : (UINT)sizeof(tmp);
+		if (file_write(hdl, tmp, size) != size) {
+			return(FAILURE);
+		}
+		apsize -= size;
+	}
+	return((file_flush(hdl) == 0) ? SUCCESS : FAILURE);
+}
+
+static BRESULT fileappend(FILEH hdl, FDDFILE fdd,
 									UINT32 ptr, long last, long apsize) {
 
 	long	length;
@@ -580,11 +618,11 @@ static int fileappend(FILEH hdl, FDDFILE fdd,
 	UINT32	cur;
 
 	if (fdd->protect) {
-		return(0);
+		return(FAILURE);
 	}
 
 	if ((length = last - ptr) <= 0) {			// 書き換える必要なし
-		return(0);
+		return(SUCCESS);
 	}
 	while(length) {
 		if (length >= (long)(sizeof(tmp))) {
@@ -594,10 +632,15 @@ static int fileappend(FILEH hdl, FDDFILE fdd,
 			size = length;
 		}
 		length -= size;
-		file_seek(hdl, (FILEPOS)ptr + length, 0);
+		if (file_seek(hdl, (FILEPOS)ptr + length, FSEEK_SET) != (FILEPOS)ptr + length) {
+			return(FAILURE);
+		}
 		rsize = file_read(hdl, tmp, size);
-		file_seek(hdl, (FILEPOS)ptr + length + apsize, 0);
-		file_write(hdl, tmp, rsize);
+		if ((rsize != size) ||
+			(file_seek(hdl, (FILEPOS)ptr + length + apsize, FSEEK_SET) != (FILEPOS)ptr + length + apsize) ||
+			(file_write(hdl, tmp, rsize) != rsize)) {
+			return(FAILURE);
+		}
 	}
 
 	for (t=0; t<164; t++) {
@@ -608,11 +651,11 @@ static int fileappend(FILEH hdl, FDDFILE fdd,
 			STOREINTELDWORD(fdd->inf.d88.head.trackp[t], cur);
 		}
 	}
-	return(0);
+	return(SUCCESS);
 }
 
 
-static void endoftrack(UINT fmtsize, UINT8 sectors) {
+static BRESULT endoftrack(UINT fmtsize, UINT8 sectors) {
 
 	FDDFILE	fdd = fddfile + fdc.us;
 
@@ -628,7 +671,8 @@ static void endoftrack(UINT fmtsize, UINT8 sectors) {
 	long	apsize;
 
 	if (fdd->protect) {
-		return;
+		fddlasterror = 0x70;
+		return(FAILURE);
 	}
 
 	trk = (fdc.treg[fdc.us] << 1) + fdc.hd;
@@ -643,7 +687,8 @@ static void endoftrack(UINT fmtsize, UINT8 sectors) {
 
 	hdl = file_open(fddfile[fdc.us].fname);
 	if (hdl == FILEH_INVALID) {
-		return;
+		fddlasterror = 0xc0;
+		return(FAILURE);
 	}
 	lastpointer = (long)file_getsize(hdl);	/*	lastpointer = file_seek(hdl, 0, FSEEK_END);	*/
 	fpointer = fdd->inf.d88.ptr[trk];
@@ -668,22 +713,37 @@ static void endoftrack(UINT fmtsize, UINT8 sectors) {
 	trksize = endpointer - fpointer;
 	if ((apsize = (long)fmtsize - trksize) > 0) {
 								// 書き込むデータのほーが大きい
-		fileappend(hdl, fdd, endpointer, lastpointer, apsize);
+		if (fileextend(hdl, lastpointer, apsize) != SUCCESS) {
+			file_setsize(hdl, lastpointer);
+			goto eot_err;
+		}
+		if (fileappend(hdl, fdd, endpointer, lastpointer, apsize) != SUCCESS) {
+			goto eot_err;
+		}
 		fdd->inf.d88.fd_size += apsize;
 		STOREINTELDWORD(fdd->inf.d88.head.fd_size, fdd->inf.d88.fd_size);
 	}
 	if (trk >= D88_TRACKMAX) {
 		file_close(hdl);
-		return;
+		return(SUCCESS);
 	}
 	fdd->inf.d88.ptr[trk] = fpointer;
 	STOREINTELDWORD(fdd->inf.d88.head.trackp[trk], fpointer);
-	file_seek(hdl, fpointer, 0);
-	file_write(hdl, d88trk.buf, fmtsize);
-	file_seek(hdl, 0, FSEEK_SET);
-	file_write(hdl, &fdd->inf.d88.head, sizeof(fdd->inf.d88.head));
+	if ((file_seek(hdl, fpointer, FSEEK_SET) != fpointer) ||
+		(file_write(hdl, d88trk.buf, fmtsize) != fmtsize) ||
+		(file_seek(hdl, 0, FSEEK_SET) != 0) ||
+		(file_write(hdl, &fdd->inf.d88.head, sizeof(fdd->inf.d88.head)) != sizeof(fdd->inf.d88.head)) ||
+		(file_flush(hdl) != 0)) {
+		goto eot_err;
+	}
 	file_close(hdl);
 //	TRACEOUT(("fmt %d %d", fpointer, fmtsize));
+	return(SUCCESS);
+
+eot_err:									/* ANDROID-FDERR: 前は失敗しても成功に見えた */
+	file_close(hdl);
+	fddlasterror = 0xc0;
+	return(FAILURE);
 }
 
 
@@ -695,7 +755,9 @@ BRESULT fdd_formatinit_d88(FDDFILE fdd) {
 		formatsec = 0;
 		formatpos = 0;
 		formatwrt = 0;
-		drvflush(fddfile + fdc.us);
+		/* ANDROID-FDERR: トラックの控え (d88trk.buf) をフォーマットの組み立てに使うので、どのドライブの
+		 * 控えでも捨てる。残すと、もう 1 台の D88 を読んだときに、フォーマットの中身が返る */
+		d88trk_flushdata(&d88trk);
 		return(SUCCESS);
 	}
 	return(FAILURE);
@@ -742,8 +804,10 @@ BRESULT fdd_formating_d88(FDDFILE fdd, const UINT8 *ID) {
 //	TRACE_("format max", fdc.sc);
 //	TRACE_("format pos", formatpos);
 	if (formatsec >= fdc.sc) {
-		endoftrack(formatpos, formatwrt);
 		formating = FALSE;
+		if (endoftrack(formatpos, formatwrt) != SUCCESS) {
+			return(FAILURE);
+		}
 	}
 	return(SUCCESS);
 }

@@ -20,6 +20,7 @@ const _VFDD_ID	*sec_vfdd;
 	FILEH		fh;
 	UINT		rsize;
 	UINT		i;
+	UINT		trk;
 
 	attr = file_attr(fname);
 	if (attr & 0x18) {
@@ -63,9 +64,14 @@ const _VFDD_ID	*sec_vfdd;
 
 	sec_vfdd = &fdd->inf.vfdd.id[0][0];
 	//	ディスクアクセス時用に各セクタのオフセットを算出
+	/* ANDROID-FDERR: 表に入らない番号は飛ばす (前は表の外に書いた。壊れたイメージや特殊なIDのセクタ) */
+	ZeroMemory(fdd->inf.vfdd.ptr, sizeof(fdd->inf.vfdd.ptr));
 	for (i = 0; i < VFDD_TRKMAX * VFDD_SECMAX; i++) {
 		if (sec_vfdd->C != 0xff) {
-			fdd->inf.vfdd.ptr[(sec_vfdd->C << 1) + sec_vfdd->H][sec_vfdd->R - 1] = LOADINTELDWORD(&sec_vfdd->dataPoint);
+			trk = (sec_vfdd->C << 1) + sec_vfdd->H;
+			if ((trk < VFDD_TRKMAX) && (sec_vfdd->R >= 1) && (sec_vfdd->R <= VFDD_SECMAX)) {
+				fdd->inf.vfdd.ptr[trk][sec_vfdd->R - 1] = LOADINTELDWORD(&sec_vfdd->dataPoint);
+			}
 		}
 		sec_vfdd++;
 	}
@@ -129,9 +135,10 @@ BRESULT fdd_read_vfdd(FDDFILE fdd) {
 		}
 	}
 	if (secR == 0xff) {
+		fddlasterror = 0xc0;	/* ANDROID-FDERR: 0 のままだと BIOS では成功に見える */
 		return(FAILURE);
 	}
-	if (fdc.N != fdd->inf.vfdd.id[trk][secR].N) {
+	if ((fdc.N > 8) || (fdc.N != fdd->inf.vfdd.id[trk][secR].N)) {	/* 8 を超えると fdc.buf に入らない */
 		fddlasterror = 0xc0;
 		return(FAILURE);
 	}
@@ -171,6 +178,8 @@ BRESULT fdd_read_vfdd(FDDFILE fdd) {
 BRESULT fdd_write_vfdd(FDDFILE fdd) {
 
 	FILEH	hdl;
+	BOOL	newsec;
+	SINT32	oldpoint;
 	UINT	trk;
 	UINT	sec;
 	UINT	secR;
@@ -197,9 +206,10 @@ BRESULT fdd_write_vfdd(FDDFILE fdd) {
 		}
 	}
 	if (secR == 0xff) {
+		fddlasterror = 0xc0;	/* ANDROID-FDERR: 0 のままだと BIOS では成功に見える */
 		return(FAILURE);
 	}
-	if (fdc.N != fdd->inf.vfdd.id[trk][secR].N) {
+	if ((fdc.N > 8) || (fdc.N != fdd->inf.vfdd.id[trk][secR].N)) {	/* 8 を超えると fdc.buf に入らない */
 		fddlasterror = 0xc0;
 		return(FAILURE);
 	}
@@ -212,21 +222,30 @@ BRESULT fdd_write_vfdd(FDDFILE fdd) {
 		}
 		secsize = 128 << fdd->inf.vfdd.id[trk][secR].N;
 		seekp = fdd->inf.vfdd.ptr[trk][sec];
-		if (seekp == -1 || seekp == 0) {
-			UINT32	fdsize;
-
-			fdsize = (UINT32)file_getsize(hdl);
-			STOREINTELDWORD(&fdd->inf.vfdd.id[trk][secR].dataPoint, fdsize);
-			fdd->inf.vfdd.ptr[trk][sec] = fdsize;
-			file_seek(hdl, 0, 0);
-			file_write(hdl, &fdd->inf.vfdd.head, VFDD_HEADERSIZE);
-			seekp = fdsize;
+		/* ANDROID-FDERR: 新しいセクタは、データを書けてからヘッダに載せる。ヘッダを書けないときは元に戻す */
+		newsec = (seekp == -1 || seekp == 0) ? TRUE : FALSE;
+		if (newsec) {
+			seekp = (long)file_getsize(hdl);
 		}
 		if ((file_seek(hdl, seekp, FSEEK_SET) != seekp) ||
-			(file_write(hdl, fdc.buf, secsize) != secsize)) {
+			(file_write(hdl, fdc.buf, secsize) != secsize) ||
+			(file_flush(hdl) != 0)) {
 			file_close(hdl);
 			fddlasterror = 0xc0;
 			return(FAILURE);
+		}
+		if (newsec) {
+			oldpoint = fdd->inf.vfdd.id[trk][secR].dataPoint;
+			STOREINTELDWORD(&fdd->inf.vfdd.id[trk][secR].dataPoint, (UINT32)seekp);
+			if ((file_seek(hdl, 0, FSEEK_SET) != 0) ||
+				(file_write(hdl, &fdd->inf.vfdd.head, VFDD_HEADERSIZE) != VFDD_HEADERSIZE) ||
+				(file_flush(hdl) != 0)) {
+				fdd->inf.vfdd.id[trk][secR].dataPoint = oldpoint;
+				file_close(hdl);
+				fddlasterror = 0xc0;
+				return(FAILURE);
+			}
+			fdd->inf.vfdd.ptr[trk][sec] = (SINT32)seekp;
 		}
 		file_close(hdl);
 	}
@@ -250,6 +269,7 @@ BRESULT fdd_readid_vfdd(FDDFILE fdd) {
 	fddlasterror = 0x00;
 	if ((!fdc.mf) ||
 		(fdc.rpm[fdc.us] != fdd->inf.xdf.rpm) ||
+		(fdc.treg[fdc.us] >= (VFDD_TRKMAX >> 1)) ||	/* ANDROID-FDERR: ID の表の外を読まない */
 		(fdc.crcn >= fdd->inf.xdf.sectors)) {
 		fddlasterror = 0xe0;
 		return(FAILURE);

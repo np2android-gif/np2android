@@ -63,6 +63,7 @@ const _XDFINFO	*xdf;
 	fdd->type = DISKTYPE_BETA;
 	fdd->protect = ((attr & 0x01) || (ro)) ? TRUE : FALSE;
 	fdd->inf.xdf = *xdf;
+	fdd->inf.bkdsk.head.mediatype = DCP_DISK_2HD_BAS;	/* ANDROID-BASTRK0: track 0 の扱いは DCP の BASIC-2HD と同じ */
 
 	//	ディスクアクセス時用に各トラックのオフセットを算出
 	tracksize = fdd->inf.xdf.sectors * (128 << fdd->inf.xdf.n);
@@ -80,10 +81,10 @@ const _XDFINFO	*xdf;
 	fdd_fn->eject		= fdd_eject_xxx;
 	fdd_fn->diskaccess	= fdd_diskaccess_common;
 	fdd_fn->seek		= fdd_seek_common;
-	fdd_fn->seeksector	= fdd_seeksector_common;
+	fdd_fn->seeksector	= fdd_seeksector_dcp;
 	fdd_fn->read		= fdd_read_dcp;
 	fdd_fn->write		= fdd_write_dcp;
-	fdd_fn->readid		= fdd_readid_common;
+	fdd_fn->readid		= fdd_readid_dcp;
 	fdd_fn->writeid		= fdd_dummy_xxx;
 	fdd_fn->formatinit	= fdd_dummy_xxx;
 	fdd_fn->formating	= fdd_formating_xxx;
