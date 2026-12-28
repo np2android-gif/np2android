@@ -48,24 +48,25 @@
 	static UINT s_aheadhold = 0;	/* 続ける残り (サンプル) */
 	static BOOL s_aheadon = FALSE;	/* 使っている (元の量に戻るまで) */
 
-// 1 サンプルあたりのバイト数 (モノラル, ステレオの順)
-static const SINT32 cs4231_playcountshift[16] = {
-			1  ,		// 0: 8bit PCM
-			1*2,
-			1  ,		// 1: u-Law
-			1  ,
-			1*2,		// 2: 16bit PCM (little endian)
-			1*4,
-			1  ,		// 3: A-Law
-			1  ,
-			1  ,		// 4:
-			1  ,
-			1  ,		// 5: ADPCM
-			1  ,
-			1*2,		// 6: 16bit PCM (big endian)
-			1*4,
-			1  ,		// 7: ADPCM
-			1  };
+/* ANDROID-WSSCOMP: 1 サンプルあたりの 4 ビットの数 (モノラル, ステレオの順)。4 ビットの ADPCM は
+ * モノラルで 1 バイトに 2 サンプル入る。u-Law・A-Law のステレオは 2 バイト (前は 1 としていた) */
+static const UINT8 cs4231_framenibbles[16] = {
+			2,			// 0: 8bit PCM
+			4,
+			2,			// 1: u-Law
+			4,
+			4,			// 2: 16bit PCM (little endian)
+			8,
+			2,			// 3: A-Law
+			4,
+			2,			// 4: (予約)
+			2,
+			1,			// 5: ADPCM
+			2,
+			4,			// 6: 16bit PCM (big endian)
+			8,
+			2,			// 7: (予約)
+			2};
 
 // Indirect Mapped Registers
 enum {
@@ -190,18 +191,36 @@ static void cs4231_updatestep(void) {
 	cs4231.step12 = (r << 12) / cs4231cfg.rate;
 }
 
+/* ANDROID-WSSCOMP: サンプル数をバイト数にする */
+static UINT framestobytes(REG8 datafmt, UINT frames) {
+
+	return((frames * cs4231_framenibbles[datafmt >> 4]) >> 1);
+}
+
+/* ANDROID-WSSCOMP: 再生のカウンタ (I14・I15) が 1 回りするバイト数。ADPCM は 4 バイトで 1 数える */
+static UINT32 playcountbytes(void) {
+
+	UINT32	count;
+
+	count = (((UINT32)cs4231.reg.playcount[0] << 8) |
+					(UINT32)cs4231.reg.playcount[1]) + 1;
+	if ((cs4231.reg.datafmt & 0xe0) == 0xa0) {
+		return(count * 4);
+	}
+	return(framestobytes(cs4231.reg.datafmt, count));
+}
+
 static UINT cs4231_dma_nextframes(void) {
-	UINT framebytes;
+	UINT nibbles;
 	UINT32 playbytes;
 	UINT32 remain;
 
-	framebytes = (UINT)cs4231_playcountshift[cs4231.reg.datafmt >> 4];
-	playbytes = ((((UINT32)cs4231.reg.playcount[0] << 8) |
-					(UINT32)cs4231.reg.playcount[1]) + 1) * framebytes;
+	nibbles = cs4231_framenibbles[cs4231.reg.datafmt >> 4];
+	playbytes = playcountbytes();
 	remain = (cs4231.totalsample >= 0 && (UINT32)cs4231.totalsample < playbytes) ?
 			playbytes - (UINT32)cs4231.totalsample : playbytes;
 	return min((UINT)CS4231_BUFREADSMP,
-				(UINT)((remain + framebytes - 1) / framebytes));
+				(UINT)((remain * 2 + nibbles - 1) / nibbles));
 }
 
 static SINT32 cs4231_dma_frameclock(UINT frames) {
@@ -234,6 +253,7 @@ void cs4231_reset(void) {
 	s_aheadhold = 0;
 	s_aheadon = FALSE;
 	aheadclear();
+	cs4231_adpcmreset(TRUE);
 	cs4231.bufsize = CS4231_BUFFERS;
 	cs4231.dmach = 0xff;
 	cs4231.dmairq = 0xff;
@@ -262,7 +282,7 @@ void cs4231_dma(NEVENTITEM item) {
 	UINT	intervalframes;
 	BOOL	playback_dma;
 	BOOL	capture_dma;
-	UINT	framebytes;
+	REG8	datafmt;
 	UINT	aheadstat = 0;	/* ANDROID-WSSAHEAD: 1 = ためている、2 = 減らしている */
 	UINT	i;
 	UINT8	work[CS4231_MAXDMAREADBYTES];
@@ -278,7 +298,7 @@ void cs4231_dma(NEVENTITEM item) {
 
 				/* ANDROID-WSSAHEAD: バッファは音のスレッドも読むので、書く間は音のロックで囲む */
 				sound_enter();
-				framebytes = (UINT)cs4231_playcountshift[cs4231.reg.datafmt >> 4];
+				datafmt = cs4231.reg.datafmt;
 				if (cs4231_late) {
 					cs4231_late = 0;
 					s_aheadhold = cs4231cfg.rate * CS4231_AHEAD_SECONDS;
@@ -291,15 +311,14 @@ void cs4231_dma(NEVENTITEM item) {
 				// バッファが尽きそうなときだけ、DMA と割り込みを早める
 				if (!cs4231_dma_preroll && dmach->ready &&
 					!(dmac.mask & (1 << cs4231.dmach)) &&
-					cs4231.bufdatas < CS4231_DMA_EMERGENCY_LOW_FRAMES *
-					(UINT)cs4231_playcountshift[cs4231.reg.datafmt >> 4]) {
+					cs4231.bufdatas < framestobytes(datafmt, CS4231_DMA_EMERGENCY_LOW_FRAMES)) {
 					cs4231_dma_emergency = 1;
 				}
 				if (s_aheadon) {
-					rem = CS4231_AHEAD_FRAMES * framebytes;
+					rem = framestobytes(datafmt, CS4231_AHEAD_FRAMES);
 					if (cs4231.bufdatas + s_aheaddatas < rem) {
 						size = min((UINT)CS4231_MAXDMAREADBYTES, (UINT)dmastartcount(dmach) + 1);
-						size = min(size, cs4231_dma_eventframes * framebytes);
+						size = min(size, framestobytes(datafmt, cs4231_dma_eventframes));
 						r = dmac_getdata_(dmach, work, 0, size);
 						for (i = 0; i < r; i++) {
 							s_ahead[(s_aheadpos + s_aheaddatas) & CS4231_AHEAD_MASK] = work[i];
@@ -310,30 +329,27 @@ void cs4231_dma(NEVENTITEM item) {
 					cs4231_aheadfill();
 					if (!s_aheadhold) {
 						aheadstat = 2;
-						if (cs4231.bufdatas + s_aheaddatas <= CS4231_DMA_EMERGENCY_RECOVER_FRAMES * framebytes) {
+						if (cs4231.bufdatas + s_aheaddatas <= framestobytes(datafmt, CS4231_DMA_EMERGENCY_RECOVER_FRAMES)) {
 							s_aheadon = FALSE;
 						}
 					}
 				}
-				else if (cs4231.bufsize * cs4231_playcountshift[cs4231.reg.datafmt >> 4] / 4 - 4 > cs4231.bufdatas) {
+				else if (framestobytes(datafmt, cs4231.bufsize / 4) - 4 > cs4231.bufdatas) {
 					rem = min(cs4231.bufsize - 4 - cs4231.bufdatas, CS4231_MAXDMAREADBYTES);
 					pos = cs4231.bufwpos & CS4231_BUFMASK;
 					size = min(rem, (UINT)dmastartcount(dmach) + 1);
-					size = min(size, cs4231_dma_eventframes *
-						(UINT)cs4231_playcountshift[cs4231.reg.datafmt >> 4]);
+					size = min(size, framestobytes(datafmt, cs4231_dma_eventframes));
 					r = dmac_getdata_(dmach, cs4231.buffer, pos, size);
 					cs4231.bufwpos = (cs4231.bufwpos + r) & CS4231_BUFMASK;
 					cs4231.bufdatas += r;
 				}
 				if (cs4231_dma_preroll &&
-					(cs4231.bufdatas >= CS4231_DMA_PREROLL_FRAMES *
-						(UINT)cs4231_playcountshift[cs4231.reg.datafmt >> 4] ||
+					(cs4231.bufdatas >= framestobytes(datafmt, CS4231_DMA_PREROLL_FRAMES) ||
 						(dmac.mask & (1 << cs4231.dmach)) || !dmach->ready)) {
 					cs4231_dma_preroll = 0;
 				}
 				if (cs4231_dma_emergency &&
-					(cs4231.bufdatas >= CS4231_DMA_EMERGENCY_RECOVER_FRAMES *
-						(UINT)cs4231_playcountshift[cs4231.reg.datafmt >> 4] ||
+					(cs4231.bufdatas >= framestobytes(datafmt, CS4231_DMA_EMERGENCY_RECOVER_FRAMES) ||
 						(dmac.mask & (1 << cs4231.dmach)) || !dmach->ready)) {
 					cs4231_dma_emergency = 0;
 				}
@@ -341,7 +357,7 @@ void cs4231_dma(NEVENTITEM item) {
 			}
 			else if (capture_dma) {
 				size = min((UINT)dmastartcount(dmach) + 1,
-					CS4231_BUFREADSMP * cs4231_playcountshift[cs4231.reg.cap_datafmt >> 4]);
+					framestobytes(cs4231.reg.cap_datafmt, CS4231_BUFREADSMP));
 				r = dmac_putcapture_(dmach, size);
 			}
 
@@ -445,6 +461,7 @@ REG8 DMACCALL cs4231dmafunc(REG8 func) {
 				// 再生の位置を戻す
 				sound_enter();	/* ANDROID-WSSAHEAD */
 				aheadclear();
+				cs4231_adpcmreset(FALSE);
 				cs4231.bufpos = cs4231.bufwpos;
 				cs4231.bufdatas = 0;
 				cs4231.pos12 = 0;
@@ -523,6 +540,7 @@ void cs4231_control(UINT idx, REG8 dat) {
 		if (modify & 0xf0) {
 			sound_enter();	/* ANDROID-WSSAHEAD */
 			aheadclear();
+			cs4231_adpcmreset(TRUE);
 			cs4231.bufpos = cs4231.bufwpos;
 			cs4231.bufdatas = 0;
 			setdataalign();
@@ -539,6 +557,11 @@ void cs4231_control(UINT idx, REG8 dat) {
 		if ((modify & (PEN | CEN)) && (dat & (PEN | CEN))) {
 			// 再生・録音を始めると、チップの数えを読み直す
 			cs4231.totalsample = 0;
+		}
+		if (modify & dat & PEN) {
+			sound_enter();
+			cs4231_adpcmreset(TRUE);
+			sound_leave();
 		}
 		if (modify & (PEN | CEN | PPIO | CPIO)) {
 			if (cs4231.dmach != 0xff) {
@@ -586,7 +609,7 @@ static UINT dmac_getdata_(DMACH dmach, UINT8 *buf, UINT offset, UINT size) {
 		remain = (UINT)dmach->leng.w + 1;
 		leng = min(remain, size);
 		if (leng) {
-			int playcount = ((cs4231.reg.playcount[1]|(cs4231.reg.playcount[0] << 8)) + 1) * cs4231_playcountshift[cs4231.reg.datafmt >> 4];
+			int playcount = (int)playcountbytes();
 			if(cs4231.totalsample + (SINT32)leng > playcount){
 				// PI 割り込みの数を越えないように読む
 				leng = playcount - cs4231.totalsample;

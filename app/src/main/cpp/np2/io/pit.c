@@ -108,7 +108,11 @@ void beeponeshot(NEVENTITEM item) {
 
 // --- RS-232C
 
+#define	RS232C_MAXCLOCK		0x7f000000
+
 static void setrs232cevent(UINT32 cnt, NEVENTPOSITION absolute) {
+
+	UINT64	clk;
 
 	if (cnt > 1) {
 		cnt *= pccore.multiple;
@@ -116,8 +120,13 @@ static void setrs232cevent(UINT32 cnt, NEVENTPOSITION absolute) {
 	else {
 		cnt = pccore.multiple << 16;
 	}
-	cnt *= rs232c.mul;
-	nevent_set(NEVENT_RS232C, cnt, rs232ctimer, absolute);
+	/* ANDROID-RSCLOCK: ‚‚¢”{—¦‚Æ’x‚¢‘¬“x‚Å 32 ƒrƒbƒg‚ð‚ ‚Ó‚êAŠÔŠu‚ª’Z‚·‚¬‚é‚©•‰‚É‚È‚Á‚Ä‚¢‚½B
+	   ƒCƒxƒ“ƒg‚ÌŽž‚Í SINT32 ‚È‚Ì‚ÅAãŒÀ‚ÅŽ~‚ß‚é */
+	clk = (UINT64)cnt * rs232c.mul;
+	if (clk > RS232C_MAXCLOCK) {
+		clk = RS232C_MAXCLOCK;
+	}
+	nevent_set(NEVENT_RS232C, (SINT32)clk, rs232ctimer, absolute);
 }
 
 void rs232ctimer(NEVENTITEM item) {

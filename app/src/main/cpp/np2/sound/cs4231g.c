@@ -288,6 +288,233 @@ const UINT8	*ptr2;
 	cs->pos12 = pos12 & ((1 << 12) - 1);
 }
 
+/* ANDROID-WSSCOMP: 圧縮した形式 (u-Law・A-Law・4 ビットの ADPCM)。前は音を作らず、データも減らさなかったので、
+ * 再生が終わらなかった */
+
+typedef SINT32 (*EXPAND8)(UINT8 data);
+
+// G.711 の u-Law
+static SINT32 expandulaw(UINT8 data) {
+
+	SINT32	samp;
+
+	data = (UINT8)~data;
+	samp = ((((data & 0x0f) << 3) + 0x84) << ((data >> 4) & 7)) - 0x84;
+	return((data & 0x80) ? (0 - samp) : samp);
+}
+
+// G.711 の A-Law
+static SINT32 expandalaw(UINT8 data) {
+
+	SINT32	samp;
+	UINT	seg;
+
+	data ^= 0x55;
+	samp = ((data & 0x0f) << 4) + 8;
+	seg = (data >> 4) & 7;
+	if (seg) {
+		samp = (samp + 0x100) << (seg - 1);
+	}
+	return((data & 0x80) ? samp : (0 - samp));
+}
+
+static void expand8(CS4231 cs, SINT32 *pcm, UINT count, UINT stereo, EXPAND8 fn) {
+
+	UINT32	leng;
+	UINT32	pos12;
+	SINT32	fract;
+	UINT32	samppos;
+	UINT	pos1;
+	UINT	pos2;
+	SINT32	samp1;
+	SINT32	samp2;
+
+	leng = cs->bufdatas >> stereo;
+	if (!leng) {
+		return;
+	}
+	pos12 = cs->pos12;
+	do {
+		samppos = pos12 >> 12;
+		if (leng <= samppos) {
+			break;
+		}
+		fract = pos12 & ((1 << 12) - 1);
+		pos1 = cs->bufpos + (samppos << stereo);
+		pos2 = pos1 + (1 << stereo);
+		samp1 = (*fn)(cs->buffer[pos1 & CS4231_BUFMASK]);
+		samp2 = (*fn)(cs->buffer[pos2 & CS4231_BUFMASK]);
+		samp1 += ((samp2 - samp1) * fract) >> 12;
+		pcm[0] += (samp1 * s_gainl) >> 11;
+		if (stereo) {
+			samp1 = (*fn)(cs->buffer[(pos1 + 1) & CS4231_BUFMASK]);
+			samp2 = (*fn)(cs->buffer[(pos2 + 1) & CS4231_BUFMASK]);
+			samp1 += ((samp2 - samp1) * fract) >> 12;
+		}
+		pcm[1] += (samp1 * s_gainr) >> 11;
+		pcm += 2;
+		pos12 += cs->step12;
+	} while(--count);
+
+	leng = min(leng, (pos12 >> 12));
+	cs->bufdatas -= (leng << stereo);
+	cs->bufpos = (cs->bufpos + (leng << stereo)) & CS4231_BUFMASK;
+	cs->pos12 = pos12 & ((1 << 12) - 1);
+}
+
+static void SOUNDCALL ulawm(CS4231 cs, SINT32 *pcm, UINT count) {
+
+	expand8(cs, pcm, count, 0, expandulaw);
+}
+
+static void SOUNDCALL ulaws(CS4231 cs, SINT32 *pcm, UINT count) {
+
+	expand8(cs, pcm, count, 1, expandulaw);
+}
+
+static void SOUNDCALL alawm(CS4231 cs, SINT32 *pcm, UINT count) {
+
+	expand8(cs, pcm, count, 0, expandalaw);
+}
+
+static void SOUNDCALL alaws(CS4231 cs, SINT32 *pcm, UINT count) {
+
+	expand8(cs, pcm, count, 1, expandalaw);
+}
+
+/* 4 ビットの IMA ADPCM。モノラルは下の 4 ビットが先、ステレオは下が左・上が右 (CS4231A のデータシートの図)。
+ * 値と刻みは前のデータで決まり、途中から 0 で始めると音が小さいままになるので、ステートに入る所 (adpcmsamp・adpcmstat)
+ * に置く。音のロックの中で使う */
+typedef struct {
+	SINT32	samp;			// 今の値
+	SINT32	last;			// 1 つ前の値 (間を補うのに使う)
+	UINT	index;
+} ADPCMCH;
+
+#define	ADPCMSTAT_HIGH	0x4000	/* モノラルで、次に読むのが上の 4 ビット */
+
+static SINT32 s_adpcmlast[2];	/* 1 つ前の値。間を補うだけなので、ステートには入れない */
+
+static const UINT16 imastep[89] = {
+		    7,     8,     9,    10,    11,    12,    13,    14,
+		   16,    17,    19,    21,    23,    25,    28,    31,
+		   34,    37,    41,    45,    50,    55,    60,    66,
+		   73,    80,    88,    97,   107,   118,   130,   143,
+		  157,   173,   190,   209,   230,   253,   279,   307,
+		  337,   371,   408,   449,   494,   544,   598,   658,
+		  724,   796,   876,   963,  1060,  1166,  1282,  1411,
+		 1552,  1707,  1878,  2066,  2272,  2499,  2749,  3024,
+		 3327,  3660,  4026,  4428,  4871,  5358,  5894,  6484,
+		 7132,  7845,  8630,  9493, 10442, 11487, 12635, 13899,
+		15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794,
+		32767};
+
+static const SINT8 imaindex[8] = {-1, -1, -1, -1, 2, 4, 6, 8};
+
+/* state が TRUE なら値と刻みも戻す (PEN が 0 の間、実物は両方を 0 にする) */
+void cs4231_adpcmreset(BOOL state) {
+
+	cs4231.adpcmstat &= ~ADPCMSTAT_HIGH;
+	if (state) {
+		cs4231.adpcmstat = 0;
+		cs4231.adpcmsamp = 0;
+		ZeroMemory(s_adpcmlast, sizeof(s_adpcmlast));
+	}
+}
+
+static void adpcmdecode(ADPCMCH *ch, UINT data) {
+
+	SINT32	step;
+	SINT32	diff;
+	SINT32	index;
+
+	step = imastep[ch->index];
+	diff = step >> 3;
+	if (data & 1) {
+		diff += step >> 2;
+	}
+	if (data & 2) {
+		diff += step >> 1;
+	}
+	if (data & 4) {
+		diff += step;
+	}
+	if (data & 8) {
+		diff = 0 - diff;
+	}
+	ch->last = ch->samp;
+	diff += ch->samp;
+	ch->samp = max(-32768, min(diff, 32767));
+	index = (SINT32)ch->index + imaindex[data & 7];
+	ch->index = (UINT)max(0, min(index, 88));
+}
+
+static void adpcm4(CS4231 cs, SINT32 *pcm, UINT count, UINT stereo) {
+
+	UINT32	pos12;
+	SINT32	fract;
+	UINT8	data;
+	SINT32	samp;
+	UINT	high;
+	ADPCMCH	ch[2];
+
+	ch[0].samp = (SINT16)cs->adpcmsamp;
+	ch[1].samp = (SINT16)(cs->adpcmsamp >> 16);
+	ch[0].last = s_adpcmlast[0];
+	ch[1].last = s_adpcmlast[1];
+	ch[0].index = min(cs->adpcmstat & 0x7f, 88);
+	ch[1].index = min((cs->adpcmstat >> 7) & 0x7f, 88);
+	high = cs->adpcmstat & ADPCMSTAT_HIGH;
+	pos12 = cs->pos12;
+	do {
+		while(pos12 >= (1 << 12)) {
+			if (!cs->bufdatas) {
+				goto adpcm4_end;
+			}
+			data = cs->buffer[cs->bufpos & CS4231_BUFMASK];
+			if (stereo) {
+				adpcmdecode(ch + 0, data & 0x0f);
+				adpcmdecode(ch + 1, data >> 4);
+			}
+			else {
+				adpcmdecode(ch + 0, (high) ? (data >> 4) : (data & 0x0f));
+				high ^= ADPCMSTAT_HIGH;
+			}
+			if (!high) {
+				cs->bufpos = (cs->bufpos + 1) & CS4231_BUFMASK;
+				cs->bufdatas--;
+			}
+			pos12 -= (1 << 12);
+		}
+		fract = pos12;
+		samp = ch[0].last + (((ch[0].samp - ch[0].last) * fract) >> 12);
+		pcm[0] += (samp * s_gainl) >> 11;
+		if (stereo) {
+			samp = ch[1].last + (((ch[1].samp - ch[1].last) * fract) >> 12);
+		}
+		pcm[1] += (samp * s_gainr) >> 11;
+		pcm += 2;
+		pos12 += cs->step12;
+	} while(--count);
+
+adpcm4_end:
+	cs->pos12 = pos12;
+	cs->adpcmsamp = (SINT32)(((UINT32)(ch[1].samp & 0xffff) << 16) | (UINT32)(ch[0].samp & 0xffff));
+	cs->adpcmstat = (UINT16)(ch[0].index | (ch[1].index << 7) | high);
+	s_adpcmlast[0] = ch[0].last;
+	s_adpcmlast[1] = ch[1].last;
+}
+
+static void SOUNDCALL adpcmm(CS4231 cs, SINT32 *pcm, UINT count) {
+
+	adpcm4(cs, pcm, count, 0);
+}
+
+static void SOUNDCALL adpcms(CS4231 cs, SINT32 *pcm, UINT count) {
+
+	adpcm4(cs, pcm, count, 1);
+}
+
 static void SOUNDCALL nomake(CS4231 cs, SINT32 *pcm, UINT count) {
 
 	(void)cs;
@@ -301,16 +528,16 @@ typedef void (SOUNDCALL * CS4231FN)(CS4231 cs, SINT32 *pcm, UINT count);
 static const CS4231FN cs4231fn[16] = {
 			pcm8m,		// 0: 8bit PCM
 			pcm8s,
-			nomake,		// 1: u-Law
-			nomake,
+			ulawm,		// 1: u-Law
+			ulaws,
 			pcm16m_ex,	// 2: 16bit PCM(little endian)?
 			pcm16s_ex,
-			nomake,		// 3: A-Law
-			nomake,
+			alawm,		// 3: A-Law
+			alaws,
 			nomake,		// 4:
 			nomake,
-			nomake,		// 5: ADPCM
-			nomake,
+			adpcmm,		// 5: ADPCM
+			adpcms,
 			pcm16m,		// 6: 16bit PCM
 			pcm16s,
 			nomake,		// 7: ADPCM

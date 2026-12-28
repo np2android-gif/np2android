@@ -42,7 +42,10 @@ REG8 SOUNDCALL adpcm_readsample(ADPCM ad) {
 			data = (REG8)(tmp >> (pos & 7));
 			pos++;
 		}
-		if (pos != ad->stop) {
+		/* ANDROID-ADPCMEOS: the end flag was set on every read except the last one.
+		   Same test as adpcm_datawrite. The two bytes still in the FIFO are read after
+		   the flag, as the YM2608 manual says */
+		if (pos == ad->stop) {
 			pos &= 0x1fffff;
 			ad->status |= 4;
 		}

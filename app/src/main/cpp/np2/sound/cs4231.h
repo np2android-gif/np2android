@@ -70,8 +70,9 @@ typedef struct {
 	UINT8		extfunc;
 	UINT8		extindex;
 
-	UINT16		timer;
-	SINT32		timercounter;
+	/* ANDROID-WSSCOMP: 前は使っていなかった timer・timercounter の場所。大きさと並びは変えない (ステートの形式) */
+	UINT16		adpcmstat;		// ADPCM の刻みの番号 (左 bit0～6・右 bit7～13)、bit14 は次に読むのが上の 4 ビット
+	SINT32		adpcmsamp;		// ADPCM の今の値 (左が下位 16 ビット・右が上位 16 ビット)
 
 	CS4231REG	reg;
 	UINT8		buffer[CS4231_BUFFERS];
@@ -167,6 +168,7 @@ UINT cs4231_aheadfill(void);
 BOOL cs4231_isahead(void);
 void cs4231_control(UINT index, REG8 dat);
 
+void cs4231_adpcmreset(BOOL state);	/* ANDROID-WSSCOMP */
 void SOUNDCALL cs4231_getpcm(CS4231 cs, SINT32 *pcm, UINT count);
 
 #ifdef __cplusplus
