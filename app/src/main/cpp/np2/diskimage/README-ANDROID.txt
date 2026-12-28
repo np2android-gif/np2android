@@ -33,3 +33,12 @@ Android 向けの変更 (np2kai を更新して取り込み直すときに、同
   - LICENSE-NP2kai.txt : MIT License (Copyright (c) 2017 AZO)
   - LICENSE-NP2.txt    : 3 条項 BSD (Copyright (c) 1999-2025, NP2 developer team)
   アプリ内の「ライセンス」画面にも同じ内容を表示している。
+
+フォーマット (fd/fdd_xdf.c の fdd_formatinit_xdf、io/fdc.c、bios/bios1b.c)
+  - 256 バイト/セクタは、2DD のモードなら 2DD・80 シリンダ、2HD のモードなら 2HD・77 シリンダとする
+    (np2kai はどちらも 2HD・77 シリンダで、FDI の種類は 2DD になり、入れ直すと読めない)。
+  - 今と同じ形式のフォーマットでは、シリンダ数を変えない (80 シリンダのベタを縮めない)。
+  - 1 トラック分が fdc.buf (32KB) に入らない指定はエラーで返す (前はメモリの外に書き、アプリが落ちた)。
+    fdc.c の WRITE DATA も、N が 8 を超えるときはデータを受け取らずにエラーで返す。
+  - FORMAT の失敗は、fddlasterror に理由があるときだけゲストに知らせる。フォーマットに対応していない
+    形式 (DCP・BKDSK・VFDD など) は理由を入れないので、今までどおり成功に見え、続くファイルの書き込みはできる。

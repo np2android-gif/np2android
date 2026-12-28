@@ -689,7 +689,11 @@ static REG8 fdd_operate(REG8 type, REG8 rpm, BOOL ndensity) {
 				break;
 			}
 			fdc.sc = (UINT8)para;
-			fdd_formatinit();
+			fddlasterror = 0x00;
+			if ((fdd_formatinit() != SUCCESS) && (fddlasterror)) {
+				ret_ah = fddlasterror;		/* ANDROID: ——R‚Ì‚ ‚é¸”s‚¾‚¯•Ô‚· (fdc.c ‚Ì FDC_WriteID ‚Æ“¯‚¶) */
+				break;
+			}
 			pos = CPU_BP;
 			for (s=0; s<fdc.sc; s++) {
 				MEMR_READS(CPU_ES, pos, ID, 4);

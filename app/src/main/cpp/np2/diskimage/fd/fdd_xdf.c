@@ -435,11 +435,18 @@ BRESULT fdd_formatinit_xdf(FDDFILE fdd) {
   FDIHDR fdi;
   UINT32 fddtype;
   UINT32 cylinders;
+  UINT8 disktype;
   long seekp;
   UINT size;
 
   if (fdd->protect) {
     fddlasterror = 0x70;
+    return (FAILURE);
+  }
+  // 1 トラック分が fdc.buf に入らない指定 (おかしなセクタ長など) は受け付けない
+  if ((fdc.N > 7) || (fdc.sc == 0) ||
+      (((UINT)128 << fdc.N) > (sizeof(fdc.buf) / fdc.sc))) {
+    fddlasterror = 0xc0;
     return (FAILURE);
   }
 
@@ -464,17 +471,23 @@ BRESULT fdd_formatinit_xdf(FDDFILE fdd) {
 
   if (seekp == fdd->inf.xdf.headersize) {
 
-    fdd->inf.xdf.disktype = DISKTYPE_2HD;
+    disktype = DISKTYPE_2HD;
     cylinders = 77;
     switch (fdc.N) {
     case 1: // BASIC (sector size = 256)
-      fddtype = 0x10;
+      // 2HD は 77 シリンダ x 26 セクタ、2DD は 80 シリンダ x 16 セクタ
+      fddtype = 0x90;
+      if (CTRL_FDMEDIA == DISKTYPE_2DD) {
+        fddtype = 0x10;
+        disktype = DISKTYPE_2DD;
+        cylinders = 80;
+      }
       break;
     case 2: // 1.44M/1.21M/2DD
       fddtype = 0x30;
       if (fdc.sc < 10) {
         fddtype = 0x70;
-        fdd->inf.xdf.disktype = DISKTYPE_2DD;
+        disktype = DISKTYPE_2DD;
       } else if (fdc.sc < 18) {
         fddtype = 0x90;
       }
@@ -485,6 +498,13 @@ BRESULT fdd_formatinit_xdf(FDDFILE fdd) {
       break;
     }
 
+    // 今と同じ形式なら、シリンダ数は変えない (80 シリンダの 1.25MB などを縮めない)
+    if ((fdd->inf.xdf.disktype == disktype) && (fdd->inf.xdf.n == fdc.N) &&
+        (fdd->inf.xdf.sectors == fdc.sc) && (fdd->inf.xdf.tracks >= 2)) {
+      cylinders = fdd->inf.xdf.tracks >> 1;
+    }
+
+    fdd->inf.xdf.disktype = disktype;
     fdd->inf.xdf.tracks = (UINT8)(cylinders * 2);
     fdd->inf.xdf.sectors = fdc.sc;
     fdd->inf.xdf.n = fdc.N;
@@ -507,9 +527,9 @@ BRESULT fdd_formatinit_xdf(FDDFILE fdd) {
     }
     // trim media image
     // 長さ 0 の書き込みではファイルは縮まないので、大きさを直接決める。
-    // 256 バイト/セクタ以下 (BASIC) は上のシリンダ数が合わないことがあるので、切り詰めない
+    // 128 バイト/セクタ (BASIC の 2HD のトラック 0) は 1 枚全体の形式ではないので、切り詰めない
     seekp = fdd->inf.xdf.tracks * size + fdd->inf.xdf.headersize;
-    if ((fdc.N >= 2) && (size != 0) && (file_setsize(hdl, seekp) != 0)) {
+    if ((fdc.N >= 1) && (file_setsize(hdl, seekp) != 0)) {
       file_close(hdl);
       fddlasterror = 0xc0;
       return (FAILURE);

@@ -405,6 +405,12 @@ static void FDC_WriteData(void) {						// cmd: 05
 				fdc.treg[fdc.us] = fdc.C;	/* 170101 ST modified to work on Windows 9x/2000 */
 			}
 			if (FDC_DriveCheck(TRUE)) {
+				/* ANDROID-FDC: fdc.buf に入らないセクタ長は、データを受け取らずにエラーで返す */
+				if (fdc.N > 8) {
+					fdc.stat[fdc.us] = fdc.us | (fdc.hd << 2) | FDCRLT_IC0 | FDCRLT_ND;
+					fdcsend_error7();
+					break;
+				}
 				fdc.event = FDCEVENT_BUFRECV;
 				fdc.bufcnt = 128 << fdc.N;
 				fdc.bufp = 0;
@@ -692,8 +698,14 @@ static void FDC_WriteID(void) {							// cmd: 0d
 			fdc.d = fdc.cmds[4];
 			if (FDC_DriveCheck(TRUE)) {
 //				TRACE_("FDC_WriteID FDC_DriveCheck", 0);
+				fddlasterror = 0x00;
 				if (fdd_formatinit()) {
 //					TRACE_("FDC_WriteID fdd_formatinit", 0);
+					/* ANDROID-FDC: 理由のある失敗はゲストに知らせる。
+					 * フォーマットに対応していない形式 (理由なし) は、今までどおり成功に見せる */
+					if (fddlasterror) {
+						fdc.stat[fdc.us] = fdc.us | (fdc.hd << 2) | FDCRLT_IC0 | FDCRLT_ND;
+					}
 					fdcsend_error7();
 					break;
 				}

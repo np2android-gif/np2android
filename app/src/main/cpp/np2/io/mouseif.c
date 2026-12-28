@@ -25,57 +25,51 @@ void mouseif_sync(void) {
 	mouseif.rx = mouseif.sx;
 	mouseif.ry = mouseif.sy;
 
-	mouseif.lastc = CPU_CLOCK + CPU_BASECLOCK + CPU_REMCLOCK;
+	mouseif.lastc = CPU_CLOCK + CPU_BASECLOCK - CPU_REMCLOCK;
+}
+
+// ANDROID: 前回の同期 (lastc) からの時刻で「ここまでに動いているはずの量」を出し、まだ渡していない分だけを足す。
+// 読むたびの差で計算すると、短い間隔で読むゲストでは端数が捨てられ、1 フレーム分が最後にまとめて動く
+static SINT16 calc_move(SINT16 total, SINT16 *remain, SINT32 diff) {
+
+	SINT32	d;
+
+	d = 0;
+	if (total) {
+		d = (SINT32)total * diff / (SINT32)mouseif.moveclock;	// 0 の方向へ丸める
+		d -= total - *remain;
+		if (total > 0) {
+			d = min(d, *remain);
+			d = max(d, 0);
+		}
+		else {
+			d = max(d, *remain);
+			d = min(d, 0);
+		}
+		*remain -= (SINT16)d;
+	}
+	return((SINT16)d);
 }
 
 static void calc_mousexy(void) {
 
+static	UINT32	rapidc = 0;									// 連射を最後に反転した時刻
 	UINT32	clk;
 	SINT32	diff;
 
-	clk = CPU_CLOCK + CPU_BASECLOCK + CPU_REMCLOCK;
-	diff = clk - mouseif.lastc;
-	if (diff >= 2000) {
-		SINT32 dx;
-		SINT32 dy;
+	clk = CPU_CLOCK + CPU_BASECLOCK - CPU_REMCLOCK;
+	if ((UINT32)(clk - rapidc) >= 2000) {
+		rapidc = clk;
 		mouseif.rapid ^= 0xa0;
+	}
+	diff = clk - mouseif.lastc;
+	if (diff > 0) {
 		diff /= 1000;
-		dx = mouseif.sx;
-		if (dx > 0) {
-			dx = dx * diff / mouseif.moveclock;
-			if (dx > mouseif.rx) {
-				dx = mouseif.rx;
-			}
+		if (diff > (SINT32)mouseif.moveclock) {
+			diff = mouseif.moveclock;
 		}
-		else if (dx < 0) {
-			dx *= -1;
-			dx = dx * diff / mouseif.moveclock;
-			dx *= -1;
-			if (dx < mouseif.rx) {
-				dx = mouseif.rx;
-			}
-		}
-		mouseif.x += dx;
-		mouseif.rx -= dx;
-
-		dy = mouseif.sy;
-		if (dy > 0) {
-			dy = dy * diff / mouseif.moveclock;
-			if (dy > mouseif.ry) {
-				dy = mouseif.ry;
-			}
-		}
-		else if (dy < 0) {
-			dy *= -1;
-			dy = dy * diff / mouseif.moveclock;
-			dy *= -1;
-			if (dy < mouseif.ry) {
-				dy = mouseif.ry;
-			}
-		}
-		mouseif.y += dy;
-		mouseif.ry -= dy;
-		mouseif.lastc += diff * 1000;
+		mouseif.x += calc_move(mouseif.sx, &mouseif.rx, diff);
+		mouseif.y += calc_move(mouseif.sy, &mouseif.ry, diff);
 	}
 }
 
