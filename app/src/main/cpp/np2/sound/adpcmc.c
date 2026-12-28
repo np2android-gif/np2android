@@ -53,6 +53,7 @@ void adpcm_setreg(ADPCM ad, UINT reg, REG8 value) {
 	UINT32	addr;
 
 	sound_sync();
+	sound_enter();		/* ANDROID-SNDREG: the audio thread also changes play, pos and status */
 	((UINT8 *)(&ad->reg))[reg] = value;
 	switch(reg) {
 		case 0x00:								// control1
@@ -116,6 +117,7 @@ void adpcm_setreg(ADPCM ad, UINT reg, REG8 value) {
 			}
 			break;
 	}
+	sound_leave();
 }
 
 REG8 adpcm_status(ADPCM ad) {

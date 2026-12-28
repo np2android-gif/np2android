@@ -379,12 +379,14 @@ void cs4231_datasend(REG8 dat) {
 		{
 			sound_sync();
 		}
+		sound_enter();	/* ANDROID-SNDREG */
 		if (cs4231.bufsize > cs4231.bufdatas) {
 			pos = (cs4231.bufwpos) & CS4231_BUFMASK;
 			cs4231.buffer[pos] = dat;
 			cs4231.bufdatas++;
 			cs4231.bufwpos = (cs4231.bufwpos + 1) & CS4231_BUFMASK;
 		}
+		sound_leave();
 		if (cs4231.bufdatas > CS4231_PIOBUFFERS)
 		{
 			cs4231.intflag &= ~PRDY;

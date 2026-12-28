@@ -122,8 +122,11 @@ void rhythm_setreg(RHYTHM rhy, UINT reg, REG8 value) {
 	PMIXTRK	*trk;
 	REG8	bit;
 
+	/* ANDROID-SNDREG: the audio thread also makes samples (sound_pcmlock) and changes playing, pcm and remain.
+	   Without the lock, a hit was lost, or pcm + remain went past the end of the sample */
 	if (reg == 0x10) {
 		sound_sync();
+		sound_enter();
 		trk = rhy->trk;
 		bit = 0x01;
 		do {
@@ -140,20 +143,25 @@ void rhythm_setreg(RHYTHM rhy, UINT reg, REG8 value) {
 			trk++;
 			bit <<= 1;
 		} while(bit < 0x40);
+		sound_leave();
 	}
 	else if (reg == 0x11) {
 		sound_sync();
+		sound_enter();
 		rhy->vol = (~value) & 0x3f;
 		rhythm_update(rhy);
+		sound_leave();
 	}
 	else if ((reg >= 0x18) && (reg < 0x1e)) {
 		sound_sync();
+		sound_enter();
 		trk = rhy->trk + (reg - 0x18);
 		trk->flag = ((value & 0x80) >> 7) + ((value & 0x40) >> 5);
 		value = (~value) & 0x1f;
 		rhy->trkvol[reg - 0x18] = (UINT8)value;
 		trk->volume = (rhythmcfg.voltbl[rhy->vol + value] *
 														rhythmcfg.vol) >> 10;
+		sound_leave();
 	}
 }
 

@@ -421,9 +421,14 @@ REG8 opna_readRegister(POPNA opna, UINT nAddress)
  */
 REG8 opna_readExtendedRegister(POPNA opna, UINT nAddress)
 {
+	REG8 ret;
+
 	if ((opna->s.cCaps & OPNA_HAS_ADPCM) && (nAddress == 0x08))
 	{
-		return adpcm_readsample(&opna->adpcm);
+		sound_enter();		/* ANDROID-SNDREG */
+		ret = adpcm_readsample(&opna->adpcm);
+		sound_leave();
+		return ret;
 	}
 	return opna->s.reg[nAddress + 0x100];
 }

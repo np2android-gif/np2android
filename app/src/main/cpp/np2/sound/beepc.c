@@ -108,8 +108,10 @@ void beep_modeset(void) {
 	newmode = (pit.ch[1].ctrl >> 2) & 3;
 	if (g_beep.mode != newmode) {
 		sound_sync();
+		sound_enter();		/* ANDROID-SNDREG */
 		g_beep.mode = newmode;
 		beep_eventinit();
+		sound_leave();
 	}
 }
 
@@ -138,6 +140,7 @@ static void beep_eventset(void) {
 		if (g_beep.events >= (BEEPEVENT_MAX / 2)) {
 			sound_sync();
 		}
+		sound_enter();		/* ANDROID-SNDREG: the audio thread also reads and clears the events */
 		g_beep.enable = enable;
 		if (g_beep.events < BEEPEVENT_MAX) {
 			clk = CPU_CLOCK + CPU_BASECLOCK - CPU_REMCLOCK;
@@ -147,6 +150,7 @@ static void beep_eventset(void) {
 			evt->enable = enable;
 			g_beep.clock = clk;
 		}
+		sound_leave();
 	}
 }
 

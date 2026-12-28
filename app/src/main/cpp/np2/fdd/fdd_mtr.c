@@ -62,6 +62,7 @@ static void fddmtrsnd_play(UINT num, BOOL play) {
 
 	if ((mtrsnd.enable) && (num < 2)) {
 		sound_sync();
+		sound_enter();		/* ANDROID-SNDREG: the same as rhythm_setreg */
 		trk = mtrsnd.snd.trk + num;
 		if (play) {
 			if (trk->data.sample) {
@@ -73,6 +74,7 @@ static void fddmtrsnd_play(UINT num, BOOL play) {
 		else {
 			mtrsnd.snd.hdr.playing &= ~(1 << num);
 		}
+		sound_leave();
 	}
 }
 #endif

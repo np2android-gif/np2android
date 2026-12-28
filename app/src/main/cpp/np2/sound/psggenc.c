@@ -95,6 +95,7 @@ void psggen_setreg(PSGGEN psg, UINT reg, REG8 value) {
 	if (reg < 14) {
 		sound_sync();
 	}
+	sound_enter();		/* ANDROID-SNDREG: the audio thread also changes the envelope and puchi counters */
 	((UINT8 *)&psg->reg)[reg] = value;
 	switch(reg) {
 		case 0:
@@ -158,6 +159,7 @@ void psggen_setreg(PSGGEN psg, UINT reg, REG8 value) {
 			psg->envcnt = 1;
 			break;
 	}
+	sound_leave();
 }
 
 REG8 psggen_getreg(PSGGEN psg, UINT reg) {

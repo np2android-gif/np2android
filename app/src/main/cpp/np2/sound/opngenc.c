@@ -468,6 +468,7 @@ void opngen_setcfg(OPNGEN opngen, REG8 maxch, UINT32 flag)
 	OPNCH	*ch;
 	UINT	i;
 
+	sound_enter();		/* ANDROID-SNDREG */
 	opngen->playchannels = maxch;
 	ch = opngen->opnch;
 	if ((flag & OPN_CHMASK) == OPN_STEREO)
@@ -494,6 +495,7 @@ void opngen_setcfg(OPNGEN opngen, REG8 maxch, UINT32 flag)
 			ch++;
 		}
 	}
+	sound_leave();
 }
 
 void opngen_setextch(OPNGEN opngen, UINT chnum, REG8 data)
@@ -518,6 +520,7 @@ void opngen_setreg(OPNGEN opngen, REG8 chbase, UINT reg, REG8 value)
 		return;
 	}
 	sound_sync();
+	sound_enter();		/* ANDROID-SNDREG: the audio thread also makes samples. It reads connect1 twice (NULL is algorithm 5) */
 	ch = opngen->opnch + chbase + chpos;
 	if (reg < 0xa0)
 	{
@@ -607,6 +610,7 @@ void opngen_setreg(OPNGEN opngen, REG8 chbase, UINT reg, REG8 value)
 				break;
 		}
 	}
+	sound_leave();
 }
 
 void opngen_keyon(OPNGEN opngen, UINT chnum, REG8 value)
@@ -617,6 +621,7 @@ void opngen_keyon(OPNGEN opngen, UINT chnum, REG8 value)
 	UINT	i;
 
 	sound_sync();
+	sound_enter();		/* ANDROID-SNDREG: the audio thread also writes playing. Without the lock, a key-on was lost */
 	opngen->playing++;
 	ch = opngen->opnch + chnum;
 	ch->playing |= value >> 4;
@@ -655,6 +660,7 @@ void opngen_keyon(OPNGEN opngen, UINT chnum, REG8 value)
 		slot++;
 		bit <<= 1;
 	}
+	sound_leave();
 }
 
 void opngen_csm(OPNGEN opngen)

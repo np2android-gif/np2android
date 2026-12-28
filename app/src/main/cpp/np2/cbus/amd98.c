@@ -233,6 +233,7 @@ static void amd98_rhythm(UINT map)
 		return;
 	}
 	sound_sync();
+	sound_enter();		/* ANDROID-SNDREG: the same as rhythm_setreg */
 	trk = amd98r.trk;
 	bit = 0x01;
 	do
@@ -246,6 +247,7 @@ static void amd98_rhythm(UINT map)
 		trk++;
 		bit <<= 1;
 	} while (bit < 0x10);
+	sound_leave();
 }
 
 

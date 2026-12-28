@@ -187,7 +187,9 @@ static void writeRegister(POPL3 opl3, UINT nAddress, REG8 cData)
 	}
 
 	sound_sync();
+	sound_enter();		/* ANDROID-SNDREG */
 	oplgen_setreg(&opl3->oplgen, nAddress, cData);
+	sound_leave();
 }
 
 /**
