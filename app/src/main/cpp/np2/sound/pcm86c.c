@@ -82,10 +82,93 @@ void pcm86_setpcmrate(REG8 val)
 	}
 }
 
+/* ANDROID-PCM86REC: recording (A468h bit 6). Nothing did it: the FIFO never filled, A46Ch was always 0, and the
+   interrupt never came, so the recording of Windows NT 4.0 (Snd98) got no data.
+   In recording virbuf is the number of bytes that wait for the CPU. It grows with the sampling rate, and the
+   interrupt comes when it reaches fifosize. No input is connected, so the data is silence.
+   reqirq = the interrupt for this level has not come yet. */
+
+static void pcm86_recirq(PCM86 pcm86)
+{
+	if ((pcm86->reqirq) && (pcm86->fifo & 0x20) && (pcm86->virbuf >= pcm86->fifosize))
+	{
+		pcm86->reqirq = 0;
+		pcm86->irqflag = 1;
+		if (pcm86->irq != 0xff)
+		{
+			pic_setirq(pcm86->irq);
+		}
+	}
+}
+
+/* cnt samples came from the A/D */
+void pcm86_recadvance(PCM86 pcm86, UINT32 cnt)
+{
+	UINT32	room;
+	BOOL	below;
+
+	below = (pcm86->virbuf < pcm86->fifosize);
+	room = (UINT32)(PCM86_LOGICALBUF - pcm86->virbuf) >> pcm86->stepbit;
+	if (cnt > room)
+	{
+		cnt = room;
+		pcm86->recover = 1;
+	}
+	pcm86->virbuf += (SINT32)(cnt << pcm86->stepbit);
+	if (below)
+	{
+		pcm86->reqirq = 1;
+		pcm86_recirq(pcm86);
+	}
+}
+
+/* A46Ch is read */
+REG8 pcm86_recread(void)
+{
+	PCM86 pcm86 = &g_pcm86;
+
+	if (pcm86->virbuf > 0)
+	{
+		pcm86->virbuf--;
+		if (pcm86->virbuf >= pcm86->fifosize)
+		{
+			/* the CPU is late and more than fifosize is left: again, a little after the last read */
+			pcm86->reqirq = 1;
+			pcm86_setnextintr();
+		}
+	}
+	return 0;
+}
+
+static void pcm86_recclock(PCM86 pcm86)
+{
+	UINT32	past;
+
+	past = CPU_CLOCK + CPU_BASECLOCK - CPU_REMCLOCK;
+	past <<= 6;
+	past -= pcm86->lastclock;
+	if (past >= pcm86->stepclock)
+	{
+		past = past / pcm86->stepclock;
+		pcm86->lastclock += (past * pcm86->stepclock);
+		pcm86_recadvance(pcm86, past);
+	}
+}
+
 void pcm86_cb(NEVENTITEM item)
 {
 	PCM86 pcm86 = &g_pcm86;
 
+	if (PCM86_ISREC(pcm86))
+	{
+		if (pcm86->fifo & 0x80)
+		{
+			pcm86_recclock(pcm86);
+			pcm86_recirq(pcm86);
+			pcm86_setnextintr();
+		}
+		return;
+	}
 	if (pcm86->reqirq)
 	{
 		sound_sync();
@@ -118,6 +201,14 @@ void pcm86_setnextintr(void) {
 	if (pcm86->fifo & 0x80)
 	{
 		cnt = pcm86->virbuf - pcm86->fifosize;
+		if (PCM86_ISREC(pcm86))
+		{
+			cnt = 0 - cnt;
+			if ((cnt <= 0) && (pcm86->reqirq) && (pcm86->fifo & 0x20))
+			{
+				cnt = 0x80;
+			}
+		}
 		if (cnt > 0)
 		{
 			cnt += pcm86->stepmask;
@@ -142,6 +233,10 @@ void pcm86_setnextintr(void) {
 			if (clk > 0x40000000) {
 				clk = 0x40000000;
 			}
+			/* ANDROID-PCM86REC: lastclock is 26 bits of the clock, so look at it in time also when no sound is made */
+			if ((PCM86_ISREC(pcm86)) && (clk > 0x2000000)) {
+				clk = 0x2000000;
+			}
 			nevent_set(NEVENT_86PCM, (SINT32)clk, pcm86_cb, NEVENT_ABSOLUTE);
 		}
 	}
@@ -151,6 +246,16 @@ void SOUNDCALL pcm86gen_checkbuf(PCM86 pcm86)
 {
 	long	bufs;
 	UINT32	past;
+
+	if (PCM86_ISREC(pcm86))
+	{
+		pcm86_recclock(pcm86);
+		if (pcm86->virbuf < pcm86->fifosize)
+		{
+			pcm86_setnextintr();
+		}
+		return;
+	}
 
 	past = CPU_CLOCK + CPU_BASECLOCK - CPU_REMCLOCK;
 	past <<= 6;
@@ -216,6 +321,10 @@ BOOL pcm86gen_intrq(void)
 	if (pcm86->irqflag)
 	{
 		return TRUE;
+	}
+	if (PCM86_ISREC(pcm86))
+	{
+		return FALSE;
 	}
 	if (pcm86->fifo & 0x20)
 	{

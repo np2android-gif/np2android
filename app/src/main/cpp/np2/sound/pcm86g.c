@@ -334,7 +334,7 @@ void SOUNDCALL pcm86gen_getpcm(PCM86 pcm86, SINT32 *lpBuffer, UINT nCount)
 {
 	if ((nCount) && (pcm86->fifo & 0x80) && (pcm86->div))
 	{
-		switch (pcm86->dactrl & 0x70)
+		switch ((PCM86_ISREC(pcm86)) ? 0x00 : (pcm86->dactrl & 0x70))		/* ANDROID-PCM86REC */
 		{
 			case 0x00:						/* 16bit-none */
 				break;

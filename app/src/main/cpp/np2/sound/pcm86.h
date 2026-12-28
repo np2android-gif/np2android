@@ -60,7 +60,7 @@ typedef struct {
 	UINT8	fifo;
 	UINT8	extfunc;
 	UINT8	dactrl;
-	UINT8	_write;
+	UINT8	recover;			/* ANDROID-PCM86REC: a sample was lost in recording (was _write, not used) */
 	UINT8	stepbit;
 	UINT8	irq;
 	UINT8	reqirq;
@@ -100,6 +100,11 @@ BOOL pcm86gen_intrq(void);
 /* ANDROID-PCM86 */
 extern volatile UINT8 pcm86gen_pending;
 void pcm86gen_dopending(void);
+
+/* ANDROID-PCM86REC: A468h bit 6 = the FIFO goes from the A/D to the CPU */
+#define PCM86_ISREC(p)		((p)->fifo & 0x40)
+void pcm86_recadvance(PCM86 pcm86, UINT32 cnt);
+REG8 pcm86_recread(void);
 
 #ifdef __cplusplus
 }

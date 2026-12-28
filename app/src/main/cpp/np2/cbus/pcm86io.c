@@ -53,10 +53,23 @@ static void IOOUTCALL pcm86_oa468(UINT port, REG8 val) {
 		g_pcm86.wrtpos = 0;
 		g_pcm86.realbuf = 0;
 		g_pcm86.virbuf = 0;
+		g_pcm86.recover = 0;
 		g_pcm86.lastclock = CPU_CLOCK + CPU_BASECLOCK - CPU_REMCLOCK;
 		g_pcm86.lastclock <<= 6;
 	}
-	if ((xchgbit & 0x10) && (!(val & 0x10))) {
+	/* ANDROID-PCM86REC: the FIFO changes its direction, or the interrupt is enabled while the data waits */
+	if (xchgbit & 0x40) {
+		g_pcm86.readpos = 0;
+		g_pcm86.wrtpos = 0;
+		g_pcm86.realbuf = 0;
+		g_pcm86.virbuf = 0;
+		g_pcm86.recover = 0;
+		g_pcm86.reqirq = 0;
+	}
+	else if ((val & 0x40) && (xchgbit & 0x20) && (val & 0x20)) {
+		g_pcm86.reqirq = 1;
+	}
+	if (((xchgbit & 0x10) || (val & 0x40)) && (!(val & 0x10))) {
 		g_pcm86.irqflag = 0;
 //		g_pcm86.write = 0;
 //		g_pcm86.reqirq = 0;
@@ -92,6 +105,9 @@ static void IOOUTCALL pcm86_oa46a(UINT port, REG8 val) {
 		else {
 			g_pcm86.fifosize = 0x7ffc;
 		}
+		if (PCM86_ISREC(&g_pcm86)) {		/* ANDROID-PCM86REC */
+			g_pcm86.reqirq = 1;
+		}
 #else
 		if (!val) {
 			val++;
@@ -112,6 +128,9 @@ static void IOOUTCALL pcm86_oa46a(UINT port, REG8 val) {
 static void IOOUTCALL pcm86_oa46c(UINT port, REG8 val) {
 
 //	TRACEOUT(("86pcm out %.4x %.2x", port, val));
+	if (PCM86_ISREC(&g_pcm86)) {		/* ANDROID-PCM86REC */
+		return;
+	}
 #if 1
 	sound_enter();		/* ANDROID-PCM86: realbuf++ must not be lost while the audio thread subtracts from it */
 	if (g_pcm86.virbuf < PCM86_LOGICALBUF) {
@@ -177,7 +196,12 @@ static REG8 IOINPCALL pcm86_ia466(UINT port) {
 		past -= cnt * stepclock;
 		if (g_pcm86.fifo & 0x80) {
 			sound_sync();
-			RECALC_NOWCLKWAIT(cnt);
+			if (PCM86_ISREC(&g_pcm86)) {		/* ANDROID-PCM86REC */
+				pcm86_recadvance(&g_pcm86, cnt);
+			}
+			else {
+				RECALC_NOWCLKWAIT(cnt);
+			}
 		}
 	}
 	ret = ((past << 1) >= stepclock)?1:0;
@@ -187,8 +211,11 @@ static REG8 IOINPCALL pcm86_ia466(UINT port) {
 	/* ANDROID-PCM86: virbuf can stay at 1..stepmask (RECALC_NOWCLKWAIT masks it with stepmask),
 	   and the empty bit never set (Windows 98 waited for it with interrupts off).
 	   Treat it as empty, the same as NP21/W and np2kai. */
-	else if (g_pcm86.virbuf <= (SINT32)g_pcm86.stepmask) {						// バッファ０
+	else if (g_pcm86.virbuf <= (PCM86_ISREC(&g_pcm86) ? 0 : (SINT32)g_pcm86.stepmask)) {						// バッファ０
 		ret |= 0x40;								// ちと変…
+	}
+	if ((PCM86_ISREC(&g_pcm86)) && (g_pcm86.recover)) {		/* ANDROID-PCM86REC: overflow */
+		ret |= 0x20;
 	}
 	(void)port;
 //	TRACEOUT(("86pcm in %.4x %.2x", port, ret));
@@ -238,6 +265,15 @@ static REG8 IOINPCALL pcm86_ia46a(UINT port) {
 	return(g_pcm86.dactrl);
 }
 
+static REG8 IOINPCALL pcm86_ia46c(UINT port) {
+
+	(void)port;
+	if (PCM86_ISREC(&g_pcm86)) {		/* ANDROID-PCM86REC */
+		return(pcm86_recread());
+	}
+	return(0);
+}
+
 static REG8 IOINPCALL pcm86_inpdummy(UINT port) {
 
 	(void)port;
@@ -274,7 +310,7 @@ void pcm86io_bind(void) {
 	iocore_attachinp(0xa466, pcm86_ia466);
 	iocore_attachinp(0xa468, pcm86_ia468);
 	iocore_attachinp(0xa46a, pcm86_ia46a);
-	iocore_attachinp(0xa46c, pcm86_inpdummy);
+	iocore_attachinp(0xa46c, pcm86_ia46c);
 	iocore_attachinp(0xa46e, pcm86_inpdummy);
 }
 
