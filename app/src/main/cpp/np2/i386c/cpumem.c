@@ -881,7 +881,7 @@ UINT32 MEMCALL memp_read32(UINT32 address) {
 	else if (address >= USE_HIMEM) {
 		pos = address & CPU_ADRSMASK;
 		/* ANDROID-WAB: 窓にかかるところは近道の上限より上になり、memp_read16・memp_write16 を通る */
-		if ((pos >= USE_HIMEM) && ((pos + 3) < MEMP_EXTFASTLIMIT16)) {
+		if (((pos + 3) >= (USE_HIMEM + 3)) && ((pos + 3) < MEMP_EXTFASTLIMIT16)) {	/* ANDROID-FAST: 4GB の終わりで pos + 3 が 0 に戻るときは入れない */
 			return(LOADINTELDWORD(CPU_EXTMEMBASE + pos));
 		}
 	}
@@ -1080,7 +1080,7 @@ void MEMCALL memp_write32(UINT32 address, UINT32 value) {
 	else if (address >= USE_HIMEM) {
 		pos = address & CPU_ADRSMASK;
 		/* ANDROID-WAB: 窓にかかるところは近道の上限より上になり、memp_read16・memp_write16 を通る */
-		if ((pos >= USE_HIMEM) && ((pos + 3) < MEMP_EXTFASTLIMIT16)) {
+		if (((pos + 3) >= (USE_HIMEM + 3)) && ((pos + 3) < MEMP_EXTFASTLIMIT16)) {	/* ANDROID-FAST: 4GB の終わりで pos + 3 が 0 に戻るときは入れない */
 			STOREINTELDWORD(CPU_EXTMEMBASE + pos, value);
 			return;
 		}

@@ -539,6 +539,7 @@ struct codefetch_window {
 extern struct codefetch_window ia32_codefetch;
 #define	cpu_codefetch_forget() \
 	((void)(ia32_codefetch.len_b = ia32_codefetch.len_w = ia32_codefetch.len_d = 0))
+BOOL MEMCALL cpu_codefetch_locate(UINT32 offset);
 UINT8 MEMCALL cpu_codefetch_miss(UINT32 offset);
 UINT16 MEMCALL cpu_codefetch_w_miss(UINT32 offset);
 UINT32 MEMCALL cpu_codefetch_d_miss(UINT32 offset);
