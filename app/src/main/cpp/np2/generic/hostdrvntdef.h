@@ -121,7 +121,9 @@ typedef enum
 #define NP2_STATUS_NOTIFY_ENUM_DIR          0x0000010CL
 #define NP2_STATUS_DIRECTORY_NOT_EMPTY		0xC0000101L
 
-#define NP2_FILE_USE_FILE_POINTER_POSITION	0xfffffffe
+// ANDROID-HOSTDRV: byteOffset は 64 ビットで、特別な値は上位 32 ビットが -1
+#define NP2_FILE_WRITE_TO_END_OF_FILE		0xffffffffffffffffULL
+#define NP2_FILE_USE_FILE_POINTER_POSITION	0xfffffffffffffffeULL
 
 #define NP2_FO_SYNCHRONOUS_IO				0x00000002
 

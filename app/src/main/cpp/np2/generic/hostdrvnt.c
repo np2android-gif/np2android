@@ -1394,7 +1394,8 @@ static int hostdrvNT_findBySyntheticShortName(NP2HOSTDRVNT_FILEINFO* fi, const W
 		return 0;
 	}
 	// ワイルドカードありの場合一意に決められないので拒否
-	if (wcschr(pattern, HD_WC('*')) != NULL || wcschr(pattern, HD_WC('?')) != NULL)
+	if (wcschr(pattern, HD_WC('*')) != NULL || wcschr(pattern, HD_WC('?')) != NULL ||
+		wcschr(pattern, HD_WC('<')) != NULL || wcschr(pattern, HD_WC('>')) != NULL || wcschr(pattern, HD_WC('"')) != NULL)
 	{
 		return 0;
 	}
@@ -1944,6 +1945,7 @@ static void hostdrvNT_IRP_MJ_CREATE(HOSTDRVNT_INVOKEINFO *invokeInfo)
 				{
 					// ファイル作成　再オープンのために作成条件を覚えておく。この際ファイルがある前提のフラグに書き換え
 					TRACEOUTW((HD_W("-> CREATE FILE: FILE %d %s"), fileIndex, hostPath));
+					if (hostdrvDesiredAccess & FILE_WRITE_DATA) hostdrvWinAPIDesiredAccess |= GENERIC_WRITE; // ANDROID-HOSTDRV: 下と同じ
 					fi->hostdrvWinAPIDesiredAccess = hostdrvWinAPIDesiredAccess;
 					fi->hostdrvShareAccess = hostdrvShareAccess;
 					fi->hostdrvWinAPICreateDisposition = OPEN_EXISTING;
@@ -2017,6 +2019,20 @@ static void hostdrvNT_IRP_MJ_CREATE(HOSTDRVNT_INVOKEINFO *invokeInfo)
 					cpu_kmemorywrite_d(invokeInfo->statusAddr + 4, 0); // Information
 					free(fileName);
 					return;
+				}
+
+				/* ANDROID-HOSTDRV: FILE_WRITE_DATA はディレクトリの FILE_ADD_FILE と同じ値で、上では読み取りとしか
+				 * 見ていない。書き込みだけの権限で開いたファイルにも書けるようにする */
+				if (hostdrvDesiredAccess & FILE_WRITE_DATA)
+				{
+					if (!(s_hdrvAcc & HDFMODE_WRITE))
+					{
+						cpu_kmemorywrite_d(invokeInfo->statusAddr, NP2_STATUS_MEDIA_WRITE_PROTECTED);
+						cpu_kmemorywrite_d(invokeInfo->statusAddr + 4, 0); // Information
+						free(fileName);
+						return;
+					}
+					hostdrvWinAPIDesiredAccess |= GENERIC_WRITE;
 				}
 
 				// ファイルを開く　再オープンのためにオープン条件を覚えておく
@@ -2950,7 +2966,9 @@ static void hostdrvNT_IRP_MJ_SET_INFORMATION(HOSTDRVNT_INVOKEINFO* invokeInfo)
 			cpu_kmemorywrite_d(invokeInfo->statusAddr + 4, 0);
 			return;
 		}
-		if (!SetFileAttributesW(fi->hostFileName, fileInfo.dwFileAttributes))
+		/* ANDROID-HOSTDRV: 属性の 0 は「変えない」。元は 0 を「普通のファイル」に置き換えて設定していたので、
+		 * 日時だけを変えると (SetFileTime、CopyFile)、読み取り専用や隠しの属性が消えていた */
+		if (basicInfo.FileAttributes != 0 && !SetFileAttributesW(fi->hostFileName, fileInfo.dwFileAttributes))
 		{
 			DWORD error = GetLastError();
 			TRACEOUTW((HD_W("Error: SetFileAttributesW code: %d (0x%08x)"), error, error));
@@ -3240,7 +3258,8 @@ static void hostdrvNT_IRP_MJ_SET_INFORMATION(HOSTDRVNT_INVOKEINFO* invokeInfo)
 		hostdrvNT_memread(invokeInfo->inBufferAddr, &renameInfo, sizeof(renameInfo));
 
 		// 変更後のパス長さが異常なら拒否
-		if (renameInfo.FileNameLength == 0 || renameInfo.FileNameLength > MAX_PATH)
+		// ANDROID-HOSTDRV: FileNameLength はバイト数。先頭の \DosDevices\Z:\ (15 文字) を除いた長さは後で確認する
+		if (renameInfo.FileNameLength == 0 || renameInfo.FileNameLength > (MAX_PATH + 15) * sizeof(WCHAR))
 		{
 			cpu_kmemorywrite_d(invokeInfo->statusAddr, NP2_STATUS_INVALID_PARAMETER);
 			cpu_kmemorywrite_d(invokeInfo->statusAddr + 4, 0); // Information
@@ -3720,7 +3739,7 @@ static void hostdrvNT_IRP_MJ_WRITE(HOSTDRVNT_INVOKEINFO* invokeInfo)
 		}
 
 		// 書き込みオフセットを取得
-		if (invokeInfo->stack.parameters.write.byteOffset != 0xfffffffe) // FILE_USE_FILE_POINTER_POSITION
+		if (invokeInfo->stack.parameters.write.byteOffset != NP2_FILE_USE_FILE_POINTER_POSITION)
 		{
 			offset = invokeInfo->stack.parameters.write.byteOffset;
 		}
@@ -3749,6 +3768,21 @@ static void hostdrvNT_IRP_MJ_WRITE(HOSTDRVNT_INVOKEINFO* invokeInfo)
 				return;
 			}
 			reopenIndex = fsContextFileIndex;
+		}
+
+		/* ANDROID-HOSTDRV: 追記だけの権限で開いたファイルには、位置の代わりに「ファイルの終わり」が渡される */
+		if (offset == NP2_FILE_WRITE_TO_END_OF_FILE)
+		{
+			LARGE_INTEGER hostFileSize;
+			if (!GetFileSizeEx(fh, &hostFileSize) || hostFileSize.QuadPart < 0)
+			{
+				if (reopenIndex)
+					hostdrvNT_preCloseFile(reopenIndex);
+				cpu_kmemorywrite_d(invokeInfo->statusAddr, NP2_STATUS_INVALID_PARAMETER);
+				cpu_kmemorywrite_d(invokeInfo->statusAddr + 4, 0); // Information
+				return;
+			}
+			offset = (UINT64)hostFileSize.QuadPart;
 		}
 
 		// ファイル書き込み位置の設定

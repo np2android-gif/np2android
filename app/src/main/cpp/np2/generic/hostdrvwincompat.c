@@ -511,6 +511,11 @@ BOOL PathRemoveFileSpecW(WCHAR *path)
 	return TRUE;
 }
 
+/* ANDROID-HOSTDRV: Windows NT does not send DOS wildcards as they are. FindFirstFile turns "?" into ">",
+ * a "." before "?" or "*" into a double quote, and the "*" of a trailing "*." into "<" (see FsRtlIsNameInExpression):
+ *   <  like "*", but does not go past the last "." of the name
+ *   >  like "?", but also matches nothing at a "." or at the end of the name
+ *   "  a ".", or nothing at the end of the name */
 static int hd_wildmatch(const WCHAR *s, const WCHAR *p)
 {
 	if (!hd_wcscmp(p, HD_W("*.*"))) p = HD_W("*");
@@ -522,6 +527,17 @@ static int hd_wildmatch(const WCHAR *s, const WCHAR *p)
 			return hd_wildmatch(s, p);
 		}
 		if (*p == '?') { if (!*s) return 0; ++p; ++s; continue; }
+		if (*p == '<') {
+			++p;
+			while (*s) {
+				if (hd_wildmatch(s, p)) return 1;
+				if (*s == '.' && !hd_wcschr(s + 1, '.')) return 0;
+				++s;
+			}
+			continue;
+		}
+		if (*p == '>') { if (*s && *s != '.') ++s; ++p; continue; }
+		if (*p == '"') { if (*s) { if (*s != '.') return 0; ++s; } ++p; continue; }
 		if (hd_upper16(*p) != hd_upper16(*s)) return 0;
 		++p; ++s;
 	}
@@ -879,8 +895,11 @@ HANDLE CreateFileW(const WCHAR *path, DWORD desiredAccess, DWORD shareMode,
 	h->dev = st.st_dev; h->ino = st.st_ino; h->path = strdup(native);
 	if (!h->path) { close(fd); free(h); SetLastError(ERROR_NOT_ENOUGH_MEMORY); return INVALID_HANDLE_VALUE; }
 	hd_register_handle(h);
-	if (!exists && (creationDisposition == CREATE_NEW || creationDisposition == CREATE_ALWAYS || creationDisposition == OPEN_ALWAYS))
+	if (!exists && (creationDisposition == CREATE_NEW || creationDisposition == CREATE_ALWAYS || creationDisposition == OPEN_ALWAYS)) {
 		hd_attr_setmeta(native, flagsAndAttributes);
+		/* ANDROID-HOSTDRV: the read-only attribute is the owner write bit. The open fd can still write. */
+		if (flagsAndAttributes & FILE_ATTRIBUTE_READONLY) (void)fchmod(fd, st.st_mode & 0777 & ~S_IWUSR);
+	}
 	SetLastError(successError); return h;
 }
 
@@ -1104,7 +1123,7 @@ HANDLE FindFirstFileW(const WCHAR *pattern, WIN32_FIND_DATAW *data)
 	slash = strrchr(native, '/');
 	if (!slash) { strcpy(parent, "."); leaf = native; }
 	else { leaf = slash + 1; strncpy(parent, native, sizeof(parent) - 1); parent[sizeof(parent) - 1] = 0; if (slash == native) parent[1] = 0; else parent[slash - native] = 0; }
-	wildcard = strchr(leaf, '*') != NULL || strchr(leaf, '?') != NULL;
+	wildcard = strpbrk(leaf, "*?<>\"") != NULL;
 	h = (HDRVWIN_HANDLE *)calloc(1, sizeof(*h)); if (!h) { SetLastError(ERROR_NOT_ENOUGH_MEMORY); return INVALID_HANDLE_VALUE; }
 	h->type = HD_HANDLE_FIND; h->fd = -1;
 	if (!wildcard) {

@@ -82,6 +82,15 @@ Android 向けの変更 (変更箇所には /* ANDROID-HOSTDRV */ の印を付�
     CreateFileW: open に O_NOFOLLOW を足す (確認してから開くまでの間にシンボリックリンクに替えられても辿らない)。
     SetFileTime: 時刻が 0 (とすべて 1) なら変えない (Win32 / FILE_BASIC_INFORMATION と同じ)。元は
       Windows 2000 から写したファイルの日付が 1601-01-01 になった。
+    hd_wildmatch・FindFirstFileW: Windows NT が検索のときに使う記号 < > " に対応する (NT の FindFirstFile は ? を > に、
+      ? や * の前の . を " に、. の前の * を < に変えてドライバに渡す。元は知らない文字として比べていたので、
+      *.txt や a.* の検索がすべて空になった。Windows では OS の側が解釈する)。
+    CreateFileW: 読み取り専用の属性を付けて作るとき、所有者の書き込みビットを外す。
+  - hostdrvnt.c (v0.86-a70)
+    IRP_MJ_SET_INFORMATION: 属性の 0 は「変えない」。元は日時だけを変えると、読み取り専用や隠しの属性が消えた。
+      名前の変更の長さの上限を、バイト数で比べる (元は文字数の上限と比べていて、約 130 文字で失敗した)。
+    IRP_MJ_WRITE: 追記だけの権限で開いたときに渡される「ファイルの終わり」(位置が -1) に対応する。
+    IRP_MJ_CREATE: FILE_WRITE_DATA だけの権限で開いたファイルにも書けるようにする。
   - hostdrvsfn.h・hostdrvsfn.c
     hostdrvnt.c が使う短い名前 (8.3 名、NAME~1.TXT の形)。NP21/W rev107 の generic/hostdrvs.c の先頭から
     hostdrvs_lookuplongnamecached までを写した (Shift_JIS のまま)。xnp2 の hostdrvs.c (DOS 版) と関数名・
