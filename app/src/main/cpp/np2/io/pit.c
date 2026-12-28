@@ -141,6 +141,9 @@ void rs232ctimer(NEVENTITEM item) {
 		}
 		if ((pitch->ctrl & 0x0c) == 0x04) {
 			// レートジェネレータ
+			/* ANDROID-RSTXINT: 速度の設定の後も 1 文字ごとに送受信を見る。
+			   立て直さないと、後から送信の割り込みを許可しても来ない */
+			pitch->flag |= PIT_FLAG_I;
 			setrs232cevent(pitch->value, NEVENT_RELATIVE);
 		}
 		else {

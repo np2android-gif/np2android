@@ -277,8 +277,8 @@ static void IOOUTCALL rs232c_o32(UINT port, REG8 dat) {
 			break;
 
 		case 0x02:			// cmd
-			sysport.c &= ~7;
-			sysport.c |= (dat & 7);
+			/* ANDROID-RSTXINT: 割り込みの許可は 35h・37h だけで決まる。
+			   コマンドの TxEN・DTR・RxE を許可のビットに写さない */
 			rs232c.pos++;
 			break;
 	}

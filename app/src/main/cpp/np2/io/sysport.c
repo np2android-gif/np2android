@@ -23,16 +23,17 @@ static void IOOUTCALL sysp_o37(UINT port, REG8 dat) {
 
 	if (!(dat & 0xf0)) {
 		bit = 1 << (dat >> 1);
+		/* ANDROID-RSTXINT: 35h と同じく、変わったときだけ。同じ値の書き直しで割り込みを出さない */
+		if ((bit == 0x04) && (((sysport.c & bit) != 0) != (dat & 1))) {
+			rs232c.send = 1;
+		}
 		if (dat & 1) {
 			sysport.c |= bit;
 		}
 		else {
 			sysport.c &= ~bit;
 		}
-		if (bit == 0x04) {									// ver0.29
-			rs232c.send = 1;
-		}
-		else if (bit == 0x08) {
+		if (bit == 0x08) {
 			beep_oneventset();
 		}
 	}
