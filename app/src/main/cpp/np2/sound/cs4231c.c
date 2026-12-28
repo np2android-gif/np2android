@@ -230,6 +230,52 @@ static UINT32 playcountbytes(void) {
 	return(framestobytes(cs4231.reg.datafmt, count));
 }
 
+/* ANDROID-WSSCAPINT: 録音のカウンタが 1 回りするバイト数。録音だけのカウンタ (I30・I31) を使うのは、MODE2 で
+ * DMA が 2 本 (SDC が 0) のとき。ほかは再生と同じ I14・I15 を使う */
+static UINT32 capcountbytes(void) {
+
+	const UINT8	*base;
+	UINT32		count;
+	REG8		fmt;
+
+	base = cs4231.reg.playcount;
+	if ((cs4231.reg.mode_id & MODE2) && !(cs4231.reg.iface & SDC)) {
+		base = cs4231.reg.cap_basecount;
+	}
+	count = (((UINT32)base[0] << 8) | (UINT32)base[1]) + 1;
+	fmt = capturefmt();
+	if ((fmt & 0xe0) == 0xa0) {
+		return(count * 4);
+	}
+	return(framestobytes(fmt, count));
+}
+
+/* ANDROID-WSSCAPINT: 録音のカウンタの割り込み。SDC が 1 のとき、CI は使われず PI が立つ。
+ * R2 の INT は IEN によらず立ち、IEN は割り込みの線だけを止める */
+static void captureint(void) {
+
+	cs4231.reg.featurestatus |= (cs4231.reg.iface & SDC) ? PI : CI;
+	cs4231.intflag |= INt;
+	if ((cs4231.reg.pinctrl & IEN) && (cs4231.dmairq != 0xff)) {
+		pic_setirq(cs4231.dmairq);
+	}
+}
+
+/* ANDROID-WSSCAPINT: 次に録音するサンプル数。カウンタが 1 回りする所を越えない */
+static UINT capnextframes(void) {
+
+	UINT	nibbles;
+	UINT32	capbytes;
+	UINT32	remain;
+
+	nibbles = cs4231_framenibbles[capturefmt() >> 4];
+	capbytes = capcountbytes();
+	remain = (cs4231.totalsample >= 0 && (UINT32)cs4231.totalsample < capbytes) ?
+			capbytes - (UINT32)cs4231.totalsample : capbytes;
+	return min((UINT)CS4231_BUFREADSMP,
+				(UINT)((remain * 2 + nibbles - 1) / nibbles));
+}
+
 static UINT cs4231_dma_nextframes(void) {
 	UINT nibbles;
 	UINT32 playbytes;
@@ -377,8 +423,15 @@ void cs4231_dma(NEVENTITEM item) {
 			}
 			else if (capture_dma) {
 				size = min((UINT)dmastartcount(dmach) + 1,
-					framestobytes(capturefmt(), CS4231_BUFREADSMP));
-				r = dmac_putcapture_(dmach, size);
+					framestobytes(capturefmt(), cs4231_dma_eventframes));
+				/* ANDROID-WSSCAPINT: DMA のバッファの終わりで分かれたら、続きも同じ回に書く (録音が遅れないように) */
+				while (size) {
+					r = dmac_putcapture_(dmach, size);
+					if (!r) {
+						break;
+					}
+					size -= min(size, r);
+				}
 			}
 
 			// 次の NEVENT。TC や停止の後 (dmac.mask・ready) は登録しない
@@ -398,7 +451,8 @@ void cs4231_dma(NEVENTITEM item) {
 						cs4231_dma, NEVENT_RELATIVE);
 				}
 				else {
-					nevent_set(NEVENT_CS4231, cs4231_dma_frameclock(CS4231_BUFREADSMP),
+					cs4231_dma_eventframes = capnextframes();
+					nevent_set(NEVENT_CS4231, cs4231_dma_frameclock(cs4231_dma_eventframes),
 						cs4231_dma, NEVENT_RELATIVE);
 				}
 			}
@@ -489,7 +543,7 @@ REG8 DMACCALL cs4231dmafunc(REG8 func) {
 
 				cs4231_dma_clockfraction = 0;
 				cs4231_dma_eventframes = ((cs4231.reg.iface & (PEN | PPIO)) == PEN) ?
-					cs4231_dma_nextframes() : CS4231_BUFREADSMP;
+					cs4231_dma_nextframes() : capnextframes();
 				cnt = cs4231_dma_frameclock(cs4231_dma_eventframes);
 				nevent_set(NEVENT_CS4231, cnt, cs4231_dma, NEVENT_ABSOLUTE);
 			}
@@ -716,6 +770,7 @@ static UINT dmac_getdata_(DMACH dmach, UINT8 *buf, UINT offset, UINT size) {
 static UINT dmac_putcapture_(DMACH dmach, UINT size) {
 	UINT	leng;
 	UINT	remain;
+	UINT32	capbytes;
 	UINT	channel;
 	REG8	channelbit;
 	UINT32	addr;
@@ -734,6 +789,12 @@ static UINT dmac_putcapture_(DMACH dmach, UINT size) {
 
 	remain = (UINT)dmach->leng.w + 1;
 	leng = min(remain, size);
+	/* ANDROID-WSSCAPINT: カウンタが 1 回りする所まで */
+	capbytes = capcountbytes();
+	if ((UINT32)cs4231.totalsample >= capbytes) {
+		cs4231.totalsample = 0;
+	}
+	leng = min(leng, capbytes - (UINT32)cs4231.totalsample);
 	if (!leng) {
 		return 0;
 	}
@@ -772,6 +833,13 @@ static UINT dmac_putcapture_(DMACH dmach, UINT size) {
 	}
 	else {
 		dmach->leng.w -= (UINT16)leng;
+	}
+
+	/* ANDROID-WSSCAPINT: 録音のカウンタが 1 回りしたら割り込む。前は割り込みが無く、録音が終わらなかった */
+	cs4231.totalsample += leng;
+	if ((UINT32)cs4231.totalsample >= capbytes) {
+		cs4231.totalsample = 0;
+		captureint();
 	}
 
 	return leng;
