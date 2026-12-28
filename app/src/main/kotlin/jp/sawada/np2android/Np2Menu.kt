@@ -27,6 +27,8 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
         fun openFileManager()
         /** ステートをロードした (ソフトキーの CAPS・カナの表示を合わせる) */
         fun onStateRestored()
+        /** エミュレータの起動処理が終わった ([Np2Native.started]) */
+        fun onEmulatorStarted()
         /** SHIFT・CTRL・GRPH の状態が変わった (ソフトキーの色と刻印を合わせる。[Np2Native.Listener.onKeyState]) */
         fun onKeyState(state: Int)
     }
@@ -76,6 +78,10 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
     private val hdd2 = DiskTarget(DiskImages.Kind.HDD, 0x01, "HDD2", SASI_EXTENSIONS)
     private val cd = DiskTarget(DiskImages.Kind.CD, Np2Native.CD_DRIVE, "CD-ROM")
     private val scsi = (0..3).map { DiskTarget(DiskImages.Kind.HDD, 0x20 + it, "SCSI #$it", SCSI_EXTENSIONS) }
+
+    /** [kind] と [drive] の挿入先 (画面が作り直されたときに、ファイルを選んでいた挿入先を戻す) */
+    fun targetOf(kind: String?, drive: Int): DiskTarget? =
+        (listOf(fdd1, fdd2, hdd1, hdd2, cd) + scsi).firstOrNull { it.kind.name == kind && it.drive == drive }
 
     fun show() {
         // 次の起動で入れ直す CD-ROM を、実際に入っているものに合わせる (強制終了の後のレジュームなどで、
@@ -534,6 +540,7 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
 
         override fun onLockSync() {
             host.onStateRestored()
+            host.onEmulatorStarted()
         }
 
         override fun onKeyState(state: Int) {

@@ -222,6 +222,13 @@ object Np2Native {
      */
     @Volatile var loaded = false
 
+    /**
+     * エミュレータの起動処理 (レジュームの読み込みを含む) が終わり、ディスクの操作を受け付けられる。
+     * それより前に送った [setFdd] などは捨てられるか、レジュームで上書きされる。
+     * エミュレータのスレッドが立て、スレッドを止めた後 (Activity の onDestroy) に下ろす
+     */
+    @Volatile var started = false
+
     // ---- 本体操作 ----
     @JvmStatic external fun toggleMenu()
     /** 画面全体を描き直させる (描画面が作り直されたとき用) */
@@ -356,6 +363,8 @@ object Np2Native {
             pendingResume = text ?: ""
         }
         if (type == 12) pendingHalt = a == 1
+        // 前の画面のときに post した知らせが作り直した後に届いても間違えないよう、ここで立てる
+        if (type == 11 && a == 0) started = true
         mainHandler.post {
             val l = listener ?: return@post
             when (type) {

@@ -59,9 +59,18 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
     private var overlaySize = 0 to 0
     private val allPanels get() = listOfNotNull(leftPanel, sidePanel, mainKeyboard, portraitKeyboard)
 
-    /** SAF の結果を受け取るまでの挿入先 */
-    private var pendingImport: Np2Menu.DiskTarget? = null
-    private var pendingDirect: Np2Menu.DiskTarget? = null
+    /**
+     * ファイル選択 (SAF) の目的。[cue] は、本体 (.bin・.img・.mdf) を選んでもらっている間の目次ファイル
+     * (.cue・.ccd・.cdm・.mds) と、それを選んだときの Intent の flags
+     */
+    private class Pick(val request: Int, val target: Np2Menu.DiskTarget, val cue: Uri? = null, val cueFlags: Int = 0)
+    /** 選ばれたファイル */
+    private class Picked(val pick: Pick, val uris: List<Uri>, val flags: Int)
+
+    /** 結果を待っているファイル選択 */
+    private var pending: Pick? = null
+    /** 選ばれたが、まだ使っていないファイル ([deliverPicked]) */
+    private var picked: Picked? = null
 
     /** libSDL2.so → libmain.so の順にロードする。 */
     override fun getLibraries(): Array<String> = arrayOf("SDL2", "main")
@@ -70,6 +79,7 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
         super.onCreate(savedInstanceState)
         if (mBrokenLibraries) return
         Np2Native.loaded = true
+        restorePick(savedInstanceState)
         // 直接オープンの履歴のうち、np2.cfg・レジューム・ステートが参照しているものを
         // エミュレータスレッドが動き出す前に登録する (起動直後のレジュームやロードで開けるように)。
         // 見つからなかったものは、この後に出る np2 のレジュームの確認 (英語) より先にダイアログで知らせる
@@ -171,6 +181,7 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
         val finishing = isFinishing
         if (finishing) LanDns.stop(applicationContext)
         super.onDestroy()
+        Np2Native.started = false   // エミュレータのスレッドは super.onDestroy() の中で止まった
         // np2 のコアは C の静的変数で状態を持ち、同じプロセスでの再起動を想定していない。
         // ユーザーがメニューから終了したときだけプロセスごと終わらせ、次回はまっさらな状態から起動する。
         // (FLAG_ACTIVITY_CLEAR_TASK による作り直しなど、別インスタンスが続く場合は終わらせない)
@@ -238,7 +249,7 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
     // ---- ディスクの取り込み (SAF) -------------------------------------------
 
     override fun importDisk(target: Np2Menu.DiskTarget) {
-        pendingImport = target
+        pending = Pick(REQUEST_IMPORT, target)
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType("*/*")
@@ -254,32 +265,69 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
             data?.data?.takeIf { resultCode == RESULT_OK }?.let { onKeymapPicked(it) }
             return
         }
-        if (requestCode == REQUEST_OPEN_DIRECT) {
-            val target = pendingDirect ?: return
-            pendingDirect = null
-            if (resultCode != RESULT_OK || data == null) return
-            // CD-ROM は目次ファイル (.cue など) と本体 (.bin など) を一緒に選べる (複数選択)
-            val clip = data.clipData
-            val uris = if (clip != null) (0 until clip.itemCount).map { clip.getItemAt(it).uri }
-                       else listOfNotNull(data.data)
-            if (uris.isEmpty()) return
-            if (target.kind == DiskImages.Kind.CD) onCdPicked(target, uris, data.flags)
-            else onDirectPicked(target, uris[0], data.flags)
+        // 選んでいる間に画面が作り直されていれば、pending は onCreate で戻してある
+        val p = pending?.takeIf { it.request == requestCode } ?: return
+        pending = null
+        if (resultCode != RESULT_OK || data == null) return
+        // CD-ROM は目次ファイル (.cue など) と本体 (.bin など) を一緒に選べる (複数選択)
+        val clip = data.clipData
+        val uris = if (requestCode == REQUEST_OPEN_DIRECT && clip != null) {
+            (0 until clip.itemCount).map { clip.getItemAt(it).uri }
+        } else listOfNotNull(data.data)
+        if (uris.isEmpty()) return
+        picked = Picked(p, uris, data.flags)
+        deliverPicked()
+    }
+
+    override fun onEmulatorStarted() = deliverPicked()
+
+    /**
+     * 選ばれたファイル ([picked]) を使う。画面が作り直されたときは、エミュレータがまだ動き出していない。
+     * そのまま渡すと捨てられるかレジュームで上書きされ、使用中のディスクも分からないので、起動処理が
+     * 終わる ([onEmulatorStarted]) まで待つ
+     */
+    private fun deliverPicked() {
+        val r = picked ?: return
+        if (!Np2Native.started) {
+            Log.i(TAG, "picked file waits for the emulator")
             return
         }
-        if (requestCode == REQUEST_PICK_BIN) {
-            val p = pendingCue ?: return
-            pendingCue = null
-            val bin = data?.data?.takeIf { resultCode == RESULT_OK } ?: return
-            onDirectPicked(p.target, p.cue, p.flags, subUri = bin)
-            return
+        picked = null
+        val target = r.pick.target
+        when (r.pick.request) {
+            REQUEST_IMPORT -> importPicked(target, r.uris[0])
+            REQUEST_OPEN_DIRECT ->
+                if (target.kind == DiskImages.Kind.CD) onCdPicked(target, r.uris, r.flags)
+                else onDirectPicked(target, r.uris[0], r.flags)
+            REQUEST_PICK_BIN -> r.pick.cue?.let { onDirectPicked(target, it, r.pick.cueFlags, subUri = r.uris[0]) }
         }
-        if (requestCode != REQUEST_IMPORT) return
-        val target = pendingImport ?: return
-        pendingImport = null
-        val uri = data?.data ?: return
-        if (resultCode != RESULT_OK) return
-        importPicked(target, uri)
+    }
+
+    /** ファイルを選んでいる間や、選んだ結果を渡す前に画面が作り直されても、続きができるようにする */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        val p = pending ?: picked?.pick ?: return
+        outState.putBundle(STATE_PICK, Bundle().apply {
+            putInt("request", p.request)
+            putString("kind", p.target.kind.name)
+            putInt("drive", p.target.drive)
+            putString("cue", p.cue?.toString())
+            putInt("cueFlags", p.cueFlags)
+            if (pending == null) picked?.let { r ->
+                putStringArray("uris", r.uris.map { it.toString() }.toTypedArray())
+                putInt("flags", r.flags)
+            }
+        })
+    }
+
+    private fun restorePick(state: Bundle?) {
+        val b = state?.getBundle(STATE_PICK) ?: return
+        val target = menu.targetOf(b.getString("kind"), b.getInt("drive")) ?: return
+        val p = Pick(b.getInt("request"), target, b.getString("cue")?.let { Uri.parse(it) }, b.getInt("cueFlags"))
+        val uris = b.getStringArray("uris")
+        if (uris.isNullOrEmpty()) pending = p
+        else picked = Picked(p, uris.map { Uri.parse(it) }, b.getInt("flags"))
+        Log.i(TAG, "restored pick: request=${p.request} ${target.label} picked=${picked != null}")
     }
 
     /** SAF で選ばれた [uri] を作業フォルダにコピーして [target] へ挿入する */
@@ -369,7 +417,7 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
     // ---- ディスクの直接オープン (SAF) ---------------------------------------
 
     override fun openDirect(target: Np2Menu.DiskTarget) {
-        pendingDirect = target
+        pending = Pick(REQUEST_OPEN_DIRECT, target)
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType("*/*")   // PC-98 のイメージには標準の MIME が無い。拡張子で判定する
@@ -396,10 +444,6 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
             DiskImageSource.openPicked(this, uri, flags, target, readOnlyIfNotLocal, subUri)
         }
     }
-
-    /** 本体 (.bin・.img・.mdf) を選んでもらっている間の目次ファイル (.cue・.ccd・.cdm・.mds) */
-    private class PendingCue(val target: Np2Menu.DiskTarget, val cue: Uri, val flags: Int)
-    private var pendingCue: PendingCue? = null
 
     /**
      * CD-ROM のファイル選択の結果。目次ファイル (.cue・.ccd・.cdm・.mds) が含まれていれば、それが使う本体を
@@ -434,7 +478,7 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
                         if (bin != null) {
                             onDirectPicked(target, uris[cueIndex], flags, subUri = uris[bin])
                         } else {
-                            askBin(PendingCue(target, uris[cueIndex], flags), cueName, want)
+                            askBin(Pick(REQUEST_PICK_BIN, target, uris[cueIndex], flags), cueName, want)
                         }
                     }
                 }
@@ -443,12 +487,12 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
     }
 
     /** 目次ファイルが使う本体を選んでもらう */
-    private fun askBin(p: PendingCue, cueName: String, binName: String) {
+    private fun askBin(p: Pick, cueName: String, binName: String) {
         dialog()
             .setTitle(R.string.cd_pick_bin_title)
             .setMessage(getString(R.string.cd_pick_bin_message, cueName, binName))
             .setPositiveButton(R.string.cd_pick_bin_button) { _, _ ->
-                pendingCue = p
+                pending = p
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
                     .addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("*/*")
@@ -996,6 +1040,7 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
 
     companion object {
         private const val TAG = "np2ui"
+        private const val STATE_PICK = "pick"
         private const val REQUEST_IMPORT = 1001
         private const val REQUEST_KEYMAP = 1002
         private const val REQUEST_OPEN_DIRECT = 1003
