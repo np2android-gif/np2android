@@ -137,6 +137,10 @@ void sighandler(int signo) {
 	task_avail = FALSE;
 }
 
+static SDL_sem	*s_wakesem;		/* ANDROID-WAIT (taskmng_wait) */
+
+static int SDLCALL wake_watch(void *userdata, SDL_Event *e);
+
 void taskmng_initialize(void) {
 
 	task_avail = TRUE;
@@ -144,6 +148,11 @@ void taskmng_initialize(void) {
 	s_background = FALSE;
 	ZeroMemory(&s_touch, sizeof(s_touch));
 	mousemng_initialize();
+	if (s_wakesem != NULL) {
+		/* 同じプロセスで起動し直したとき (Activity が作り直された)。前の SDL_Quit で見張りが外れているので付け直す */
+		SDL_DelEventWatch(wake_watch, NULL);
+		SDL_AddEventWatch(wake_watch, NULL);
+	}
 }
 
 /** ユーザー操作 (メニューの終了) で止めたか。SDL_QUIT (Activity 破棄) と区別する */
@@ -568,8 +577,6 @@ BOOL taskmng_sleep(UINT32 tick) {
  * (SDL_AddEventWatch。イベントが積まれるたびに、積んだスレッドで呼ばれる) でセマフォを上げ、
  * キー・タッチ・マウス・np2bridge のイベントが来たらすぐ起きる。
  */
-static SDL_sem	*s_wakesem;
-
 static int SDLCALL wake_watch(void *userdata, SDL_Event *e) {
 
 	Uint32	t;

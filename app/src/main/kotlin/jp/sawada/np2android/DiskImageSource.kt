@@ -7,7 +7,6 @@ import android.os.Environment
 import android.os.SystemClock
 import android.os.storage.StorageManager
 import android.provider.DocumentsContract
-import android.provider.OpenableColumns
 import android.os.ParcelFileDescriptor
 import android.system.Os
 import android.system.OsConstants
@@ -472,14 +471,7 @@ object DiskImageSource {
 
     private val LOCAL_PREFIXES = listOf("/storage/", "/mnt/", "/data/media/", "/sdcard/")
 
-    private fun queryName(context: Context, uri: Uri): String {
-        val n = runCatching {
-            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                if (c.moveToFirst()) c.getString(0) else null
-            }
-        }.getOrNull()
-        return DiskImages.sanitize(n ?: uri.lastPathSegment?.substringAfterLast('/') ?: "disk")
-    }
+    private fun queryName(context: Context, uri: Uri): String = DiskImages.sanitize(DiskImages.nameOf(context, uri))
 
     // ---- CD-ROM のパスの保存 ------------------------------------------------
 

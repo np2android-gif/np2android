@@ -1,5 +1,6 @@
 package jp.sawada.np2android
 
+import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.widget.Toast
@@ -233,6 +234,12 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
                 .getOrDefault(false)
             main.post {
                 done = true
+                if ((ctx as? Activity)?.let { it.isFinishing || it.isDestroyed } == true) {
+                    // 画面が作り直された。ダイアログは出せないので、短い知らせだけにする
+                    if (!ok) dest.delete()
+                    toast(ctx.getString(if (ok) R.string.newdisk_done else R.string.newdisk_failed, dest.name))
+                    return@post
+                }
                 progress.dismiss()
                 if (ok) {
                     builder()
@@ -441,9 +448,20 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
                 DiskImageSource.syncCdPath(ctx, Np2Native.getHdd(Np2Native.CD_DRIVE))
                 host.onStateRestored()
             }
+            if (result == Np2Native.LOAD_FAILED_RESET) {
+                // 動いていた状態は失われているので、見落とさないようダイアログで知らせる
+                host.onStateRestored()
+                builder()
+                    .setTitle(R.string.state_load_failed)
+                    .setMessage(ctx.getString(R.string.state_load_failed_reset, slotName(slot)))
+                    .setPositiveButton(R.string.ok, null)
+                    .show()
+                return
+            }
             toast(when (result) {
                 Np2Native.LOAD_OK -> if (slot == QUICK_SLOT) "クイックセーブをロードしました" else "スロット $slot をロードしました"
                 Np2Native.LOAD_NOT_FOUND -> if (slot == QUICK_SLOT) "クイックセーブはまだありません" else "スロット $slot は空です"
+                Np2Native.LOAD_FAILED -> ctx.getString(R.string.state_load_failed)
                 else -> "このステートは現在の構成では読み込めません"
             })
         }
@@ -587,7 +605,7 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
 
         override fun onResumeFailed() {
             builder()
-                .setMessage("前回の続き (レジューム) は今の構成では読み込めないため、最初から起動しました。")
+                .setMessage("前回の続き (レジューム) を読み込めなかったため、最初から起動しました。")
                 .setPositiveButton(R.string.ok, null)
                 .show()
         }

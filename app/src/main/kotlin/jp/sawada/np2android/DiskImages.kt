@@ -3,6 +3,7 @@ package jp.sawada.np2android
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Log
 import java.io.File
 
 /**
@@ -51,10 +52,16 @@ object DiskImages {
             .sortedBy { it.name.lowercase() }
     }
 
-    fun displayName(context: Context, uri: Uri): String? =
+    /** 提供元が答えた名前。答えないか、エラー (クラウドのアプリなど、提供元の例外がそのまま届く) なら null */
+    fun displayName(context: Context, uri: Uri): String? = runCatching {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null
         }
+    }.onFailure { Log.w("NP2SAF", "display name failed: $uri", it) }.getOrNull()
+
+    /** [displayName]。分からなければ URI の終わりから決める */
+    fun nameOf(context: Context, uri: Uri): String =
+        displayName(context, uri) ?: uri.lastPathSegment?.substringAfterLast('/')?.ifEmpty { null } ?: "disk"
 
     /** ファイル名として安全な形にする (パス区切りなどを除く) */
     fun sanitize(name: String): String =

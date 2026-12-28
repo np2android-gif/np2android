@@ -40,9 +40,9 @@ class SoftKeyboardView(
     private val longTasks = SparseArray<Runnable>()
     private val longFired = HashSet<KeyRect>()
 
-    private val density = resources.displayMetrics.density
-    private val inset = 2f * density
-    private val corner = 6f * density
+    private var density = resources.displayMetrics.density
+    private val inset get() = 2f * density
+    private val corner get() = 6f * density
     /** 離すときの指のわずかなずれは、キーの上とみなす */
     private val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
 
@@ -73,6 +73,15 @@ class SoftKeyboardView(
 
     init {
         isHapticFeedbackEnabled = true
+    }
+
+    /** 端末の表示サイズが変わったら、枠と文字の大きさを合わせ直す */
+    fun updateDensity() {
+        val d = resources.displayMetrics.density
+        if (d == density) return
+        density = d
+        strokePaint.strokeWidth = 1f * d
+        layoutKeys()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

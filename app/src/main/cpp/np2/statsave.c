@@ -425,6 +425,7 @@ static const OEMCHAR str_notfound[] = OEMTEXT("%s: not found");
 
 #if defined(__ANDROID__)	/* ANDROID-SAF: ディスクごとの確認結果を Android 側に渡す (statsave.h) */
 void (*statsave_diskcb)(const OEMCHAR *dvname, const OEMCHAR *path, int state) = NULL;
+BOOL statsave_broken = FALSE;	/* ANDROID-LOADERR */
 #endif
 
 static int statflag_writepath(STFLAGH sfh, const OEMCHAR *path,
@@ -697,6 +698,9 @@ static int nevent_read(STFLAGH sfh, NEVENTID *tbl, UINT *pos) {
 	NEVENTID	num;
 
 	ret = statflag_read(sfh, &nit, sizeof(nit));
+	if (ret != STATFLAG_SUCCESS) {		/* ANDROID-LOADERR */
+		return(ret);
+	}
 
 	for (i=0; i<NELEMENTS(evtnum); i++) {
 		if (nit.id == evtnum[i].id) {
@@ -732,6 +736,12 @@ static int flagload_evt(STFLAGH sfh, const SFENTRY *tbl) {
 
 	g_nevent.readyevents = 0;
 	g_nevent.waitevents = 0;
+
+	/* ANDROID-LOADERR: 読めなかったときや、数が表に収まらないときは、表の外に書かないよう止める */
+	if ((ret != STATFLAG_SUCCESS) || (nevt.readyevents > NEVENT_MAXEVENTS) ||
+		(nevt.waitevents > NEVENT_MAXEVENTS)) {
+		return(STATFLAG_FAILURE);
+	}
 
 	for (i=0; i<nevt.readyevents; i++) {
 		ret |= nevent_read(sfh, g_nevent.level, &g_nevent.readyevents);
@@ -1095,6 +1105,10 @@ static int flagload_fm(STFLAGH sfh, const SFENTRY *tbl)
 	UINT i;
 
 	ret = statflag_read(sfh, &nSoundID, sizeof(nSoundID));
+	if (ret != STATFLAG_SUCCESS)		/* ANDROID-LOADERR */
+	{
+		return ret;
+	}
 	fmboard_reset(&np2cfg, nSoundID);
 
 	nSaveFlags = GetSoundFlags(g_nSoundID);
@@ -1190,6 +1204,9 @@ static int flagload_fdd(STFLAGH sfh, const SFENTRY *tbl) {
 	ret = STATFLAG_SUCCESS;
 	for (i=0; i<4; i++) {
 		ret |= statflag_read(sfh, &sp, sizeof(sp));
+		if (ret != STATFLAG_SUCCESS) {		/* ANDROID-LOADERR: 読めなかった中身を使わない */
+			return(ret);
+		}
 		if (sp.path[0]) {
 			fdd_set(i, sp.path, sp.ftype, sp.readonly);
 		}
@@ -1283,6 +1300,9 @@ static int flagload_sxsi(STFLAGH sfh, const SFENTRY *tbl) {
 		sxsi_setdevtype(drv, sds.ide[i]);
 		if (sds.ide[i] != SXSIDEV_NC) {
 			ret |= statflag_read(sfh, &sp, sizeof(sp));
+			if (ret != STATFLAG_SUCCESS) {	/* ANDROID-LOADERR */
+				return(ret);
+			}
 			sxsi_devopen(drv, sp.path);
 		}
 	}
@@ -1291,6 +1311,9 @@ static int flagload_sxsi(STFLAGH sfh, const SFENTRY *tbl) {
 		sxsi_setdevtype(drv, sds.scsi[i]);
 		if (sds.scsi[i] != SXSIDEV_NC) {
 			ret |= statflag_read(sfh, &sp, sizeof(sp));
+			if (ret != STATFLAG_SUCCESS) {	/* ANDROID-LOADERR */
+				return(ret);
+			}
 			sxsi_devopen(drv, sp.path);
 		}
 	}
@@ -1629,6 +1652,9 @@ int statsave_load(const OEMCHAR *filename) {
 const SFENTRY	*tbl;
 const SFENTRY	*tblterm;
 
+#if defined(__ANDROID__)	/* ANDROID-LOADERR */
+	statsave_broken = FALSE;
+#endif
 	sffh = statflag_open(filename, NULL, 0);
 	if (sffh == NULL) {
 		return(STATFLAG_FAILURE);
@@ -1642,6 +1668,9 @@ const SFENTRY	*tblterm;
 		return(STATFLAG_FAILURE);
 	}
 
+#if defined(__ANDROID__)	/* ANDROID-LOADERR: ここから本体の状態を書き換える */
+	statsave_broken = TRUE;
+#endif
 	soundmng_stop();
 	rs232c_midipanic();
 	mpu98ii_midipanic();
@@ -1845,6 +1874,11 @@ const SFENTRY	*tblterm;
 	fddmtr_reset();
 	soundmng_play();
 
+#if defined(__ANDROID__)	/* ANDROID-LOADERR */
+	if (ret != STATFLAG_FAILURE) {
+		statsave_broken = FALSE;
+	}
+#endif
 	return(ret);
 }
 

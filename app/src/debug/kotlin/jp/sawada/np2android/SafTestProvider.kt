@@ -21,6 +21,8 @@ import kotlin.concurrent.thread
  * - pipe_* : パイプで返す (シークできない。クラウド系プロバイダーのストリーム配信と同じ)
  * - nl_*   : アプリ専用の内部領域 (/data/user/...) にコピーしたものを返す
  *            (Google ドライブなどが自分のキャッシュの fd を返すのと同じ状態)
+ * - err_*  : 名前を聞かれると例外を返す (提供元のアプリの不具合や、サインインが切れたときと同じ)
+ * - slow_* : パイプで、およそ 1 秒に 64KB ずつ返す (取り込みの途中で画面が作り直されたときの確認用)
  * - それ以外: 普通に読み書きできるファイルとして返す
  */
 class SafTestProvider : DocumentsProvider() {
@@ -42,7 +44,10 @@ class SafTestProvider : DocumentsProvider() {
         }
 
     override fun queryDocument(documentId: String, projection: Array<out String>?): Cursor =
-        MatrixCursor(projection ?: DOC_COLUMNS).apply { addDoc(this, documentId) }
+        MatrixCursor(projection ?: DOC_COLUMNS).apply {
+            if (documentId.startsWith("f:err_")) throw IllegalStateException("test: query failed: $documentId")
+            addDoc(this, documentId)
+        }
 
     override fun queryChildDocuments(parentDocumentId: String, projection: Array<out String>?,
                                      sortOrder: String?): Cursor =
@@ -65,7 +70,7 @@ class SafTestProvider : DocumentsProvider() {
         row.add(Document.COLUMN_MIME_TYPE, "application/octet-stream")
         row.add(Document.COLUMN_SIZE, f.length())
         row.add(Document.COLUMN_LAST_MODIFIED, f.lastModified())
-        row.add(Document.COLUMN_FLAGS, if (f.name.startsWith("ro_") || f.name.startsWith("pipe_")) 0
+        row.add(Document.COLUMN_FLAGS, if (f.name.startsWith("ro_") || f.name.startsWith("pipe_") || f.name.startsWith("slow_")) 0
                                        else Document.FLAG_SUPPORTS_WRITE)
     }
 
@@ -86,13 +91,25 @@ class SafTestProvider : DocumentsProvider() {
                 if (write) throw SecurityException("read-only test document: ${f.name}")
                 ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
             }
-            f.name.startsWith("pipe_") -> {
+            f.name.startsWith("pipe_") || f.name.startsWith("slow_") -> {
                 if (write) throw SecurityException("pipe test document is read-only: ${f.name}")
                 val pipe = ParcelFileDescriptor.createReliablePipe()
                 thread(name = "saftest-pipe") {
                     runCatching {
                         ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { out ->
-                            f.inputStream().use { it.copyTo(out) }
+                            f.inputStream().use { input ->
+                                if (f.name.startsWith("slow_")) {
+                                    val buf = ByteArray(64 * 1024)
+                                    while (true) {
+                                        val n = input.read(buf)
+                                        if (n < 0) break
+                                        out.write(buf, 0, n)
+                                        Thread.sleep(1000)
+                                    }
+                                } else {
+                                    input.copyTo(out)
+                                }
+                            }
                         }
                     }.onFailure { Log.i(TAG, "pipe closed: ${it.message}") }
                 }

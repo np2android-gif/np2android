@@ -52,6 +52,10 @@ int statsave_load(const OEMCHAR *filename);
  * dvname = "FDD1"～ / "SASI1"～ / "SCSI0"～、path = セーブ時のパス ("" = 空)、
  * state = 0: 変わっていない / 1: セーブ後に書き換えられた / 2: 見つからない (port/np2bridge.c) */
 extern void (*statsave_diskcb)(const OEMCHAR *dvname, const OEMCHAR *path, int state);
+
+/* ANDROID-LOADERR: statsave_load() が STATFLAG_FAILURE を返したとき、もう本体の状態を書き換え始めていたか。
+ * TRUE なら途中までしか読めておらず、そのままでは動かせないので、呼び出し側でリセットする (port/np2bridge.c) */
+extern BOOL statsave_broken;
 #endif
 
 #ifdef __cplusplus

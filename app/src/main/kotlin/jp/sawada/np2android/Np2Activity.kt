@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.provider.DocumentsContract
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.media.AudioManager
 import android.util.SparseIntArray
 import jp.sawada.np2android.keyboard.CustomKeymap
@@ -137,7 +138,28 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
         }
     }
 
+    /** システムの都合で画面が作り直される (終了ではない)。エミュレータのスレッドからも読む */
+    @Volatile
+    private var recreating = false
+
+    /**
+     * エミュレータのスレッドは、終わると [finish] を呼ぶ (SDLMain)。画面が作り直されるとき (壁紙の変更など、configChanges で
+     * 受けられないもの) は、[onDestroy] の中でスレッドを止めるので、そのまま通すとアプリが閉じてしまう。
+     * 閉じなければ、新しい画面がレジュームから続ける
+     */
+    override fun finish() {
+        if (recreating) {
+            Log.i(TAG, "finish ignored: activity is being recreated")
+            return
+        }
+        super.finish()
+    }
+
+    /** 画面が無くなった後か。ワーカースレッドの結果をダイアログに出す前に見る (出すと落ちる) */
+    private val gone get() = isFinishing || isDestroyed
+
     override fun onDestroy() {
+        recreating = !isFinishing
         FontGlyphs.progress = null
         mLayout?.removeCallbacks(showFontProgressLater)
         fontProgress?.let { if (it.isShowing) it.dismiss() }
@@ -162,6 +184,13 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
             controller.releaseAll()
         }
         super.onPause()
+    }
+
+    /** 文字の大きさ・表示サイズなどが変わった。画素の数が変わらないことがあるので、ここでも置き直す */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        allPanels.forEach { it.updateDensity() }
+        placePanels(overlaySize.first, overlaySize.second)
     }
 
     // ---- メニュー・設定 -----------------------------------------------------
@@ -255,7 +284,7 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
 
     /** SAF で選ばれた [uri] を作業フォルダにコピーして [target] へ挿入する */
     private fun importPicked(target: Np2Menu.DiskTarget, uri: Uri) {
-        val name = DiskImages.sanitize(DiskImages.displayName(this, uri) ?: uri.lastPathSegment ?: "disk")
+        val name = DiskImages.sanitize(DiskImages.nameOf(this, uri))
         if (!target.accepts(name)) {
             dialog()
                 .setTitle(R.string.disk_unsupported_title)
@@ -318,6 +347,13 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
                 }
             }.exceptionOrNull()
             runOnUiThread {
+                if (gone) {
+                    // 画面が作り直された。ドライブには入れず、取り込めたかだけを知らせる (取り込んだものはメニューから選べる)
+                    Log.i(TAG, "import finished without activity: ${dest.name} $error")
+                    menu.toast(if (error == null) getString(R.string.disk_imported, dest.name)
+                               else "取り込みに失敗しました: ${error.message}")
+                    return@runOnUiThread
+                }
                 progress.dismiss()
                 if (error == null) {
                     menu.insert(target, dest)
@@ -353,7 +389,7 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
 
     private fun onDirectPicked(target: Np2Menu.DiskTarget, uri: Uri, flags: Int, readOnlyIfNotLocal: Boolean = false,
                                subUri: Uri? = null) {
-        val name = DiskImages.displayName(this, uri) ?: uri.lastPathSegment ?: "disk"
+        val name = DiskImages.nameOf(this, uri)
         pendingCopyUri = uri
         pendingFlags = flags
         openInBackground(name, target) {
@@ -373,7 +409,7 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
      */
     private fun onCdPicked(target: Np2Menu.DiskTarget, uris: List<Uri>, flags: Int) {
         thread(name = "cue-check") {
-            val names = uris.map { DiskImages.displayName(this, it) ?: it.lastPathSegment ?: "disk" }
+            val names = uris.map { DiskImages.nameOf(this, it) }
             val cueIndex = names.indexOfFirst { CD_BODY.containsKey(it.substringAfterLast('.', "").lowercase()) }
             val cueName = if (cueIndex >= 0) names[cueIndex] else ""
             val ext = cueName.substringAfterLast('.', "").lowercase()
@@ -383,6 +419,7 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
                 else -> listOf(cueName.substringBeforeLast('.') + "." + CD_BODY.getValue(ext))
             }
             runOnUiThread {
+                if (gone) return@runOnUiThread
                 when {
                     cueIndex < 0 && uris.size == 1 -> onDirectPicked(target, uris[0], flags)
                     cueIndex < 0 -> message(getString(R.string.cd_pick_one))
@@ -458,6 +495,12 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
                 DiskImageSource.Result.NotFound(name)
             }
             runOnUiThread {
+                if (gone) {
+                    // 画面が作り直された。開けたものは履歴に残る。聞けなくなった NotLocal は、取っておいた権限を解放する
+                    Log.i(TAG, "open finished without activity: $name")
+                    if (result is DiskImageSource.Result.NotLocal) pendingCopyUri?.let { DiskImageSource.discard(this, it) }
+                    return@runOnUiThread
+                }
                 mLayout?.removeCallbacks(showProgress)
                 if (progress.isShowing) progress.dismiss()
                 onOpenResult(target, result)

@@ -274,6 +274,10 @@ object Np2Native {
     const val LOAD_OK = 0
     const val LOAD_INCOMPATIBLE = 1
     const val LOAD_NOT_FOUND = 2
+    /** 読めなかった。動いている状態はそのまま */
+    const val LOAD_FAILED = 3
+    /** 途中で読めなくなったので、リセットした */
+    const val LOAD_FAILED_RESET = 4
 
     interface Listener {
         fun onStateSaved(slot: Int, success: Boolean)

@@ -54,7 +54,8 @@ volatile int np2bridge_tapdrag = 1;		/* ANDROID-MOUSE: タップして押し直�
 /* Np2Native.onNativeEvent(type, a, b, text) の type */
 enum {
 	EV_STATE_SAVED		= 1,	/* a = slot, b = 0:成功 / 1:失敗 */
-	EV_STATE_LOADED		= 2,	/* a = slot, b = 0:成功 / 1:失敗(非互換) / 2:ファイル無し */
+	EV_STATE_LOADED		= 2,	/* a = slot, b = 0:成功 / 1:失敗(非互換) / 2:ファイル無し /
+								   3:読めなかった (今の状態のまま) / 4:途中で読めなくなり、リセットした (ANDROID-LOADERR) */
 	EV_STATE_CONFLICT	= 3,	/* a = slot, text = 差分情報 (force 付きで再ロードするか確認) */
 	EV_USER_EXIT		= 4,	/* メニューから終了した (Activity 終了後にプロセスも終わらせてよい) */
 	EV_DISK_ERROR		= 5,	/* text = SAF の仮想パス。書き込みに失敗した */
@@ -1124,6 +1125,8 @@ static BOOL dvdrive(const char *dv, REG8 *drv, BOOL *isfdd)
 	return TRUE;
 }
 
+#define CD_DRV	0x02	/* sxsi のドライブ番号 (IDE セカンダリ・マスター。pccore.c) */
+
 /* HDD (CD-ROM 以外の sxsi のドライブ) か。違いがあれば確認を出す */
 static BOOL ishdd(REG8 drv)
 {
@@ -1386,6 +1389,35 @@ static void statesave(int slot)
 static char s_loadinfo[CHECKINFO_SIZE];
 static char s_resumeinfo[CHECKINFO_SIZE];
 
+/*
+ * ANDROID-LOADERR: 確認を通ったステートを読む。戻り値は 0:読めた / 3:読めず、今の状態のまま / 4:途中で読めなくなり、
+ * リセットした (EV_STATE_LOADED の b と同じ)。途中までしか読めていない本体を動かすと、ゲストがディスクを壊しうる。
+ * ディスクも外れているので、np2.cfg の HDD を外さないよう syncdisks は呼ばず、リセットでつなぎ直す。
+ * リセットは CD-ROM を入れ直さないので、読む前に入っていたものをここで入れ直す
+ */
+static int loadstate(const char *path)
+{
+	char cd[MAX_PATH];
+	int ret;
+
+	file_cpyname(cd, sxsi_now(CD_DRV), sizeof(cd));
+	ret = statsave_load(path);
+	if (ret != STATFLAG_FAILURE) {
+		syncdisks();
+		return 0;
+	}
+	__android_log_print(ANDROID_LOG_ERROR, LOG_TAG, "state load failed (%s): %s", (statsave_broken) ? "reset" : "kept", path);
+	if (!statsave_broken) {
+		return 3;
+	}
+	pccore_reset();
+	if ((cd[0] != '\0') && (sxsi_getdevtype(CD_DRV) == SXSIDEV_CDROM)) {
+		sxsi_devclose(CD_DRV);
+		sxsi_devopen(CD_DRV, cd);
+	}
+	return 4;
+}
+
 static void stateload(int slot, BOOL force)
 {
 	char path[MAX_PATH];
@@ -1410,11 +1442,12 @@ static void stateload(int slot, BOOL force)
 		notify(EV_STATE_CONFLICT, slot, 0, info);
 		return;
 	}
-	statsave_load(path);
-	syncdisks();
-	haltclear();
-	__android_log_print(ANDROID_LOG_INFO, LOG_TAG, "state load slot %d: ok", slot);
-	notify(EV_STATE_LOADED, slot, 0, NULL);
+	ret = loadstate(path);
+	if (ret != 3) {
+		haltclear();
+	}
+	__android_log_print(ANDROID_LOG_INFO, LOG_TAG, "state load slot %d: %s", slot, (ret) ? "failed" : "ok");
+	notify(EV_STATE_LOADED, slot, ret, NULL);
 }
 
 static SDL_atomic_t s_resumeanswer;		/* -1 = 未回答 / 0 = ロード / 1 = ロードせず起動 / 2 = 終了 */
@@ -1472,8 +1505,10 @@ BOOL np2bridge_resume(const char *path)
 			return FALSE;
 		}
 	}
-	statsave_load(path);
-	syncdisks();
+	if (loadstate(path) != 0) {
+		notify(EV_RESUME, 0, 1, NULL);
+		return FALSE;
+	}
 	__android_log_print(ANDROID_LOG_INFO, LOG_TAG, "resume: ok");
 	return FALSE;
 }
@@ -1539,8 +1574,6 @@ void np2bridge_hddfailed(REG8 drv, const char *path)
 }
 
 /* ---- CD-ROM ---- */
-
-#define CD_DRV	0x02	/* sxsi のドライブ番号 (IDE セカンダリ・マスター。pccore.c) */
 
 /*
  * CD-ROM を入れ替える。path が NULL か空なら取り出すだけ。
