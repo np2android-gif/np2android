@@ -91,7 +91,7 @@ static void SOUNDCALL js_getpcm(CMJAST hdl, SINT32 *pcm, UINT count) {
 	pcmdata = hdl->lastpcm;
 	hdl->lastpcm = hdl->pcm;
 	while(e < eterm) {
-		pterm = (e->clock * soundcfg.hzbase) / soundcfg.clockbase;
+		pterm = (UINT)(((UINT64)e->clock * soundcfg.hzbase) / soundcfg.clockbase);	/* ANDROID-SNDCLOCK */
 		if (pterm >= count) {
 			break;
 		}

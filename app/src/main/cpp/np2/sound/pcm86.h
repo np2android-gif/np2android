@@ -13,7 +13,7 @@ enum {
 	PCM86_BUFSIZE		= (1 << 16),
 	PCM86_BUFMSK		= ((1 << 16) - 1),
 
-	PCM86_DIVBIT		= 10,
+	PCM86_DIVBIT		= 14,		/* ANDROID-PCM86RATE: 10 was too coarse when the output is 48000 Hz */
 	PCM86_DIVENV		= (1 << PCM86_DIVBIT),
 
 	PCM86_RESCUE		= 20

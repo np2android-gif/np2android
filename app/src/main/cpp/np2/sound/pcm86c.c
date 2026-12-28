@@ -12,17 +12,17 @@
 
 /* サンプリングレートに8掛けた物 */
 const UINT pcm86rate8[] = {352800, 264600, 176400, 132300,
-							88200,  66150,  44010,  33075};
+							88200,  66150,  44100,  33075};	/* ANDROID-PCM86RATE: 44010 was a typo of 44100 (5.5125 kHz) */
 
 /* 32,24,16,12, 8, 6, 4, 3 - 最少公倍数: 96 */
 /*  3, 4, 6, 8,12,16,24,32 */
 
 static const UINT clk25_128[] = {
 					0x00001bde, 0x00002527, 0x000037bb, 0x00004a4e,
-					0x00006f75, 0x0000949c, 0x0000df5f, 0x00012938};
+					0x00006f75, 0x0000949c, 0x0000dee9, 0x00012938};
 static const UINT clk20_128[] = {
 					0x000016a4, 0x00001e30, 0x00002d48, 0x00003c60,
-					0x00005a8f, 0x000078bf, 0x0000b57d, 0x0000f17d};
+					0x00005a8f, 0x000078bf, 0x0000b51e, 0x0000f17d};
 
 
 	PCM86CFG	pcm86cfg;
@@ -72,13 +72,16 @@ void pcm86_setpcmrate(REG8 val)
 	SINT32	rate;
 
 	rate = pcm86rate8[val & 7];
-	pcm86->stepclock = (pccore.baseclock << 6);
-	pcm86->stepclock /= rate;
-	pcm86->stepclock *= (pccore.multiple << 3);
+	/* ANDROID-PCM86RATE: multiply before the division. The remainder was lost (445.8 -> 445), so the FIFO went out
+	   0.19% faster than the sound was made. The data piled up, and after some seconds samples were skipped
+	   all the time: the pitch rose by 0.19%. */
+	pcm86->stepclock = (UINT32)((((UINT64)pccore.baseclock << 6) * (pccore.multiple << 3)) / rate);
 	if (pcm86cfg.rate)
 	{
-		pcm86->div = (rate << (PCM86_DIVBIT - 3)) / pcm86cfg.rate;
-		pcm86->div2 = (pcm86cfg.rate << (PCM86_DIVBIT + 3)) / rate;
+		/* ANDROID-PCM86RATE: div is rounded up and div2 down. If the sound is made a little faster than the FIFO
+		   goes out, checkbuf follows it. If it is slower, samples are skipped. */
+		pcm86->div = (SINT32)((((UINT64)rate << (PCM86_DIVBIT - 3)) + pcm86cfg.rate - 1) / pcm86cfg.rate);
+		pcm86->div2 = (SINT32)(((UINT64)pcm86cfg.rate << (PCM86_DIVBIT + 3)) / rate);
 	}
 }
 

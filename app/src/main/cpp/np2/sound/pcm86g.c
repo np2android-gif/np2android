@@ -21,7 +21,7 @@
 		(p)->readpos += 2;												\
 	} while (0 /*CONSTCOND*/)
 
-#define	BYVOLUME(p, s)	((((s) >> 6) * (p)->volume) >> (PCM86_DIVBIT + 4))
+#define	BYVOLUME(p, s)	((((s) >> (PCM86_DIVBIT - 4)) * (p)->volume) >> 14)
 
 
 static void pcm86mono16(PCM86 pcm86, SINT32 *lpBuffer, UINT nCount)
