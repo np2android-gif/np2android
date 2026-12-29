@@ -249,6 +249,7 @@ static void FL(memrd)(FAST_ARGS);
 static void FL(memwr)(FAST_ARGS);
 static void FL(step)(FAST_ARGS);
 static void FL(step_export)(FAST_ARGS);
+static void FL(step_far)(FAST_ARGS);
 
 	/* ---- ループの出入り ---- */
 /* fl->eip の命令から続ける。直接読める範囲を調べ、無ければ exec_1step へ */
@@ -263,7 +264,7 @@ FL(locate)(FAST_ARGS)
 		winlen = ia32_codefetch.len_b;
 		fl->host = ia32_codefetch.host;
 	} else if (!fast_rom_locate(eip, &start, &winlen, &fl->host)) {
-		GO(step_export);
+		GO(step_far);
 	}
 #if FAST_AS == 16
 	if (start > 0xffff)
@@ -329,6 +330,24 @@ FL(step_export)(FAST_ARGS)
 	CPU_EIP = fl->eip;
 	FLAGS_EXPORT();
 	CPU_REMCLOCK = rem;
+	GO(step);
+}
+
+/* 命令を直接読めない所 (ページングが有効なときの ROM など)。1 命令ごとに調べ直すと元より遅くなるので、続けて進める */
+static void
+FL(step_far)(FAST_ARGS)
+{
+	int n;
+
+	CPU_EIP = fl->eip;
+	FLAGS_EXPORT();
+	CPU_REMCLOCK = rem;
+	for (n = 0; n < 15; n++) {
+		FAST_HOOK();
+		exec_1step();
+		if (CPU_REMCLOCK <= 0)
+			return;
+	}
 	GO(step);
 }
 

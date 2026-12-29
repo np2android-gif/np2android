@@ -93,7 +93,7 @@ FPU (SoftFloat 3e 版、CMake の NP2_FPU、/* ANDROID-FPU */)
   場所を表 (ia32_tlb_fast) に覚え、当たったときは関数を呼ばずに直接読み書きする (ia32/paging.h の tlb_hostptr)。
   TLB の大きさ・入れ替え・消し方と、CPU のクロックの数え方は変えていない。
     - 近道を使うのは 8・16・32 ビットの読み書きと、読んで書く命令。64・80 ビット (FPU) とページをまたぐものは元のまま。
-    - 場所を覚えるのは、物理アドレスが 0〜9FFFFh か、A20 がオンで拡張メモリの近道の上限
+    - 場所を覚えるのは、物理アドレスが 0〜9FFFFh か、A20 がオンのときの HMA (100000〜10FFFFh) と拡張メモリの近道の上限
       (CPU_EXTFASTLIMIT16・CPU_EXTFASTLIMIT) の下のページだけ。VRAM・EMS・ROM・PEGC・ウィンドウアクセラレータの窓は
       覚えない。
     - ページングが有効なときは、TLB の項目 1 つに表の項目 1 つが対応する。許可 (特権・書き込み・CR0.WP) とダーティは
@@ -128,5 +128,7 @@ FPU (SoftFloat 3e 版、CMake の NP2_FPU、/* ANDROID-FPU */)
     - MOV だけは、近道が無いとき (VRAM・ウィンドウアクセラレータなど) も、EIP などを書き戻して cpu_vmemory* を呼ぶ。
     - ROM (E8000〜FFFFF) の命令は、ページングが無効なときだけ直接読む (cpumem.c の memp_rom_hostptr)。バンクは I/O で
       切り替わるので、範囲は exec_1step のたびに調べ直す。
+    - 命令を直接読めない所 (ページングが有効なときの ROM など) では、続けて 16 命令を exec_1step で進めてから調べ直す
+      (1 命令ごとに調べると、専用のループが無いときより遅くなる)。
     - フラグは結果 (fr) と桁上がり (fc) の 2 つで持つ。表せない組 (ZF と SF が両方 1 など) のときは exec_1step で進む。
     - ENABLE_TRAP・IA32_INSTRUCTION_TRACE・DEBUG を定義したビルドでは使わない。

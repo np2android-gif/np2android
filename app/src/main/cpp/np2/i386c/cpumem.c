@@ -342,6 +342,8 @@ static MEMP_MMIO	memp_mmio[MEMP_MMIO_MAX];
 static UINT			memp_mmio_count;
 static UINT			memp_mmio_overflow;
 
+UINT8	memp_hmadirect = 1;		/* ANDROID-FAST: HMA (100000〜10FFFF) に窓がかかっていないとき 1 */
+
 void memp_update_extfastlimit(void) {
 
 	UINT32	limit16;
@@ -351,6 +353,7 @@ void memp_update_extfastlimit(void) {
 
 	limit16 = CPU_EXTLIMIT16;
 	limit4g = CPU_EXTLIMIT;
+	memp_hmadirect = !memp_mmio_overflow;
 	if (memp_mmio_overflow) {
 		/* 覚えきれなかったときは近道を使わない */
 		if (limit16 > USE_HIMEM) {
@@ -362,6 +365,9 @@ void memp_update_extfastlimit(void) {
 	}
 	for (i = 0; i < memp_mmio_count; i++) {
 		end = (UINT64)memp_mmio[i].address + memp_mmio[i].leng;
+		if ((end > 0x100000) && (memp_mmio[i].address < USE_HIMEM)) {
+			memp_hmadirect = 0;
+		}
 		if ((end > USE_HIMEM) && (memp_mmio[i].address < limit16)) {
 			limit16 = (memp_mmio[i].address > USE_HIMEM) ? memp_mmio[i].address : USE_HIMEM;
 		}
