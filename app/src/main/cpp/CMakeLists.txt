@@ -21,6 +21,7 @@ option(NP2_TLB_HOSTPTR "ANDROID-TLB: Read and write ordinary RAM directly withou
 option(NP2_TLB_VERIFY "ANDROID-TLB: Test build. Check every direct access against the original lookup (slow)" OFF)
 option(NP2_FASTLOOP "ANDROID-FAST: Run common instructions in a dedicated loop (IA-32 only, needs NP2_TLB_HOSTPTR)" ON)
 option(NP2_PGO "ANDROID-PGO: Optimize with the recorded profile in pgo/ (arm64-v8a, not Debug)" ON)
+option(NP2_PGO_FASTLOOP "ANDROID-PGO: Use the profile for fastloop.c too" ON)
 option(NP2_PGO_GENERATE "ANDROID-PGO: Test build. Record a profile (slow, see pgo/README.txt)" OFF)
 option(NP2_FPU "ANDROID-FPU: Use the SoftFloat 3e x87 FPU from NP2kai (IA-32 only)" OFF)
 
@@ -195,6 +196,13 @@ elseif(NP2_PGO AND EXISTS ${NP2_PROFDATA})
     message(STATUS "ANDROID-PGO: using ${NP2_PROFDATA}")
     # -pgso=false: 記録で動かなかった所を、大きさ優先 (遅いコード) にしない
     target_compile_options(main PRIVATE -fprofile-use=${NP2_PROFDATA} ${NP2_PGO_NAMES} "SHELL:-mllvm -pgso=false")
+    # fastloop.c (ANDROID-FAST) は、次の命令の関数へ表から進む所が多い。よく来る行き先と比べる命令が全部の所に
+    # 増えるだけなので、その最適化 (icp) は止める
+    if(NP2_IA32 AND NP2_PGO_FASTLOOP)
+        set_property(SOURCE ${NP2}/i386c/ia32/fastloop.c APPEND PROPERTY COMPILE_OPTIONS -mllvm -disable-icp)
+    elseif(NP2_IA32)
+        set_property(SOURCE ${NP2}/i386c/ia32/fastloop.c APPEND PROPERTY COMPILE_OPTIONS -fno-profile-use)
+    endif()
     set_property(SOURCE ${NP2_SOURCES} ${NP2_CPU_SOURCES} APPEND PROPERTY OBJECT_DEPENDS ${NP2_PROFDATA})
 endif()
 
