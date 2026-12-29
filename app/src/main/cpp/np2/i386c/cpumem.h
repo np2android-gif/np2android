@@ -65,6 +65,7 @@ void MEMCALL memp_write32(UINT32 address, UINT32 value);
 void MEMCALL memp_reads(UINT32 address, void *dat, UINT leng);
 void MEMCALL memp_writes(UINT32 address, const void *dat, UINT leng);
 #if defined(SUPPORT_CL_GD5430)
+extern UINT8 memp_hmadirect;											/* ANDROID-FAST */
 void MEMCALL memp_mmio_range_add(UINT32 address, UINT32 leng);		/* ANDROID-WAB */
 void MEMCALL memp_mmio_range_remove(UINT32 address, UINT32 leng);	/* ANDROID-WAB */
 #endif

@@ -797,7 +797,8 @@ do { \
 /*
  * ANDROID-TLB: 物理アドレスのページが、いつも同じ場所の普通の RAM なら、その場所を返す。
  * memp_read8・memp_write8 (cpumem.c) が関数の表やウィンドウアクセラレータの窓を通らずに読み書きする範囲と同じ。
- * 0xA0000〜0x10FFFF (VRAM・EMS・ROM など) は切り替わるので入れない。A20 がオフの間は、番地が変わるので使わない
+ * 0xA0000〜0xFFFFF (VRAM・EMS・ROM など) は切り替わるので入れない。A20 がオフの間は、番地が変わるので使わない。
+ * 0x100000〜0x10FFFF (HMA。DOS=HIGH で DOS の本体が入る) は、いつも mem にある
  */
 static UINT8 * MEMCALL
 tlb_ram_page(UINT32 paddr)
@@ -807,8 +808,13 @@ tlb_ram_page(UINT32 paddr)
 		return mem + paddr;		/* A20 がオフでも、番地は変わらない */
 	if (CPU_ADRSMASK != 0xffffffff)
 		return NULL;
-	if (paddr < USE_HIMEM)
-		return NULL;
+	if (paddr < USE_HIMEM) {
+#if defined(SUPPORT_CL_GD5430)
+		if (!memp_hmadirect)
+			return NULL;
+#endif
+		return (paddr >= 0x100000) ? (mem + paddr) : NULL;
+	}
 	if (paddr < 0x01000000)
 		return (paddr + CPU_PAGE_SIZE <= CPU_EXTFASTLIMIT16) ? (CPU_EXTMEMBASE + paddr) : NULL;
 	if ((paddr < CPU_EXTFASTLIMIT) && (CPU_PAGE_SIZE <= CPU_EXTFASTLIMIT - paddr))

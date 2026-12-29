@@ -227,7 +227,7 @@ tlb_hostptr(UINT32 laddr, int ucrw, UINT length)
 /* VRAM・ROM などは覚えられないので、呼ばない */
 #define	TLB_FAST_IDENTITY(laddr) \
 do { \
-	if (((laddr) < 0xa0000) || ((laddr) >= 0x110000)) \
+	if (((laddr) < 0xa0000) || ((laddr) >= 0x100000)) \
 		tlb_fast_identity(laddr); \
 } while (/*CONSTCOND*/ 0)
 #else
