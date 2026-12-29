@@ -1,7 +1,7 @@
 /*
  * ANDROID-FAST: 命令の本体。fastloop.mcr から、OS (オペランドの大きさ)、V (ラベルの名前)、SEG_D・SEG_S (DS・SS を
  * 使うアドレスのセグメント) を変えて 3 回読み込む。クロックの数は、instructions/ の同じ命令と同じ。
- * どの命令も、近道の場所を全部得てから (goto slow が無くなってから) レジスタ・メモリ・フラグを変える
+ * どの命令も、近道の場所を全部得てから (GOTO_SLOW が無くなってから) レジスタ・メモリ・フラグを変える
  */
 
 #if OS == 32
@@ -28,8 +28,8 @@
 #define	RG		((op >> 3) & 7)
 
 	/* ADD OR ADC SBB AND SUB XOR CMP。w = 結果を書くか、cm = r/m がメモリのときのクロック (書く側)、ci = AL・EAX と即値 */
-#define	ALUOPS(n, w, cm, ci, EA) \
-V(n##ebgb): \
+#define	ALUOPS(n, w, cm, ci) \
+OPBEG(n##ebgb) \
 	op = *p++; \
 	{ \
 		const UINT32 s = FR8(RG); \
@@ -43,7 +43,7 @@ V(n##ebgb): \
 			NEXT(2); \
 		} else { \
 			UINT8 *ptr; \
-			EA(op); \
+			CALCEA(op); \
 			if (w) { \
 				WRPTR(ptr, seg, ea, 1); \
 			} else { \
@@ -57,7 +57,8 @@ V(n##ebgb): \
 			NEXT(cm); \
 		} \
 	} \
-V(n##evgv): \
+OPEND \
+OPBEG(n##evgv) \
 	op = *p++; \
 	{ \
 		const UINT32 s = REGV(RG); \
@@ -71,7 +72,7 @@ V(n##evgv): \
 			NEXT(2); \
 		} else { \
 			UINT8 *ptr; \
-			EA(op); \
+			CALCEA(op); \
 			if (w) { \
 				WRPTR(ptr, seg, ea, OSLEN); \
 			} else { \
@@ -85,7 +86,8 @@ V(n##evgv): \
 			NEXT(cm); \
 		} \
 	} \
-V(n##gbeb): \
+OPEND \
+OPBEG(n##gbeb) \
 	op = *p++; \
 	{ \
 		UINT32 s, r, c; \
@@ -95,7 +97,7 @@ V(n##gbeb): \
 			s = FR8(RM); \
 		} else { \
 			const UINT8 *ptr; \
-			EA(op); \
+			CALCEA(op); \
 			RDPTR(ptr, seg, ea, 1); \
 			s = *ptr; \
 			clk = cm; \
@@ -106,7 +108,8 @@ V(n##gbeb): \
 		SETF8(r, c); \
 		NEXT(clk); \
 	} \
-V(n##gvev): \
+OPEND \
+OPBEG(n##gvev) \
 	op = *p++; \
 	{ \
 		UINT32 s, r, c; \
@@ -116,7 +119,7 @@ V(n##gvev): \
 			s = REGV(RM); \
 		} else { \
 			const UINT8 *ptr; \
-			EA(op); \
+			CALCEA(op); \
 			RDPTR(ptr, seg, ea, OSLEN); \
 			s = LOADV(ptr); \
 			clk = cm; \
@@ -127,7 +130,8 @@ V(n##gvev): \
 		SETFV(r, c); \
 		NEXT(clk); \
 	} \
-V(n##alib): \
+OPEND \
+OPBEG(n##alib) \
 	{ \
 		UINT32 r, c; \
 		const UINT32 d = CPU_AL; \
@@ -138,7 +142,8 @@ V(n##alib): \
 		SETF8(r, c); \
 		NEXT(ci); \
 	} \
-V(n##aiv): \
+OPEND \
+OPBEG(n##aiv) \
 	{ \
 		UINT32 r, c; \
 		const UINT32 d = REGV(0); \
@@ -149,18 +154,19 @@ V(n##aiv): \
 			REGV(0) = (UV)r; \
 		SETFV(r, c); \
 		NEXT(ci); \
-	}
-	ALUOPS(ADD, 1, 7, 2, CALCEA_HOT)
-	ALUOPS(OR, 1, 7, 3, CALCEA_CALL)
-	ALUOPS(ADC, 1, 7, 2, CALCEA_CALL)
-	ALUOPS(SBB, 1, 7, 2, CALCEA_CALL)
-	ALUOPS(AND, 1, 7, 3, CALCEA_CALL)
-	ALUOPS(SUB, 1, 7, 2, CALCEA_CALL)
-	ALUOPS(XOR, 1, 7, 3, CALCEA_CALL)
-	ALUOPS(CMP, 0, 5, 2, CALCEA_HOT)
+	} \
+OPEND
+	ALUOPS(ADD, 1, 7, 2)
+	ALUOPS(OR, 1, 7, 3)
+	ALUOPS(ADC, 1, 7, 2)
+	ALUOPS(SBB, 1, 7, 2)
+	ALUOPS(AND, 1, 7, 3)
+	ALUOPS(SUB, 1, 7, 2)
+	ALUOPS(XOR, 1, 7, 3)
+	ALUOPS(CMP, 0, 5, 2)
 #undef	ALUOPS
 
-V(inc):
+OPBEG(inc)
 	{
 		const UINT32 r = (UV)(REGV(RM) + 1);
 		REGV(RM) = (UV)r;
@@ -168,7 +174,8 @@ V(inc):
 		SETF_INCDEC(r == MSBV, (r & 15) == 0);
 		NEXT(2);
 	}
-V(dec):
+OPEND
+OPBEG(dec)
 	{
 		const UINT32 r = (UV)(REGV(RM) - 1);
 		REGV(RM) = (UV)r;
@@ -176,6 +183,7 @@ V(dec):
 		SETF_INCDEC(r == MSBV - 1, (r & 15) == 15);
 		NEXT(2);
 	}
+OPEND
 
 #define	PUSHV(val, clk) \
 do { \
@@ -187,21 +195,24 @@ do { \
 	SPREG = __sp; \
 	NEXT(clk); \
 } while (/*CONSTCOND*/ 0)
-V(push):
+OPBEG(push)
 	PUSHV(REGV(RM), 3);
-V(pushib):
+OPEND
+OPBEG(pushib)
 	{
 		const UINT32 v = IMM8S;
 		p++;
 		PUSHV(v, 3);
 	}
-V(pushiv):
+OPEND
+OPBEG(pushiv)
 	{
 		const UINT32 v = LOADV(p);
 		p += OSLEN;
 		PUSHV(v, 3);
 	}
-V(pop):
+OPEND
+OPBEG(pop)
 	{
 		const UINT8 *ptr;
 		UINT32 v;
@@ -211,6 +222,7 @@ V(pop):
 		REGV(RM) = (UV)v;
 		NEXT(5);
 	}
+OPEND
 
 	/* MUL・IMUL は ZF・SF・AF・PF を変えない */
 #define	SETF_MUL(ov)	fc = (fc & 8) | ((ov) ? 0x80000000 : 0)
@@ -227,12 +239,12 @@ do { \
 		(clk) = (cr); \
 	} else { \
 		const UINT8 *__ptr; \
-		CALCEA_CALL(op); \
+		CALCEA(op); \
 		RDPTR(__ptr, seg, ea, OSLEN); \
 		(s) = LOADV(__ptr); \
 		(clk) = (cm); \
 	}
-V(imulgvev):
+OPBEG2(imulgvev)
 	op = *p++;
 	{
 		UINT32 s, d;
@@ -241,7 +253,8 @@ V(imulgvev):
 		d = REGV(RG);
 		IMULV(d, s, clk);
 	}
-V(imulib):
+OPEND
+OPBEG(imulib)
 	op = *p++;
 	{
 		UINT32 s, d;
@@ -251,7 +264,8 @@ V(imulib):
 		p++;
 		IMULV(d, s, clk);
 	}
-V(imuliv):
+OPEND
+OPBEG(imuliv)
 	op = *p++;
 	{
 		UINT32 s, d;
@@ -261,8 +275,9 @@ V(imuliv):
 		p += OSLEN;
 		IMULV(d, s, clk);
 	}
+OPEND
 
-V(g1eb):
+OPBEG(g1eb)
 	op = *p++;
 	{
 		UINT32 d, s, r, c;
@@ -276,7 +291,7 @@ V(g1eb):
 			NEXT(2);
 		} else {
 			UINT8 *ptr;
-			CALCEA_CALL(op);
+			CALCEA(op);
 			s = *p++;
 			if (RG != 7) {
 				WRPTR(ptr, seg, ea, 1);
@@ -291,6 +306,7 @@ V(g1eb):
 			NEXT(7);
 		}
 	}
+OPEND
 #define	GRP1V(getimm, immlen) \
 	op = *p++; \
 	{ \
@@ -306,7 +322,7 @@ V(g1eb):
 			NEXT(2); \
 		} else { \
 			UINT8 *ptr; \
-			CALCEA_HOT(op); \
+			CALCEA(op); \
 			s = getimm; \
 			p += immlen; \
 			if (RG != 7) { \
@@ -322,13 +338,15 @@ V(g1eb):
 			NEXT(7); \
 		} \
 	}
-V(g1eviv):
+OPBEG(g1eviv)
 	GRP1V(LOADV(p), OSLEN)
-V(g1evib):
+OPEND
+OPBEG(g1evib)
 	GRP1V((UV)IMM8S, 1)
+OPEND
 #undef	GRP1V
 
-V(testeb):
+OPBEG(testeb)
 	op = *p++;
 	{
 		UINT32 r;
@@ -338,14 +356,15 @@ V(testeb):
 			NEXT(2);
 		} else {
 			const UINT8 *ptr;
-			CALCEA_CALL(op);
+			CALCEA(op);
 			RDPTR(ptr, seg, ea, 1);
 			r = *ptr & FR8(RG);
 			SETF8(r, 0);
 			NEXT(7);
 		}
 	}
-V(testev):
+OPEND
+OPBEG(testev)
 	op = *p++;
 	{
 		UINT32 r;
@@ -355,28 +374,31 @@ V(testev):
 			NEXT(2);
 		} else {
 			const UINT8 *ptr;
-			CALCEA_HOT(op);
+			CALCEA(op);
 			RDPTR(ptr, seg, ea, OSLEN);
 			r = LOADV(ptr) & REGV(RG);
 			SETFV(r, 0);
 			NEXT(7);
 		}
 	}
-V(testalib):
+OPEND
+OPBEG(testalib)
 	{
 		const UINT32 r = CPU_AL & *p++;
 		SETF8(r, 0);
 		NEXT(3);
 	}
-V(testaiv):
+OPEND
+OPBEG(testaiv)
 	{
 		const UINT32 r = REGV(0) & LOADV(p);
 		p += OSLEN;
 		SETFV(r, 0);
 		NEXT(3);
 	}
+OPEND
 
-V(xchgeb):
+OPBEG(xchgeb)
 	op = *p++;
 	{
 		const UINT8 s = FR8(RG);
@@ -386,14 +408,15 @@ V(xchgeb):
 			NEXT(3);
 		} else {
 			UINT8 *ptr;
-			CALCEA_CALL(op);
+			CALCEA(op);
 			WRPTR(ptr, seg, ea, 1);
 			FR8(RG) = *ptr;
 			*ptr = s;
 			NEXT(5);
 		}
 	}
-V(xchgev):
+OPEND
+OPBEG(xchgev)
 	op = *p++;
 	{
 		const UV s = REGV(RG);
@@ -403,98 +426,107 @@ V(xchgev):
 			NEXT(3);
 		} else {
 			UINT8 *ptr;
-			CALCEA_CALL(op);
+			CALCEA(op);
 			WRPTR(ptr, seg, ea, OSLEN);
 			REGV(RG) = (UV)LOADV(ptr);
 			STOREV(ptr, s);
 			NEXT(5);
 		}
 	}
-V(xchga):
+OPEND
+OPBEG(xchga)
 	{
 		const UV s = REGV(0);
 		REGV(0) = REGV(RM);
 		REGV(RM) = s;
 		NEXT(3);
 	}
+OPEND
 
-V(movebgb):
+OPBEG(movebgb)
 	op = *p++;
 	if (op >= 0xc0) {
 		FR8(RM) = FR8(RG);
 		NEXT(2);
 	} else {
 		UINT8 *ptr;
-		CALCEA_HOT(op);
+		CALCEA(op);
 		WRPTR_MOV(ptr, seg, ea, 1, FR8(RG), 3);
 		*ptr = FR8(RG);
 		NEXT(3);
 	}
-V(movevgv):
+OPEND
+OPBEG(movevgv)
 	op = *p++;
 	if (op >= 0xc0) {
 		REGV(RM) = REGV(RG);
 		NEXT(2);
 	} else {
 		UINT8 *ptr;
-		CALCEA_HOT(op);
+		CALCEA(op);
 		WRPTR_MOV(ptr, seg, ea, OSLEN, REGV(RG), 3);
 		STOREV(ptr, REGV(RG));
 		NEXT(3);
 	}
-V(movgbeb):
+OPEND
+OPBEG(movgbeb)
 	op = *p++;
 	if (op >= 0xc0) {
 		FR8(RG) = FR8(RM);
 		NEXT(2);
 	} else {
 		const UINT8 *ptr;
-		CALCEA_HOT(op);
+		CALCEA(op);
 		RDPTR_MOV(ptr, seg, ea, 1, RG, 5);
 		FR8(RG) = *ptr;
 		NEXT(5);
 	}
-V(movgvev):
+OPEND
+OPBEG(movgvev)
 	op = *p++;
 	if (op >= 0xc0) {
 		REGV(RG) = REGV(RM);
 		NEXT(2);
 	} else {
 		const UINT8 *ptr;
-		CALCEA_HOT(op);
+		CALCEA(op);
 		RDPTR_MOV(ptr, seg, ea, OSLEN, RG, 5);
 		REGV(RG) = (UV)LOADV(ptr);
 		NEXT(5);
 	}
-V(lea):
+OPEND
+OPBEG(lea)
 	op = *p++;
 	if (UNLIKELY(op >= 0xc0))
-		goto slow;
-	CALCEA_HOT(op);
+		GOTO_SLOW;
+	CALCEA(op);
 	(void)seg;
 	REGV(RG) = (UV)ea;
 	NEXT(2);
-V(cbw):
+OPEND
+OPBEG(cbw)
 #if OS == 32
 	CPU_EAX = (UINT32)(SINT32)(SINT16)CPU_AX;
 #else
 	CPU_AX = (UINT16)(SINT16)(SINT8)CPU_AL;
 #endif
 	NEXT(2);
-V(cwd):
+OPEND
+OPBEG(cwd)
 #if OS == 32
 	CPU_EDX = (UINT32)((SINT32)CPU_EAX >> 31);
 #else
 	CPU_DX = (UINT16)((SINT16)CPU_AX >> 15);
 #endif
 	NEXT(2);
+OPEND
 
 #if FAST_AS == 32
 #define	MOFFS()		ea = LOADINTELDWORD(p); p += 4
 #else
 #define	MOFFS()		ea = LOADINTELWORD(p); p += 2
 #endif
-V(movalob):
+OPBEG(movalob)
 	{
 		const UINT8 *ptr;
 		MOFFS();
@@ -503,7 +535,8 @@ V(movalob):
 		CPU_AL = *ptr;
 		NEXT(5);
 	}
-V(movaov):
+OPEND
+OPBEG(movaov)
 	{
 		const UINT8 *ptr;
 		MOFFS();
@@ -512,7 +545,8 @@ V(movaov):
 		REGV(0) = (UV)LOADV(ptr);
 		NEXT(5);
 	}
-V(movobal):
+OPEND
+OPBEG(movobal)
 	{
 		UINT8 *ptr;
 		MOFFS();
@@ -521,7 +555,8 @@ V(movobal):
 		*ptr = CPU_AL;
 		NEXT(3);
 	}
-V(movova):
+OPEND
+OPBEG(movova)
 	{
 		UINT8 *ptr;
 		MOFFS();
@@ -530,11 +565,12 @@ V(movova):
 		STOREV(ptr, REGV(0));
 		NEXT(3);
 	}
+OPEND
 #undef	MOFFS
 
 	/* 文字列の命令 (繰り返しなし) */
 #define	STRDIR(n)	((CPU_FLAGH & (D_FLAG >> 8)) ? (0 - (UINT32)(n)) : (UINT32)(n))
-V(movsb):
+OPBEG(movsb)
 	{
 		const UINT8 *sp;
 		UINT8 *dp;
@@ -545,7 +581,8 @@ V(movsb):
 		DIREG += STRDIR(1);
 		NEXT(5);
 	}
-V(movsv):
+OPEND
+OPBEG(movsv)
 	{
 		const UINT8 *sp;
 		UINT8 *dp;
@@ -558,7 +595,8 @@ V(movsv):
 		DIREG += STRDIR(OSLEN);
 		NEXT(5);
 	}
-V(stosb):
+OPEND
+OPBEG(stosb)
 	{
 		UINT8 *dp;
 		WRPTR(dp, CPU_ES_INDEX, DIREG, 1);
@@ -566,7 +604,8 @@ V(stosb):
 		DIREG += STRDIR(1);
 		NEXT(3);
 	}
-V(stosv):
+OPEND
+OPBEG(stosv)
 	{
 		UINT8 *dp;
 		WRPTR(dp, CPU_ES_INDEX, DIREG, OSLEN);
@@ -574,7 +613,8 @@ V(stosv):
 		DIREG += STRDIR(OSLEN);
 		NEXT(3);
 	}
-V(lodsb):
+OPEND
+OPBEG(lodsb)
 	{
 		const UINT8 *sp;
 		RDPTR(sp, SEG_D, SIREG, 1);
@@ -582,7 +622,8 @@ V(lodsb):
 		SIREG += STRDIR(1);
 		NEXT(5);
 	}
-V(lodsv):
+OPEND
+OPBEG(lodsv)
 	{
 		const UINT8 *sp;
 		RDPTR(sp, SEG_D, SIREG, OSLEN);
@@ -590,29 +631,33 @@ V(lodsv):
 		SIREG += STRDIR(OSLEN);
 		NEXT(5);
 	}
+OPEND
 #undef	STRDIR
 
-V(movib):
+OPBEG(movib)
 	FR8(RM) = *p++;
 	NEXT(2);
-V(moviv):
+OPEND
+OPBEG(moviv)
 	REGV(RM) = (UV)LOADV(p);
 	p += OSLEN;
 	NEXT(2);
-V(movebib):
+OPEND
+OPBEG(movebib)
 	op = *p++;
 	if (op >= 0xc0) {
 		FR8(RM) = *p++;
 		NEXT(2);
 	} else {
 		UINT8 *ptr;
-		CALCEA_CALL(op);
+		CALCEA(op);
 		op = *p++;
 		WRPTR_MOV(ptr, seg, ea, 1, op, 7);
 		*ptr = (UINT8)op;
 		NEXT(7);
 	}
-V(moveviv):
+OPEND
+OPBEG(moveviv)
 	op = *p++;
 	if (op >= 0xc0) {
 		REGV(RM) = (UV)LOADV(p);
@@ -621,13 +666,14 @@ V(moveviv):
 	} else {
 		UINT8 *ptr;
 		UINT32 v;
-		CALCEA_HOT(op);
+		CALCEA(op);
 		v = LOADV(p);
 		p += OSLEN;
 		WRPTR_MOV(ptr, seg, ea, OSLEN, v, 7);
 		STOREV(ptr, v);
 		NEXT(7);
 	}
+OPEND
 
 	/*
 	 * グループ 2 (シフト)。RCL・RCR と、8・16 ビットのローテートは exec_1step に任せる。
@@ -706,7 +752,7 @@ do { \
 #define	GRP2V(getcnt, one, cr, cm) \
 	op = *p++; \
 	if ((RG & 6) == 2 || (OS == 16 && RG < 2)) \
-		goto slow; \
+		GOTO_SLOW; \
 	if (op >= 0xc0) { \
 		UINT32 r; \
 		const UINT32 d = REGV(RM); \
@@ -719,7 +765,7 @@ do { \
 	} else { \
 		UINT8 *ptr; \
 		UINT32 cnt; \
-		CALCEA_CALL(op); \
+		CALCEA(op); \
 		cnt = (getcnt) & 0x1f; \
 		WRPTR(ptr, seg, ea, OSLEN); \
 		if ((one) || cnt != 0) { \
@@ -733,7 +779,7 @@ do { \
 #define	GRP2B(getcnt, one, cr, cm) \
 	op = *p++; \
 	if (RG < 4) \
-		goto slow; \
+		GOTO_SLOW; \
 	if (op >= 0xc0) { \
 		UINT32 r; \
 		const UINT32 d = FR8(RM); \
@@ -746,7 +792,7 @@ do { \
 	} else { \
 		UINT8 *ptr; \
 		UINT32 cnt; \
-		CALCEA_CALL(op); \
+		CALCEA(op); \
 		cnt = (getcnt) & 0x1f; \
 		WRPTR(ptr, seg, ea, 1); \
 		if ((one) || cnt != 0) { \
@@ -757,18 +803,24 @@ do { \
 		} \
 		NEXT((cm) + ((one) ? 0 : cnt)); \
 	}
-V(g2evib):
+OPBEG(g2evib)
 	GRP2V(*p++, 0, 5, 8)
-V(g2ev1):
+OPEND
+OPBEG(g2ev1)
 	GRP2V(1, 1, 2, 7)
-V(g2evcl):
+OPEND
+OPBEG(g2evcl)
 	GRP2V(CPU_CL, 0, 5, 8)
-V(g2ebib):
+OPEND
+OPBEG(g2ebib)
 	GRP2B(*p++, 0, 5, 8)
-V(g2eb1):
+OPEND
+OPBEG(g2eb1)
 	GRP2B(1, 1, 2, 7)
-V(g2ebcl):
+OPEND
+OPBEG(g2ebcl)
 	GRP2B(CPU_CL, 0, 5, 8)
+OPEND
 #undef	GRP2V
 #undef	GRP2B
 #undef	SHIFTV
@@ -788,7 +840,7 @@ V(g2ebcl):
 			cnt = (getcnt) & 0x1f; \
 			d = CPU_REGS_DWORD(RM); \
 		} else { \
-			CALCEA_CALL(op); \
+			CALCEA(op); \
 			cnt = (getcnt) & 0x1f; \
 			WRPTR(ptr, seg, ea, 4); \
 			d = LOADINTELDWORD(ptr); \
@@ -815,20 +867,24 @@ V(g2ebcl):
 		NEXT((ptr != NULL) ? 7 : 3); \
 	}
 #else
-#define	SHXD(getcnt, left)	goto slow;
+#define	SHXD(getcnt, left)	GOTO_SLOW;
 #endif
-V(shldib):
+OPBEG2(shldib)
 	SHXD(*p++, 1)
-V(shldcl):
+OPEND
+OPBEG2(shldcl)
 	SHXD(CPU_CL, 1)
-V(shrdib):
+OPEND
+OPBEG2(shrdib)
 	SHXD(*p++, 0)
-V(shrdcl):
+OPEND
+OPBEG2(shrdcl)
 	SHXD(CPU_CL, 0)
+OPEND
 #undef	SHXD
 	/* CF だけを変え、OF は変えない */
 #define	SETCF(c)	if (F_CF != (c)) fc ^= 0xc0000000
-V(btevgv):
+OPBEG2(btevgv)
 	op = *p++;
 	{
 		UINT32 c;
@@ -841,7 +897,7 @@ V(btevgv):
 		else {
 			const UINT8 *ptr;
 			const UINT32 s = REGV(RG);
-			CALCEA_CALL(op);
+			CALCEA(op);
 			ea += 4 * (UINT32)((SINT32)s >> 5);
 			RDPTR(ptr, seg, ea, 4);
 			c = (LOADINTELDWORD(ptr) >> (s & 31)) & 1;
@@ -849,13 +905,14 @@ V(btevgv):
 			NEXT(7);
 		}
 #else
-		goto slow;
+		GOTO_SLOW;
 #endif
 	}
-V(g8):	/* BT Ev,Ib だけ */
+OPEND
+OPBEG2(g8)	/* BT Ev,Ib だけ */
 	op = *p++;
 	if (RG != 4)
-		goto slow;
+		GOTO_SLOW;
 	{
 		UINT32 c;
 		if (op >= 0xc0) {
@@ -864,25 +921,27 @@ V(g8):	/* BT Ev,Ib だけ */
 			NEXT(2);
 		} else {
 			const UINT8 *ptr;
-			CALCEA_CALL(op);
+			CALCEA(op);
 			RDPTR(ptr, seg, ea, OSLEN);
 			c = (LOADV(ptr) >> (*p++ & (OS - 1))) & 1;
 			SETCF(c);
 			NEXT(6);
 		}
 	}
+OPEND
 #undef	SETCF
-V(pushf):
+OPBEG(pushf)
 #if OS == 32
 	if (CPU_STAT_VM86)
-		goto slow;
+		GOTO_SLOW;
 	FLAGS_EXPORT();
 	PUSHV(((REAL_EFLAGREG & ~(RF_FLAG|VM_FLAG)) & ALL_EFLAG) | 2, 3);
 #else
-	goto slow;
+	GOTO_SLOW;
 #endif
+OPEND
 
-V(g3eb):	/* TEST Eb,Ib・NOT・NEG。ほかは exec_1step に任せる */
+OPBEG(g3eb)	/* TEST Eb,Ib・NOT・NEG。ほかは exec_1step に任せる */
 	op = *p++;
 	{
 		UINT8 *ptr;
@@ -895,7 +954,7 @@ V(g3eb):	/* TEST Eb,Ib・NOT・NEG。ほかは exec_1step に任せる */
 				SETF8(r, 0);
 				NEXT(2);
 			} else {
-				CALCEA_CALL(op);
+				CALCEA(op);
 				RDPTR(ptr, seg, ea, 1);
 				r = *ptr & *p++;
 				SETF8(r, 0);
@@ -906,7 +965,7 @@ V(g3eb):	/* TEST Eb,Ib・NOT・NEG。ほかは exec_1step に任せる */
 				FR8(RM) = (UINT8)~FR8(RM);
 				NEXT(2);
 			} else {
-				CALCEA_CALL(op);
+				CALCEA(op);
 				WRPTR(ptr, seg, ea, 1);
 				*ptr = (UINT8)~*ptr;
 				NEXT(5);
@@ -919,7 +978,7 @@ V(g3eb):	/* TEST Eb,Ib・NOT・NEG。ほかは exec_1step に任せる */
 				SETF8(r, c);
 				NEXT(2);
 			} else {
-				CALCEA_CALL(op);
+				CALCEA(op);
 				WRPTR(ptr, seg, ea, 1);
 				d = *ptr;
 				DO_SUB(r, c, 0U, d);
@@ -928,10 +987,11 @@ V(g3eb):	/* TEST Eb,Ib・NOT・NEG。ほかは exec_1step に任せる */
 				NEXT(7);
 			}
 		default:
-			goto slow;
+			GOTO_SLOW;
 		}
 	}
-V(g3ev):	/* TEST Ev,Iv・NOT・NEG・MUL・IMUL。DIV・IDIV は例外があるので exec_1step に任せる */
+OPEND
+OPBEG(g3ev)	/* TEST Ev,Iv・NOT・NEG・MUL・IMUL。DIV・IDIV は例外があるので exec_1step に任せる */
 	op = *p++;
 	{
 		UINT8 *ptr;
@@ -946,7 +1006,7 @@ V(g3ev):	/* TEST Ev,Iv・NOT・NEG・MUL・IMUL。DIV・IDIV は例外がある�
 				SETFV(r, 0);
 				NEXT(2);
 			} else {
-				CALCEA_CALL(op);
+				CALCEA(op);
 				RDPTR(ptr, seg, ea, OSLEN);
 				r = LOADV(ptr) & LOADV(p);
 				p += OSLEN;
@@ -958,7 +1018,7 @@ V(g3ev):	/* TEST Ev,Iv・NOT・NEG・MUL・IMUL。DIV・IDIV は例外がある�
 				REGV(RM) = (UV)~REGV(RM);
 				NEXT(2);
 			} else {
-				CALCEA_CALL(op);
+				CALCEA(op);
 				WRPTR(ptr, seg, ea, OSLEN);
 				d = ~LOADV(ptr);
 				STOREV(ptr, d);
@@ -972,7 +1032,7 @@ V(g3ev):	/* TEST Ev,Iv・NOT・NEG・MUL・IMUL。DIV・IDIV は例外がある�
 				SETFV(r, c);
 				NEXT(2);
 			} else {
-				CALCEA_CALL(op);
+				CALCEA(op);
 				WRPTR(ptr, seg, ea, OSLEN);
 				d = LOADV(ptr);
 				DO_SUB(r, c, 0U, d);
@@ -999,10 +1059,11 @@ V(g3ev):	/* TEST Ev,Iv・NOT・NEG・MUL・IMUL。DIV・IDIV は例外がある�
 			}
 			NEXT(clk);
 		default:
-			goto slow;
+			GOTO_SLOW;
 		}
 	}
-V(g4):
+OPEND
+OPBEG(g4)
 	op = *p++;
 	if (RG < 2) {
 		UINT8 *ptr;
@@ -1012,7 +1073,7 @@ V(g4):
 			ptr = &FR8(RM);
 			clk = 2;
 		} else {
-			CALCEA_CALL(op);
+			CALCEA(op);
 			WRPTR(ptr, seg, ea, 1);
 			clk = 5;
 		}
@@ -1027,8 +1088,9 @@ V(g4):
 		fr = (UINT32)(SINT32)(SINT8)r;
 		NEXT(clk);
 	}
-	goto slow;
-V(g5):
+	GOTO_SLOW;
+OPEND
+OPBEG(g5)
 	op = *p++;
 	{
 		UINT8 *ptr;
@@ -1042,7 +1104,7 @@ V(g5):
 				ptr = (UINT8 *)&REGV(RM);
 				clk = 2;
 			} else {
-				CALCEA_HOT(op);
+				CALCEA(op);
 				WRPTR(ptr, seg, ea, OSLEN);
 				r = LOADV(ptr);
 				clk = 5;
@@ -1078,15 +1140,23 @@ V(g5):
 			LOADRMV(r, clk, 2, 5);
 			PUSHV(r, clk);
 		default:
-			goto slow;
+			GOTO_SLOW;
 		}
 	}
+OPEND
 
-V(esc0f):
+OPBEG2(undef2)
+	GOTO_SLOW;
+OPEND
+OPBEG(undef)	/* ここに無い命令 */
+	GOTO_SLOW;
+OPEND
+OPBEG(esc0f)
 	op = *p++;
-	goto *OP2TBL[op];
+	GOTO_TBL(OP2TBL);
+OPEND
 #define	SETCC(n, cond) \
-V(set##n): \
+OPBEG2(set##n) \
 	{ \
 		const UINT8 v = (cond) ? 1 : 0; \
 		op = *p++; \
@@ -1095,27 +1165,29 @@ V(set##n): \
 			NEXT(2); \
 		} else { \
 			UINT8 *ptr; \
-			CALCEA_CALL(op); \
+			CALCEA(op); \
 			WRPTR(ptr, seg, ea, 1); \
 			*ptr = v; \
 			NEXT(3); \
 		} \
-	}
+	} \
+OPEND
 	COND_CASES(SETCC)
 #undef	SETCC
 #define	MOVX(n, len, regsrc, memsrc) \
-V(n): \
+OPBEG2(n) \
 	op = *p++; \
 	if (op >= 0xc0) { \
 		REGV(RG) = (UV)regsrc; \
 		NEXT(2); \
 	} else { \
 		const UINT8 *ptr; \
-		CALCEA_HOT(op); \
+		CALCEA(op); \
 		RDPTR(ptr, seg, ea, len); \
 		REGV(RG) = (UV)memsrc; \
 		NEXT(5); \
-	}
+	} \
+OPEND
 	MOVX(movzxb, 1, FR8(RM), *ptr)
 	MOVX(movzxw, 2, CPU_REGS_WORD(RM), LOADINTELWORD(ptr))
 	MOVX(movsxb, 1, (SINT32)(SINT8)FR8(RM), (SINT32)(SINT8)*ptr)

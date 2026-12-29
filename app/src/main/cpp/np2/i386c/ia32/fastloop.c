@@ -1,5 +1,5 @@
 /*
- * ANDROID-FAST: よく使う命令だけを、1 つの関数の中で続けて実行するループ (IA32_FASTLOOP)
+ * ANDROID-FAST: よく使う命令だけを、exec_1step に戻らずに続けて実行するループ (IA32_FASTLOOP)
  *
  * exec_1step は 1 命令ごとに、命令の関数・アドレスの計算・メモリの読み書きの関数を順に呼び、EIP・クロック・フラグを毎回
  * メモリに書く。ここでは EIP・クロック・フラグを変数に置いたまま、次の命令へ直接進む。
@@ -17,6 +17,7 @@
  */
 
 #include "compiler.h"
+#include <stdint.h>
 #include "cpu.h"
 #include "ia32.mcr"
 #include "inst_table.h"
@@ -123,6 +124,8 @@ fast_ptr(const UINT8 *tags, UINT32 laddr, UINT len, int ucrw)
 	if (UNLIKELY(*(const UINT32 *)ep != ((laddr + len - 1) & ~(UINT32)CPU_PAGE_MASK)))
 		return NULL;
 	ptr = ia32_tlb_fast[0][(laddr >> TLB_ENTRY_SHIFT) & TLB_ENTRY_MASK].host + (laddr & CPU_PAGE_MASK);
+	if (ptr == NULL)
+		__builtin_unreachable();	/* tag が合うなら、場所はある。呼ぶ側の NULL の確認を省かせる */
 #if defined(IA32_TLB_HOSTPTR_VERIFY)
 	tlb_verify_hostptr(laddr, ucrw | CPU_UCRW_USER, ptr);
 #endif
@@ -199,25 +202,49 @@ fast_rep_one(UINT32 op, BOOL opsize)
 	(*insttable_1byte[CPU_INST_OP32][op])();
 }
 
+/*
+ * 命令の関数の引数。どの関数も同じ形なので、レジスタに載ったまま次の命令へ渡る (arm64 では 8 つともレジスタ)。
+ * p = 次に読む所、rem = 残りのクロック、fr・fc = フラグ、pend = これ以上なら edge、fl = 下の struct、
+ * tagr = 近道の表の tag、op = 今の 1 バイト目 (0F の後なら 2 バイト目)
+ */
+struct fast_ctx;
+#define	FAST_ARGS	const UINT8 *p, SINT32 rem, UINT32 fr, UINT32 fc, const UINT8 *pend, struct fast_ctx *fl, \
+			const UINT8 *tagr, UINT32 op
+#define	FAST_PASS	p, rem, fr, fc, pend, fl, tagr, op
+#define	TAGR		tagr
+#define	TAGW		(tagr + 2 * sizeof(UINT32))	/* tag[2 | user] */
+#define	MUSTTAIL	__attribute__((musttail))
+typedef void (*FASTOP)(FAST_ARGS);
+
+struct fast_ctx {
+	FASTOP optbl[256];
+	const UINT8 *cur;		/* 今の命令の先頭 (前置きも含む) */
+	const UINT8 *host;		/* 命令を直接読める範囲の先頭 */
+	UINT32 start, winlen;		/* その EIP と長さ */
+	UINT32 eipadj;
+	UINT32 eip;
+	UINT32 ovr;			/* セグメントの前置き */
+	UINT32 mreg, msize, ea, seg;	/* memrd・memwr に渡す */
+	BOOL real;
+	FASTOP optbl_o[256], optbl_s[256];
+	FASTOP op2tbl[256], op2tbl_o[256], op2tbl_s[256];
+};
+
 #if defined(__clang__)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Winitializer-overrides"	/* 表は「全部 slow」の上に書き足す */
 #endif
 
 #define	FAST_NAME	fast_run32
-#define	FAST_EA		fast_ea32
 #define	FAST_AS		32
 #include "fastloop.mcr"
 #undef	FAST_NAME
-#undef	FAST_EA
 #undef	FAST_AS
 
 #define	FAST_NAME	fast_run16
-#define	FAST_EA		fast_ea16
 #define	FAST_AS		16
 #include "fastloop.mcr"
 #undef	FAST_NAME
-#undef	FAST_EA
 #undef	FAST_AS
 
 #if defined(__clang__)
