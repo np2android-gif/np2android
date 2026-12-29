@@ -19,6 +19,7 @@ set(PORT ${CMAKE_CURRENT_SOURCE_DIR}/port)
 option(NP2_IA32 "Use IA-32 CPU core" OFF)
 option(NP2_TLB_HOSTPTR "ANDROID-TLB: Read and write ordinary RAM directly without going through the TLB functions (IA-32 only)" ON)
 option(NP2_TLB_VERIFY "ANDROID-TLB: Test build. Check every direct access against the original lookup (slow)" OFF)
+option(NP2_FASTLOOP "ANDROID-FAST: Run common instructions in a dedicated loop (IA-32 only, needs NP2_TLB_HOSTPTR)" ON)
 option(NP2_FPU "ANDROID-FPU: Use the SoftFloat 3e x87 FPU from NP2kai (IA-32 only)" OFF)
 
 file(GLOB NP2_SOURCES CONFIGURE_DEPENDS
@@ -97,6 +98,10 @@ if(NP2_IA32)
             list(APPEND NP2_CPU_DEFINES IA32_TLB_HOSTPTR_VERIFY)
         endif()
     endif()
+    # ANDROID-FAST: よく使う命令の専用のループ (ia32/fastloop.c)。OFF にすると全部 exec_1step で実行する
+    if(NOT NP2_FASTLOOP)
+        list(APPEND NP2_CPU_DEFINES IA32_NO_FASTLOOP)
+    endif()
     # ANDROID-FPU: NP2_FPU=ON で NP2kai の SoftFloat 3e 版 FPU を入れる (486DX を名乗る)。
     # OFF なら今までどおり fpdummy.c だけ (486SX)。D8h〜DFh は起動時に fpu_initialize が差し替える
     if(NP2_FPU)
@@ -128,6 +133,11 @@ set_source_files_properties(${NP2_KAICD_SOURCES} PROPERTIES COMPILE_DEFINITIONS 
 # 使うので C11 でビルドする (下の -std=gnu99 より後に付くので、こちらが効く)
 set_source_files_properties(${NP2}/generic/hostdrvnt.c ${NP2}/generic/hostdrvwincompat.c
     PROPERTIES COMPILE_OPTIONS -std=gnu11)
+
+# ANDROID-FAST: 命令ごとの関数が多く、-O3 では大きくなるだけなので -O2 にする (下の -O3 より後に付く)
+if(NP2_IA32)
+    set_source_files_properties(${NP2}/i386c/ia32/fastloop.c PROPERTIES COMPILE_OPTIONS "$<$<NOT:$<CONFIG:Debug>>:-O2>")
+endif()
 
 target_include_directories(main PRIVATE
     ${PORT}

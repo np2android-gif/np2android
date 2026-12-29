@@ -2,13 +2,15 @@
  * ANDROID-FAST: よく使う命令だけを、exec_1step に戻らずに続けて実行するループ (IA32_FASTLOOP)
  *
  * exec_1step は 1 命令ごとに、命令の関数・アドレスの計算・メモリの読み書きの関数を順に呼び、EIP・クロック・フラグを毎回
- * メモリに書く。ここでは EIP・クロック・フラグを変数に置いたまま、次の命令へ直接進む。
+ * メモリに書く。ここでは命令 1 つを関数 1 つにし、EIP・クロック・フラグを
+ * 引数 (レジスタ) に載せたまま、次の命令の関数へ直接進む (musttail)。
  *
  * 決まり:
  *  - 結果 (レジスタ、フラグ、メモリ、クロックの数、割り込みを受ける場所) は exec_1step と同じ。
  *  - 途中でやめることは無い。近道 (paging.h の tlb_hostptr と同じ表) でメモリに届かない、例外になりうる、ここに無い
  *    命令、などのときは、何も変えないうちに命令の先頭に戻り (slow)、その 1 命令を exec_1step に任せる。
- *    例外・I/O・VRAM・TLB の入れ替え・モードの変更は、すべて exec_1step の側だけで起きる。
+ *    例外・I/O・VRAM・TLB の入れ替え・モードの変更は exec_1step の側で起きる (MOV と REP の途中の 1 回だけは、状態を
+ *    書き戻してから cpu_vmemory* などを呼ぶので、ここからも起きる)。
  *  - 入るのは、オペランド・アドレス・スタックの大きさがそろった 32 ビットのコード (保護モード) と 16 ビットのコード。
  *
  * フラグの持ち方: fr = 結果 (32 ビットに符号拡張)、fc = 桁上がり (bit31 = 最上位から出た桁、bit30 = その 1 つ下、
@@ -208,16 +210,27 @@ fast_rep_one(UINT32 op, BOOL opsize)
  * tagr = 近道の表の tag、op = 今の 1 バイト目 (0F の後なら 2 バイト目)
  */
 struct fast_ctx;
+#if defined(__aarch64__)
 #define	FAST_ARGS	const UINT8 *p, SINT32 rem, UINT32 fr, UINT32 fc, const UINT8 *pend, struct fast_ctx *fl, \
 			const UINT8 *tagr, UINT32 op
 #define	FAST_PASS	p, rem, fr, fc, pend, fl, tagr, op
+#define	FAST_LOCALS
+#define	FAST_START	, NULL, 0
 #define	TAGR		tagr
-#define	TAGW		(tagr + 2 * sizeof(UINT32))	/* tag[2 | user] */
+#else	/* x86_64 はレジスタで渡せるのが 6 つなので、tagr と op は使うときに読む */
+#define	FAST_ARGS	const UINT8 *p, SINT32 rem, UINT32 fr, UINT32 fc, const UINT8 *pend, struct fast_ctx *fl
+#define	FAST_PASS	p, rem, fr, fc, pend, fl
+#define	FAST_LOCALS	UINT32 op = p[-1]; (void)op;
+#define	FAST_START
+#define	TAGR		(fl->tagr)
+#endif
+#define	TAGW		(TAGR + 2 * sizeof(UINT32))	/* tag[2 | user] */
 #define	MUSTTAIL	__attribute__((musttail))
 typedef void (*FASTOP)(FAST_ARGS);
 
 struct fast_ctx {
 	FASTOP optbl[256];
+	const UINT8 *tagr;
 	const UINT8 *cur;		/* 今の命令の先頭 (前置きも含む) */
 	const UINT8 *host;		/* 命令を直接読める範囲の先頭 */
 	UINT32 start, winlen;		/* その EIP と長さ */

@@ -1152,7 +1152,6 @@ OPBEG(undef)	/* ここに無い命令 */
 	GOTO_SLOW;
 OPEND
 OPBEG(esc0f)
-	op = *p++;
 	GOTO_TBL(OP2TBL);
 OPEND
 #define	SETCC(n, cond) \

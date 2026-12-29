@@ -18,12 +18,17 @@ name(FAST_ARGS) \
 { \
 	const UINT8 * const p0 = p - (skip); \
 	UINT32 ea, seg; \
+	FAST_LOCALS \
 	(void)p0; (void)ea; (void)seg;
 #define	OPEND	}
 #define	GO(n)		MUSTTAIL return FL(n)(FAST_PASS)
 #define	GOTO_AT(n)	do { fl->cur = CUR; GO(n); } while (/*CONSTCOND*/ 0)
 #define	GOTO_SLOW	GOTO_AT(slow)
-#define	GOTO_TBL(t)	MUSTTAIL return fl->t[op](FAST_PASS)
+#if defined(__aarch64__)
+#define	GOTO_TBL(t)	do { op = *p++; MUSTTAIL return fl->t[op](FAST_PASS); } while (/*CONSTCOND*/ 0)
+#else
+#define	GOTO_TBL(t)	do { const UINT32 __op = *p++; MUSTTAIL return fl->t[__op](FAST_PASS); } while (/*CONSTCOND*/ 0)
+#endif
 
 #if FAST_AS == 32
 #define	SPREG		CPU_ESP
@@ -95,7 +100,6 @@ do { \
 	if (UNLIKELY(p >= pend)) \
 		GO(edge); \
 	FAST_HOOK(); \
-	op = *p++; \
 	GOTO_TBL(optbl); \
 } while (/*CONSTCOND*/ 0)
 
@@ -277,7 +281,6 @@ FL(locate)(FAST_ARGS)
 	p = fl->host + (eip - start);
 	pend = fl->host + winlen - (FAST_MAXINST - 1);
 	FAST_HOOK();
-	op = *p++;
 	GOTO_TBL(optbl);
 }
 
@@ -289,7 +292,7 @@ FL(again)(FAST_ARGS)
 	rem = CPU_REMCLOCK;
 	FLAGS_IMPORT(bad);
 	/* 近道の表の、今の特権で読むときの tag。書くときは TAGW */
-	tagr = (const UINT8 *)&ia32_tlb_fast[0][0].tag[CPU_UCRW_USER >> 3];
+	TAGR = (const UINT8 *)&ia32_tlb_fast[0][0].tag[CPU_UCRW_USER >> 3];
 #if FAST_AS == 16
 	fl->real = !CPU_STAT_PM;
 #endif
@@ -428,7 +431,6 @@ FL(memwr)(FAST_ARGS)
 OPBEG(n) \
 	fl->cur = CUR; \
 	fl->ovr = (idx); \
-	op = *p++; \
 	GOTO_TBL(optbl_s); \
 OPEND
 PFX_SEG(pfx_es, CPU_ES_INDEX)
@@ -440,7 +442,6 @@ PFX_SEG(pfx_gs, CPU_GS_INDEX)
 #undef	PFX_SEG
 OPBEG(pfx_os)
 	fl->cur = CUR;
-	op = *p++;
 	GOTO_TBL(optbl_o);
 OPEND
 
@@ -867,7 +868,7 @@ static void
 FAST_NAME(void)
 {
 
-	FL(again)(NULL, 0, 0, 0, NULL, &CTX, NULL, 0);
+	FL(again)(NULL, 0, 0, 0, NULL, &CTX FAST_START);
 }
 
 #undef	SPREG
