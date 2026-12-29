@@ -26,6 +26,7 @@
 #include "compiler.h"
 #include "cpu.h"
 #include "ia32.mcr"
+#include "fastloop.h"
 #if defined(USE_FPU)
 #include "instructions/fpu/fp.h"
 #endif
@@ -167,9 +168,13 @@ ia32(void)
 			dmax86();
 		} while (CPU_REMCLOCK > 0);
 	} else {
+#if defined(IA32_FASTLOOP)
+		ia32_fastloop();	/* ANDROID-FAST */
+#else
 		do {
 			exec_1step();
 		} while (CPU_REMCLOCK > 0);
+#endif
 	}
 #if defined(__ANDROID__)	/* ANDROID-CPU */
 	ia32_in_exec = 0;

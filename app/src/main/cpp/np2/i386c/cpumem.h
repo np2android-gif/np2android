@@ -56,6 +56,9 @@ void MEMCALL memm_vram(UINT operate);
 REG8 MEMCALL memp_read8(UINT32 address);
 REG16 MEMCALL memp_read16(UINT32 address);
 UINT32 MEMCALL memp_read32(UINT32 address);
+#if defined(IA32_TLB_HOSTPTR)
+const UINT8 * MEMCALL memp_rom_hostptr(UINT32 address);	/* ANDROID-FAST */
+#endif
 void MEMCALL memp_write8(UINT32 address, REG8 value);
 void MEMCALL memp_write16(UINT32 address, REG16 value);
 void MEMCALL memp_write32(UINT32 address, UINT32 value);

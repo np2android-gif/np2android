@@ -870,6 +870,40 @@ REG16 NOINLINE MEMCALL memp_read16(UINT32 address) {
 }
 #endif
 
+#if defined(IA32_TLB_HOSTPTR)
+/* ANDROID-FAST: ROM (E8000〜FFFFF) の中の命令を直接読むための場所。普通に読むと別のところへ進むときは NULL。
+ * バンクは I/O で切り替わるので、呼んだ側は I/O のあとまで覚えておかない (fastloop.mcr) */
+const UINT8 * MEMCALL memp_rom_hostptr(UINT32 address) {
+
+	MEM8READ	fn;
+
+	address &= CPU_ADRSMASK;
+	if ((address < 0xe8000) || (address >= 0x100000)) {
+		return(NULL);
+	}
+#if defined(SUPPORT_CL_GD5430)
+	/* memp_wab_read8 が受け持つ窓なら NULL (窓は 32KB 以上の区切りなので、ページの中では同じ) */
+	if (np2clvga.enabled && (cirrusvga_wab_46e8 & 0x08)) {
+		if ((np2clvga.pciLFB_Addr && ((address & np2clvga.pciLFB_Mask) == np2clvga.pciLFB_Addr)) ||
+			(np2clvga.pciMMIO_Addr && ((address & np2clvga.pciMMIO_Mask) == np2clvga.pciMMIO_Addr)) ||
+			(np2clvga.VRAMWindowAddr && (np2clvga.VRAMWindowAddr <= address)) ||
+			(np2clvga.VRAMWindowAddr2 && ((address & CIRRUS_VRAMWINDOW2MASK) == np2clvga.VRAMWindowAddr2)) ||
+			(np2clvga.VRAMWindowAddr3 && ((address - np2clvga.VRAMWindowAddr3) < VRA3WINDOW_SIZEX))) {
+			return(NULL);
+		}
+	}
+#endif
+	fn = memfn0.rd8[address >> 15];
+	if (fn == memmain_rd8) {
+		return(mem + address);
+	}
+	if (fn == memf800_rd8) {
+		return(mem + address + ((CPU_ITFBANK) ? VRAM_STEP : 0));
+	}
+	return(NULL);
+}
+#endif
+
 UINT32 MEMCALL memp_read32(UINT32 address) {
 
 	UINT32	pos;
@@ -881,7 +915,7 @@ UINT32 MEMCALL memp_read32(UINT32 address) {
 	else if (address >= USE_HIMEM) {
 		pos = address & CPU_ADRSMASK;
 		/* ANDROID-WAB: 窓にかかるところは近道の上限より上になり、memp_read16・memp_write16 を通る */
-		if ((pos >= USE_HIMEM) && ((pos + 3) < MEMP_EXTFASTLIMIT16)) {
+		if (((pos + 3) >= (USE_HIMEM + 3)) && ((pos + 3) < MEMP_EXTFASTLIMIT16)) {	/* ANDROID-FAST: 4GB の終わりで pos + 3 が 0 に戻るときは入れない */
 			return(LOADINTELDWORD(CPU_EXTMEMBASE + pos));
 		}
 	}
@@ -1080,7 +1114,7 @@ void MEMCALL memp_write32(UINT32 address, UINT32 value) {
 	else if (address >= USE_HIMEM) {
 		pos = address & CPU_ADRSMASK;
 		/* ANDROID-WAB: 窓にかかるところは近道の上限より上になり、memp_read16・memp_write16 を通る */
-		if ((pos >= USE_HIMEM) && ((pos + 3) < MEMP_EXTFASTLIMIT16)) {
+		if (((pos + 3) >= (USE_HIMEM + 3)) && ((pos + 3) < MEMP_EXTFASTLIMIT16)) {	/* ANDROID-FAST: 4GB の終わりで pos + 3 が 0 に戻るときは入れない */
 			STOREINTELDWORD(CPU_EXTMEMBASE + pos, value);
 			return;
 		}

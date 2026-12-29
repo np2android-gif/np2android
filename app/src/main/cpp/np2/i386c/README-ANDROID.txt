@@ -113,3 +113,20 @@ FPU (SoftFloat 3e 版、CMake の NP2_FPU、/* ANDROID-FPU */)
 命令の実行の中心 (/* ANDROID-EXEC */)
   exec_1step (ia32/cpu.c) は、前置きも文字列の命令でもないとき (大半)、命令の関数へそのまま進む。前置きと
   繰り返しの処理は exec_1step_prefix に分けた。処理の順番は変えていない。
+
+よく使う命令の専用のループ (CMake の NP2_FASTLOOP、既定 ON、/* ANDROID-FAST */)
+  exec_1step は 1 命令ごとに、命令・アドレスの計算・メモリの読み書きの関数を順に呼び、EIP・クロック・フラグを毎回メモリに
+  書く。ia32/fastloop.c は、よく使う命令を、それらを引数 (レジスタ) に載せたまま、命令の関数から次の命令の関数へ直接
+  進めて実行する (clang の musttail。戻らないので、スタックは増えない)。
+  結果 (レジスタ、フラグ、メモリ、クロックの数、割り込みを受ける場所) は exec_1step と同じ。
+    - 入るのは、オペランド・アドレス・スタックの大きさがそろった 32 ビットのコード (保護モード) と 16 ビットのコード。
+    - fastloop.mcr を 32 用と 16 用に 2 回、その中で fastops.mcr を、前置きなし・66h・セグメントの前置きつきの 3 回
+      読み込む。命令を足すときは fastops.mcr に OPBEG〜OPEND (0F の後の命令は OPBEG2) で書き、fastloop.mcr の表に足す。
+    - メモリは上の近道 (ia32_tlb_fast) だけで読み書きする。近道が無い、例外になりうる、ここに無い命令、ページの終わりに
+      近い、などのときは、何も変えないうちに GOTO_SLOW で命令の先頭に戻り、その 1 命令を exec_1step に任せる。
+      そのため、レジスタやメモリは、GOTO_SLOW に進むことがなくなってから変えること。
+    - MOV だけは、近道が無いとき (VRAM・ウィンドウアクセラレータなど) も、EIP などを書き戻して cpu_vmemory* を呼ぶ。
+    - ROM (E8000〜FFFFF) の命令は、ページングが無効なときだけ直接読む (cpumem.c の memp_rom_hostptr)。バンクは I/O で
+      切り替わるので、範囲は exec_1step のたびに調べ直す。
+    - フラグは結果 (fr) と桁上がり (fc) の 2 つで持つ。表せない組 (ZF と SF が両方 1 など) のときは exec_1step で進む。
+    - ENABLE_TRAP・IA32_INSTRUCTION_TRACE・DEBUG を定義したビルドでは使わない。

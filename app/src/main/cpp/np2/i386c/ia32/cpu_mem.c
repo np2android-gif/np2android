@@ -443,6 +443,24 @@ codefetch_remember(UINT32 offset, const UINT8 *ptr)
 	ia32_codefetch.len_d = (len > 3) ? (len - 3) : 0;
 }
 
+/* ANDROID-FAST: offset の命令を直接読める範囲を ia32_codefetch に入れる。近道が無ければ FALSE */
+BOOL MEMCALL
+cpu_codefetch_locate(UINT32 offset)
+{
+	const UINT8 *ptr;
+
+	if ((offset - ia32_codefetch.start) < ia32_codefetch.len_b)
+		return TRUE;
+	if (offset <= CPU_CS_DESC.u.seg.limit) {
+		ptr = tlb_hostptr(CPU_CS_DESC.u.seg.segbase + offset, CPU_PAGE_READ_CODE | CPU_UCRW_USER, 1);
+		if (ptr != NULL) {
+			codefetch_remember(offset, ptr);
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
 UINT8 MEMCALL
 cpu_codefetch_miss(UINT32 offset)
 {
