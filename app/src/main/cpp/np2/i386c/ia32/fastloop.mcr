@@ -40,6 +40,30 @@ do { \
 	if (UNLIKELY((ptr) == NULL)) \
 		goto slow; \
 } while (/*CONSTCOND*/ 0)
+/* 近道が無ければ slow ではなく memrd・memwr へ (MOV 用)。mreg は、読むときはレジスタの番号、書くときは値 */
+#define	MEMPTR_MOV(ptr, sg, off, len, need, tags, ucrw, reg, clk, label) \
+do { \
+	const descriptor_t *__sdp = &CPU_STAT_SREG(sg); \
+	const UINT32 __off = (off); \
+	SEGCHECK(__sdp, __off, (len), (need)) \
+	(ptr) = fast_ptr((tags), __sdp->u.seg.segbase + __off, (len), (ucrw)); \
+	if (UNLIKELY((ptr) == NULL)) { \
+		mreg = (reg); \
+		msize = (len); \
+		mclk = (clk); \
+		goto label; \
+	} \
+} while (/*CONSTCOND*/ 0)
+#define	RDPTR_MOV(ptr, sg, off, len, reg, clk) \
+	MEMPTR_MOV(ptr, sg, off, len, NEED_R, tagr, CPU_PAGE_READ_DATA, reg, clk, memrd)
+#define	WRPTR_MOV(ptr, sg, off, len, val, clk) \
+	MEMPTR_MOV(ptr, sg, off, len, NEED_W, tagw, CPU_PAGE_WRITE_DATA, val, clk, memwr)
+#define	MEMCALL_BEGIN() \
+	CPU_PREV_EIP = EIP_OF(cur); \
+	CPU_EIP = EIP_OF(p); \
+	FLAGS_EXPORT(); \
+	CPU_REMCLOCK = rem - mclk
+
 #define	RDPTR(ptr, sg, off, len)	MEMPTR(ptr, sg, off, len, NEED_R, tagr, CPU_PAGE_READ_DATA)
 #define	WRPTR(ptr, sg, off, len)	MEMPTR(ptr, sg, off, len, NEED_W, tagw, CPU_PAGE_WRITE_DATA)
 
@@ -227,7 +251,7 @@ do { \
 	[0x8d] = &&lea##V, \
 	[0x91] = &&xchga##V, [0x92] = &&xchga##V, [0x93] = &&xchga##V, [0x94] = &&xchga##V, \
 	[0x95] = &&xchga##V, [0x96] = &&xchga##V, [0x97] = &&xchga##V, \
-	[0x98] = &&cbw##V, [0x99] = &&cwd##V, \
+	[0x98] = &&cbw##V, [0x99] = &&cwd##V, [0x9c] = &&pushf##V, \
 	[0xa0] = &&movalob##V, [0xa1] = &&movaov##V, [0xa2] = &&movobal##V, [0xa3] = &&movova##V, \
 	[0xa4] = &&movsb##V, [0xa5] = &&movsv##V, [0xa8] = &&testalib##V, [0xa9] = &&testaiv##V, \
 	[0xaa] = &&stosb##V, [0xab] = &&stosv##V, [0xac] = &&lodsb##V, [0xad] = &&lodsv##V, \
@@ -245,7 +269,8 @@ do { \
 	[0 ... 255] = &&slow, \
 	ROW8(0x90, set0##V, set1##V, set2##V, set3##V, set4##V, set5##V, set6##V, set7##V), \
 	ROW8(0x98, set8##V, set9##V, setA##V, setB##V, setC##V, setD##V, setE##V, setF##V), \
-	[0xaf] = &&imulgvev##V, \
+	[0xa3] = &&btevgv##V, [0xa4] = &&shldib##V, [0xa5] = &&shldcl##V, [0xac] = &&shrdib##V, [0xad] = &&shrdcl##V, \
+	[0xaf] = &&imulgvev##V, [0xba] = &&g8##V, \
 	[0xb6] = &&movzxb##V, [0xb7] = &&movzxw##V, [0xbe] = &&movsxb##V, [0xbf] = &&movsxw##V
 
 #define	SEG_D	0
@@ -292,6 +317,8 @@ FAST_NAME(void)
 	UINT32 fr, fc;
 	UINT32 op, ea, eip;
 	UINT32 seg, ovr;
+	UINT32 mreg, msize;
+	SINT32 mclk;
 	SINT32 rem;
 #if FAST_AS == 16
 	BOOL real;
@@ -321,11 +348,13 @@ newpage:	/* 今の範囲の外へ飛んだ。クロックは引いてある。cu
 		return;
 	}
 locate:
-	if (!cpu_codefetch_locate(eip))
+	if (LIKELY(cpu_codefetch_locate(eip))) {
+		start = ia32_codefetch.start;
+		winlen = ia32_codefetch.len_b;
+		host = ia32_codefetch.host;
+	} else if (!fast_rom_locate(eip, &start, &winlen, &host)) {
 		goto step_export;
-	start = ia32_codefetch.start;
-	winlen = ia32_codefetch.len_b;
-	host = ia32_codefetch.host;
+	}
 #if FAST_AS == 16
 	if (start > 0xffff)
 		goto step_export;
@@ -342,6 +371,40 @@ locate:
 	FAST_HOOK();
 	op = *p++;
 	goto *optbl[op];
+
+	/* 近道が無い所 (VRAM・ウィンドウアクセラレータ・TLB に無いページなど) の MOV。元と同じ関数で読み書きする。
+	   例外なら EIP は CPU_PREV_EIP に戻る。mreg = レジスタの番号、msize = 大きさ、mclk = クロック */
+memrd:
+	MEMCALL_BEGIN();
+	switch (msize) {
+	case 1:
+		FR8(mreg) = cpu_vmemoryread_b(seg, ea);
+		break;
+	case 2:
+		CPU_REGS_WORD(mreg) = cpu_vmemoryread_w(seg, ea);
+		break;
+	default:
+		CPU_REGS_DWORD(mreg) = cpu_vmemoryread_d(seg, ea);
+		break;
+	}
+	goto memend;
+memwr:
+	MEMCALL_BEGIN();
+	switch (msize) {
+	case 1:
+		cpu_vmemorywrite_b(seg, ea, (UINT8)mreg);
+		break;
+	case 2:
+		cpu_vmemorywrite_w(seg, ea, (UINT16)mreg);
+		break;
+	default:
+		cpu_vmemorywrite_d(seg, ea, mreg);
+		break;
+	}
+memend:
+	if (CPU_REMCLOCK <= 0)
+		return;
+	goto again;
 
 out:		/* クロックを使い切った */
 	CPU_PREV_EIP = EIP_OF(cur);
@@ -721,6 +784,10 @@ repe:
 #undef	MEMPTR
 #undef	RDPTR
 #undef	WRPTR
+#undef	MEMPTR_MOV
+#undef	RDPTR_MOV
+#undef	WRPTR_MOV
+#undef	MEMCALL_BEGIN
 #undef	NEXT
 #undef	EIP_OF
 #undef	JMPCHECK

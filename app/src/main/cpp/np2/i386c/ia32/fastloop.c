@@ -84,6 +84,34 @@ fast_seg_ok(const descriptor_t *sdp, UINT32 off, UINT len, UINT need)
 	return (off <= sdp->u.seg.limit) && ((len - 1) <= sdp->u.seg.limit - off);
 }
 
+/*
+ * ROM の中の命令を直接読める範囲。バンクは I/O で切り替わるので ia32_codefetch には入れず、ループの中だけで使う
+ * (I/O は exec_1step が行い、その後は again から調べ直す)。ページングが有効なときは使わない
+ */
+static BOOL __attribute__((noinline))
+fast_rom_locate(UINT32 eip, UINT32 *start, UINT32 *winlen, const UINT8 **host)
+{
+	const UINT8 *ptr;
+	UINT32 back, rest, len;
+
+	if (CPU_STAT_PAGING || (eip > CPU_CS_DESC.u.seg.limit))
+		return FALSE;
+	ptr = memp_rom_hostptr(CPU_CS_DESC.u.seg.segbase + eip);
+	if (ptr == NULL)
+		return FALSE;
+	back = (CPU_CS_DESC.u.seg.segbase + eip) & CPU_PAGE_MASK;
+	len = CPU_PAGE_SIZE - back;
+	if (back > eip)
+		back = eip;
+	rest = CPU_CS_DESC.u.seg.limit - eip;
+	if (rest < len)
+		len = rest + 1;
+	*start = eip - back;
+	*winlen = back + len;
+	*host = ptr - back;
+	return TRUE;
+}
+
 /* リニア アドレスから近道でホスト側の場所へ (paging.h の tlb_hostptr と同じ)。無ければ NULL */
 STATIC_INLINE UINT8 *
 fast_ptr(const UINT8 *tags, UINT32 laddr, UINT len, int ucrw)

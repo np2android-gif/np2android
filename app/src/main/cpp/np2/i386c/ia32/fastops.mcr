@@ -426,7 +426,7 @@ V(movebgb):
 	} else {
 		UINT8 *ptr;
 		CALCEA_HOT(op);
-		WRPTR(ptr, seg, ea, 1);
+		WRPTR_MOV(ptr, seg, ea, 1, FR8(RG), 3);
 		*ptr = FR8(RG);
 		NEXT(3);
 	}
@@ -438,7 +438,7 @@ V(movevgv):
 	} else {
 		UINT8 *ptr;
 		CALCEA_HOT(op);
-		WRPTR(ptr, seg, ea, OSLEN);
+		WRPTR_MOV(ptr, seg, ea, OSLEN, REGV(RG), 3);
 		STOREV(ptr, REGV(RG));
 		NEXT(3);
 	}
@@ -450,7 +450,7 @@ V(movgbeb):
 	} else {
 		const UINT8 *ptr;
 		CALCEA_HOT(op);
-		RDPTR(ptr, seg, ea, 1);
+		RDPTR_MOV(ptr, seg, ea, 1, RG, 5);
 		FR8(RG) = *ptr;
 		NEXT(5);
 	}
@@ -462,7 +462,7 @@ V(movgvev):
 	} else {
 		const UINT8 *ptr;
 		CALCEA_HOT(op);
-		RDPTR(ptr, seg, ea, OSLEN);
+		RDPTR_MOV(ptr, seg, ea, OSLEN, RG, 5);
 		REGV(RG) = (UV)LOADV(ptr);
 		NEXT(5);
 	}
@@ -498,7 +498,8 @@ V(movalob):
 	{
 		const UINT8 *ptr;
 		MOFFS();
-		RDPTR(ptr, SEG_D, ea, 1);
+		seg = SEG_D;
+		RDPTR_MOV(ptr, SEG_D, ea, 1, 0, 5);
 		CPU_AL = *ptr;
 		NEXT(5);
 	}
@@ -506,7 +507,8 @@ V(movaov):
 	{
 		const UINT8 *ptr;
 		MOFFS();
-		RDPTR(ptr, SEG_D, ea, OSLEN);
+		seg = SEG_D;
+		RDPTR_MOV(ptr, SEG_D, ea, OSLEN, 0, 5);
 		REGV(0) = (UV)LOADV(ptr);
 		NEXT(5);
 	}
@@ -514,7 +516,8 @@ V(movobal):
 	{
 		UINT8 *ptr;
 		MOFFS();
-		WRPTR(ptr, SEG_D, ea, 1);
+		seg = SEG_D;
+		WRPTR_MOV(ptr, SEG_D, ea, 1, CPU_AL, 3);
 		*ptr = CPU_AL;
 		NEXT(3);
 	}
@@ -522,7 +525,8 @@ V(movova):
 	{
 		UINT8 *ptr;
 		MOFFS();
-		WRPTR(ptr, SEG_D, ea, OSLEN);
+		seg = SEG_D;
+		WRPTR_MOV(ptr, SEG_D, ea, OSLEN, REGV(0), 3);
 		STOREV(ptr, REGV(0));
 		NEXT(3);
 	}
@@ -603,8 +607,9 @@ V(movebib):
 	} else {
 		UINT8 *ptr;
 		CALCEA_CALL(op);
-		WRPTR(ptr, seg, ea, 1);
-		*ptr = *p++;
+		op = *p++;
+		WRPTR_MOV(ptr, seg, ea, 1, op, 7);
+		*ptr = (UINT8)op;
 		NEXT(7);
 	}
 V(moveviv):
@@ -619,7 +624,7 @@ V(moveviv):
 		CALCEA_HOT(op);
 		v = LOADV(p);
 		p += OSLEN;
-		WRPTR(ptr, seg, ea, OSLEN);
+		WRPTR_MOV(ptr, seg, ea, OSLEN, v, 7);
 		STOREV(ptr, v);
 		NEXT(7);
 	}
@@ -769,6 +774,113 @@ V(g2ebcl):
 #undef	SHIFTV
 #undef	SHIFTB
 #undef	SETF_SHIFT
+
+	/* SHLD・SHRD (32 ビットだけ)・BT・PUSHF。ほかは exec_1step に任せる */
+#if OS == 32
+#define	SHXD(getcnt, left) \
+	op = *p++; \
+	{ \
+		UINT8 *ptr; \
+		UINT32 d, r, cnt; \
+		const UINT32 s = CPU_REGS_DWORD(RG); \
+		ptr = NULL; \
+		if (op >= 0xc0) { \
+			cnt = (getcnt) & 0x1f; \
+			d = CPU_REGS_DWORD(RM); \
+		} else { \
+			CALCEA_CALL(op); \
+			cnt = (getcnt) & 0x1f; \
+			WRPTR(ptr, seg, ea, 4); \
+			d = LOADINTELDWORD(ptr); \
+		} \
+		if (cnt != 0) { \
+			UINT32 cf, of; \
+			if (left) { \
+				r = (d << cnt) | (s >> (32 - cnt)); \
+				cf = (d >> (32 - cnt)) & 1; \
+				of = (cnt == 1) ? ((d ^ (d << 1)) >> 31) : 0; \
+			} else { \
+				r = (d >> cnt) | (s << (32 - cnt)); \
+				cf = (d >> (cnt - 1)) & 1; \
+				of = (cnt == 1) ? (((d >> 31) ^ s) & 1) : 0; \
+			} \
+			fr = r; \
+			fc = (cf << 31) | ((cf ^ of) << 30); \
+			if (ptr != NULL) { \
+				STOREV(ptr, r); \
+			} else { \
+				CPU_REGS_DWORD(RM) = r; \
+			} \
+		} \
+		NEXT((ptr != NULL) ? 7 : 3); \
+	}
+#else
+#define	SHXD(getcnt, left)	goto slow;
+#endif
+V(shldib):
+	SHXD(*p++, 1)
+V(shldcl):
+	SHXD(CPU_CL, 1)
+V(shrdib):
+	SHXD(*p++, 0)
+V(shrdcl):
+	SHXD(CPU_CL, 0)
+#undef	SHXD
+	/* CF だけを変え、OF は変えない */
+#define	SETCF(c)	if (F_CF != (c)) fc ^= 0xc0000000
+V(btevgv):
+	op = *p++;
+	{
+		UINT32 c;
+		if (op >= 0xc0) {
+			c = (REGV(RM) >> (REGV(RG) & (OS - 1))) & 1;
+			SETCF(c);
+			NEXT(2);
+		}
+#if OS == 32
+		else {
+			const UINT8 *ptr;
+			const UINT32 s = REGV(RG);
+			CALCEA_CALL(op);
+			ea += 4 * (UINT32)((SINT32)s >> 5);
+			RDPTR(ptr, seg, ea, 4);
+			c = (LOADINTELDWORD(ptr) >> (s & 31)) & 1;
+			SETCF(c);
+			NEXT(7);
+		}
+#else
+		goto slow;
+#endif
+	}
+V(g8):	/* BT Ev,Ib だけ */
+	op = *p++;
+	if (RG != 4)
+		goto slow;
+	{
+		UINT32 c;
+		if (op >= 0xc0) {
+			c = (REGV(RM) >> (*p++ & (OS - 1))) & 1;
+			SETCF(c);
+			NEXT(2);
+		} else {
+			const UINT8 *ptr;
+			CALCEA_CALL(op);
+			RDPTR(ptr, seg, ea, OSLEN);
+			c = (LOADV(ptr) >> (*p++ & (OS - 1))) & 1;
+			SETCF(c);
+			NEXT(6);
+		}
+	}
+#undef	SETCF
+V(pushf):
+#if OS == 32
+	if (CPU_STAT_VM86)
+		goto slow;
+	FLAGS_EXPORT();
+	PUSHV(((REAL_EFLAGREG & ~(RF_FLAG|VM_FLAG)) & ALL_EFLAG) | 2, 3);
+#else
+	goto slow;
+#endif
 
 V(g3eb):	/* TEST Eb,Ib・NOT・NEG。ほかは exec_1step に任せる */
 	op = *p++;
