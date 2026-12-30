@@ -1,5 +1,7 @@
 # Neko Project II for Android
 
+**日本語** | [English](README.en.md)
+
 PC-9801/PC-9821 シリーズのエミュレーター **Neko Project II**のXへの移植（Xnp2 0.86）を Android に移植したものです。
 FDD・HDD・CD-ROM のイメージの処理には **NP2kai** のコードを、Windows NT/2000 用のホストドライブ、FD（FDC・DMA の一部）、Mate-X PCM（CS4231）、ウィンドウアクセラレータ（PC-9821Xe10 内蔵 CL-GD5430）、LAN ボード（MELCO LGY-98）には **Neko Project 21/W** のコードを取り込んでいます。LAN を外とつなぐのには **libslirp** を使っています。
 
@@ -13,6 +15,7 @@ FDD・HDD・CD-ROM のイメージの処理には **NP2kai** のコードを、W
 - エミュレートする CPU: 486DX 相当（FPU 付き）。設定で 586（Pentium）と名乗らせることもできます（v0.86-a59 から）
 - 動作確認: Xperia XZ3（Android 10）、Pixel 9a（Android 17）
 - 最新版: v0.86-a85
+- 表示の言語: 端末の言語が日本語なら日本語、それ以外なら英語。Android 13 以降は、端末の設定の「アプリの言語」でも選べます
 
 ## 目次
 
