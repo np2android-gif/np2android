@@ -26,6 +26,7 @@
 #include "fdd/fddfile.h"
 #include "diskimage/fd/fdd_d88.h"
 #include "fdd/sxsi.h"
+#include "cbus/ideio.h"				/* ANDROID-CDPOS */
 #include "fdd/newdisk.h"
 #include "hostdrv.h"
 #if defined(SUPPORT_HOSTDRVNT)
@@ -525,6 +526,43 @@ static void setcpu(int i586)
 #else
 	(void)i586;
 #endif
+}
+
+/*
+ * ANDROID-CDPOS: CD-ROM を IDE のプライマリ・スレーブ (HDD2 の場所) に置くかの設定。設定の正は np2.cfg (np2cfg.cdpslave = CD_PSLAVE)。
+ * 戻り値は {設定 (0/1), 今プライマリ・スレーブにあるか (0/1), HDD2 を選んでいるか (0/1。選んでいると、リセットしても移らない)}
+ */
+JNIEXPORT jintArray JNICALL Java_jp_sawada_np2android_Np2Native_getCdPosCfg(JNIEnv *env, jclass cls)
+{
+	jint v[3];
+	jintArray ret;
+
+	v[0] = (np2cfg.cdpslave) ? 1 : 0;
+	v[1] = (ideio_iscdpslave()) ? 1 : 0;
+	v[2] = (np2cfg.sasihdd[1][0] != '\0') ? 1 : 0;
+	ret = (*env)->NewIntArray(env, 3);
+	if (ret != NULL) {
+		(*env)->SetIntArrayRegion(env, ret, 0, 3, v);
+	}
+	return ret;
+}
+
+/* 値を np2cfg に入れるのはエミュレータのスレッドで行う。次のリセットで反映される */
+NP2JNI(setCdPosCfg)(JNIEnv *env, jclass cls, jboolean pslave)
+{
+	push(NP2CMD_SETCDPOS, (pslave) ? 1 : 0, 0);
+}
+
+static void setcdpos(int pslave)
+{
+	UINT8 v = (pslave) ? 1 : 0;
+
+	if (np2cfg.cdpslave != v) {
+		np2cfg.cdpslave = v;
+		sysmng_update(SYS_UPDATECFG);		/* np2.cfg を書く */
+	}
+	__android_log_print(ANDROID_LOG_INFO, LOG_TAG, "cd pos cfg: pslave=%u (running %u)",
+						(UINT)np2cfg.cdpslave, (UINT)ideio_iscdpslave());
 }
 
 /*
@@ -1125,7 +1163,7 @@ static BOOL dvdrive(const char *dv, REG8 *drv, BOOL *isfdd)
 	return TRUE;
 }
 
-#define CD_DRV	0x02	/* sxsi のドライブ番号 (IDE セカンダリ・マスター。pccore.c) */
+#define CD_DRV	0x02	/* sxsi のドライブ番号 (pccore.c)。IDE の位置はセカンダリ・マスターで、ANDROID-CDPOS のときだけプライマリ・スレーブ */
 
 /* HDD (CD-ROM 以外の sxsi のドライブ) か。違いがあれば確認を出す */
 static BOOL ishdd(REG8 drv)
@@ -1733,6 +1771,10 @@ BOOL np2bridge_handle(const SDL_Event *e)
 
 		case NP2CMD_SETLAN:			/* ANDROID-LAN */
 			setlan((int)(intptr_t)u->data1, (int)(intptr_t)u->data2);
+			break;
+
+		case NP2CMD_SETCDPOS:		/* ANDROID-CDPOS */
+			setcdpos((int)(intptr_t)u->data1);
 			break;
 
 		case NP2CMD_SETCPU:			/* ANDROID-CPU586 */

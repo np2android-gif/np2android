@@ -810,6 +810,11 @@ static void IOOUTCALL ideio_o74c(UINT port, REG8 dat) {
 				dev->drv[1].status = IDESTAT_DRDY | IDESTAT_DSC;
 				dev->drv[1].error = IDEERR_AMNF;
 			}
+			/* ANDROID-CDPOS: スレーブの CD も、リセットの後は「正常」(01h) を返す。FreeBSD は 01h のときだけ装置があると見る。
+			 * 元からあるセカンダリ・マスターの CD は、今までどおり 0 のまま */
+			else if (dev->drv[1].device == IDETYPE_CDROM) {
+				dev->drv[1].error = IDEERR_AMNF;
+			}
 		}
 	}
 	TRACEOUT(("ideio interrupt %sable", (dat & IDECTRL_NIEN) ? "dis" : "en"));
@@ -1254,7 +1259,7 @@ static void SOUNDCALL playaudio(void *hdl, SINT32 *pcm, UINT count) {
 		return;
 	}
 	if (bit & 4) {
-		drv = ideio.dev[1].drv + 0;
+		drv = (ideio_iscdpslave()) ? (ideio.dev[0].drv + 1) : (ideio.dev[1].drv + 0);	/* ANDROID-CDPOS */
 		if (playdevaudio(drv, pcm, count) != SUCCESS) {
 			bit = bit & (~4);
 		}
@@ -1308,20 +1313,37 @@ static void devinit(IDEDRV drv, REG8 sxsidrv) {
 void ideio_reset(const NP2CFG *pConfig) {
 
 	REG8	i;
+	REG8	sxsidrv;
+	BOOL	cdpslave;
+	SXSIDEV	sxsi;
 	IDEDRV	drv;
 
 	ZeroMemory(&ideio, sizeof(ideio));
 	ideio_daconvreset();				/* ANDROID-CDRATE: ステートのロードでも、読む前にここを通る */
 	nevent_reset(NEVENT_SASIIO);		/* ANDROID-IDE: 待ち中の FLUSH の完了を取り消す */
+	/* ANDROID-CDPOS: FreeBSD(98) 15.1 は IDE の 2 つ目のチャネルを使わない。設定がオンで HDD2 が空なら、CD-ROM (sxsi の 2) と
+	 * 空の HDD2 (1) の場所を入れ替えて、CD-ROM をプライマリ・スレーブに置く。sxsi の番号は変えない */
+	sxsi = sxsi_getptr(0x01);
+	cdpslave = ((pConfig->cdpslave) && (sxsi_getdevtype(0x02) == SXSIDEV_CDROM) &&
+				((sxsi == NULL) || (!(sxsi->flag & SXSIFLAG_READY))));
 	for (i=0; i<4; i++) {
 		drv = ideio.dev[i >> 1].drv + (i & 1);
-		devinit(drv, i);
+		sxsidrv = i;
+		if ((cdpslave) && ((i == 1) || (i == 2))) {
+			sxsidrv = (REG8)(3 - i);
+		}
+		devinit(drv, sxsidrv);
 	}
 
 	CopyMemory(mem + 0xd0000, idebios, sizeof(idebios));
 	TRACEOUT(("use simulate ide.rom"));
 
-	(void)pConfig;
+}
+
+/* ANDROID-CDPOS: 今、CD-ROM がプライマリ・スレーブにあるか */
+BOOL ideio_iscdpslave(void) {
+
+	return(ideio.dev[0].drv[1].device == IDETYPE_CDROM);
 }
 
 void ideio_bind(void) {

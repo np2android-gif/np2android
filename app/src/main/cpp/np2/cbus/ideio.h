@@ -179,6 +179,7 @@ extern	IDEIO	ideio;
 void IOOUTCALL ideio_w16(UINT port, REG16 value);
 REG16 IOINPCALL ideio_r16(UINT port);
 
+BOOL ideio_iscdpslave(void);		/* ANDROID-CDPOS */
 void ideio_reset(const NP2CFG *pConfig);
 void ideioint(NEVENTITEM item);		/* ANDROID-IDE: FLUSH CACHE ‚ÌŠ®—¹ */
 void ideio_bind(void);

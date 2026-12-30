@@ -101,6 +101,7 @@ const OEMCHAR np2version[] = OEMTEXT(NP2VER_CORE);
 				0, 0, 0, {0, 0, 0, 0, 0, 0},				/* ANDROID-LAN: uselgy98, lgy98io (0 = 10D0h), lgy98irq (0 = 6), lgy98mac (0 = Ç‹ÇæçÏÇ¡ÇƒÇ¢Ç»Ç¢) */
 #endif
 				0,											/* ANDROID-CPU586: cpu586 */
+				0,											/* ANDROID-CDPOS: cdpslave */
 				};
 
 	PCCORE	pccore = {	PCBASECLOCK25, PCBASEMULTIPLE,

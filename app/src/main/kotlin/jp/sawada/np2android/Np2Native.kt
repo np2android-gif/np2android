@@ -164,6 +164,23 @@ object Np2Native {
 
     fun cpuCfg(): CpuCfg? = getCpuCfg()?.takeIf { it.size >= 3 }?.let { CpuCfg(it) }
 
+    /** CD-ROM の IDE の位置の設定 (np2.cfg の CD_PSLAVE)。[CdPosCfg] の順の配列を返す。UI スレッドから呼んでよい */
+    @JvmStatic external fun getCdPosCfg(): IntArray?
+    /** CD-ROM をプライマリ・スレーブ (HDD2 の場所) に置くかを np2.cfg に保存する。次のリセットで反映される */
+    @JvmStatic external fun setCdPosCfg(primarySlave: Boolean)
+
+    /** [getCdPosCfg] の中身 */
+    class CdPosCfg(a: IntArray) {
+        /** np2.cfg の値 (次のリセットで反映される) */
+        val primarySlave = a[0] != 0
+        /** 今、プライマリ・スレーブにあるか (リセットかステートロードのときに決まる) */
+        val runningPrimarySlave = a[1] != 0
+        /** HDD2 を選んでいるか (選んでいると、CD-ROM はセカンダリ・マスターのまま) */
+        val hdd2 = a[2] != 0
+    }
+
+    fun cdPosCfg(): CdPosCfg? = getCdPosCfg()?.takeIf { it.size >= 3 }?.let { CdPosCfg(it) }
+
     /**
      * 画面の設定 (np2.cfg の USEGD5430。NP21/W と同じ名前)。[ScreenCfg] の順の配列を返す。UI スレッドから呼んでよい
      */

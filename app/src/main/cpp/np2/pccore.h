@@ -192,6 +192,7 @@ struct tagNP2Config
 #endif
 
 	UINT8	cpu586;			/* ANDROID-CPU586: 586 (Pentium) と名乗る (np2.cfg の USE_I586。リセットで反映される、既定は 0) */
+	UINT8	cdpslave;		/* ANDROID-CDPOS: CD-ROM を IDE のプライマリ・スレーブに置く (np2.cfg の CD_PSLAVE。HDD2 が空のときだけ。リセットで反映される、既定は 0) */
 };
 typedef struct tagNP2Config  NP2CFG;		/*!< The define of config */
 

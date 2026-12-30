@@ -145,6 +145,13 @@
     <string name="screen_wab_note">リセットで反映されます。Windows 2000 にドライバを入れると、ウィンドウアクセラレータの画面 (1024×768 まで) で使えます。オンのときは、少し遅くなります。</string>
     <!-- ANDROID-LAN: LAN (MELCO LGY-98) -->
     <string name="settings_reset_lan">LAN</string>
+    <string name="cdpos_title">CD-ROM の位置</string>
+    <string name="cdpos_switch">CD-ROM を HDD2 の場所 (プライマリ・スレーブ) に置く</string>
+    <string name="cdpos_note">リセットで反映されます。IDE の 2 つ目のチャネルを使わない OS (FreeBSD(98) 15.1 など) で CD-ROM を使うときだけオンにしてください。HDD2 と同時には使えません。Windows や MS-DOS は、オフ (セカンダリ・マスター) のままにすることを推奨します。</string>
+    <string name="cdpos_hdd2">HDD2 を選んでいるので、CD-ROM はセカンダリ・マスターになります。HDD2 を取り出してリセットすると移ります。</string>
+    <string name="cdpos_primary">CD-ROM がプライマリ・スレーブ</string>
+    <string name="cdpos_secondary">CD-ROM がセカンダリ・マスター</string>
+    <string name="settings_reset_cdpos">CD-ROM の位置</string>
     <string name="lan_title">LAN</string>
     <string name="lan_enable">LAN ボード (MELCO LGY-98)</string>
     <string name="lan_on_irq">オン (IRQ %1$d)</string>

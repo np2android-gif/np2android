@@ -398,6 +398,7 @@ static const INITBL iniitem[] = {
 	{"LGY98MAC", INITYPE_BYTEARG,	np2cfg.lgy98mac,		6},
 #endif
 	{"USE_I586", INITYPE_BOOL,		&np2cfg.cpu586,			0},		/* ANDROID-CPU586 */
+	{"CD_PSLAVE", INITYPE_BOOL,		&np2cfg.cdpslave,		0},		/* ANDROID-CDPOS */
 
 	{"volume_F", INITYPE_UINT8,		&np2cfg.vol_fm,			0},
 	{"volume_S", INITYPE_UINT8,		&np2cfg.vol_ssg,		0},

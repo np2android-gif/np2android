@@ -378,6 +378,47 @@ object SettingsDialog {
             root.addView(pending)
         }
 
+        // ---- CD-ROM の位置 (np2.cfg の CD_PSLAVE。リセットで反映される) ----- ANDROID-CDPOS
+        val cdPos = Np2Native.cdPosCfg()
+        var cdSlave = cdPos?.primarySlave ?: false
+        // リセットした後の位置が、今と違うか (HDD2 を選んでいる間は移らない)
+        fun cdDiffers(c: Np2Native.CdPosCfg) = (cdSlave && !c.hdd2) != c.runningPrimarySlave
+        if (cdPos != null) {
+            root.addView(TextView(context).apply {
+                setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Medium)
+                text = context.getString(R.string.cdpos_title)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = (16 * dp).toInt() })
+            val pending = TextView(context).apply {
+                setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small)
+            }
+            fun updatePending() {
+                pending.text = when {
+                    cdSlave && cdPos.hdd2 -> context.getString(R.string.cdpos_hdd2)
+                    cdDiffers(cdPos) -> context.getString(R.string.machine_pending, context.getString(
+                        if (cdPos.runningPrimarySlave) R.string.cdpos_primary else R.string.cdpos_secondary))
+                    else -> ""
+                }
+                pending.visibility = if (pending.text.isEmpty()) View.GONE else View.VISIBLE
+            }
+            root.addView(Switch(context).apply {
+                text = context.getString(R.string.cdpos_switch)
+                isChecked = cdSlave
+                gravity = Gravity.CENTER_VERTICAL
+                setOnCheckedChangeListener { _, b ->
+                    cdSlave = b
+                    Np2Native.setCdPosCfg(b)
+                    updatePending()
+                }
+            })
+            root.addView(TextView(context).apply {
+                setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small)
+                text = context.getString(R.string.cdpos_note)
+            })
+            updatePending()
+            root.addView(pending)
+        }
+
         // ---- LAN (np2.cfg の USELGY98・LGY98IRQ。リセットで反映される) ----- ANDROID-LAN
         val lan = Np2Native.lanCfg()?.takeIf { it.supported }
         var lanOn = lan?.enabled ?: false
@@ -576,6 +617,9 @@ object SettingsDialog {
             }
             if (screen != null && wab != screen.wab && wab != screen.runningWab) {
                 parts += context.getString(R.string.settings_reset_screen)
+            }
+            if (cdPos != null && cdSlave != cdPos.primarySlave && cdDiffers(cdPos)) {
+                parts += context.getString(R.string.settings_reset_cdpos)
             }
             if (lan != null && (lanOn != lan.enabled || lanIrq != lan.irq) && lanDiffers(lan)) {
                 parts += context.getString(R.string.settings_reset_lan)
