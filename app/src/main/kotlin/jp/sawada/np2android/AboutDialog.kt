@@ -14,24 +14,25 @@ object AboutDialog {
 
     private class Component(val name: String, val license: String, val asset: String)
 
-    private val components = listOf(
-        Component("Neko Project II / Xnp2", "修正 BSD ライセンス", "np2.txt"),
-        Component("IA-32 CPU コア (i386c)", "BSD ライセンス (NONAKA Kimihiro)", "i386c.txt"),
-        Component("FPU エミュレーション (NP2kai)", "BSD ライセンス (NONAKA Kimihiro、SimK)", "fpu.txt"),
-        Component("Berkeley SoftFloat 3e", "BSD ライセンス (3 条項)", "softfloat3.txt"),
-        Component("NP2kai (FDD・HDD・CD-ROM イメージの処理)", "MIT ライセンス / BSD ライセンス", "np2kai.txt"),
-        Component("Neko Project 21/W (Windows NT 用ホストドライブ・hstdrvnt、FDC、ウィンドウアクセラレータ)", "修正 BSD ライセンス (3 条項)", "np21w.txt"),
-        Component("Cirrus CL-GD54xx エミュレーション (QEMU 由来、NP21/W のウィンドウアクセラレータ)", "MIT ライセンス (Fabrice Bellard、Makoto Suzuki)", "gd54xx.txt"),
-        Component("LAN ボード MELCO LGY-98 エミュレーション (QEMU の NE2000 由来、NP21/W から取り込み)", "MIT ライセンス (Fabrice Bellard)", "lgy98.txt"),
-        Component("libslirp (LAN の NAT・DHCP・DNS)", "BSD ライセンス (3 条項) / MIT ライセンス", "libslirp.txt"),
-        Component("SDL2", "zlib ライセンス", "sdl2.txt"),
-        Component("zlib", "zlib ライセンス", "zlib.txt"),
-        Component("DotGothic16 (漢字のフォント)", "SIL Open Font License 1.1", "fonts.txt"),
+    private fun components(ctx: Context) = listOf(
+        Component("Neko Project II / Xnp2", ctx.getString(R.string.license_bsd_modified), "np2.txt"),
+        Component(ctx.getString(R.string.about_i386c), ctx.getString(R.string.license_bsd_nonaka), "i386c.txt"),
+        Component(ctx.getString(R.string.about_fpu), ctx.getString(R.string.license_bsd_nonaka_simk), "fpu.txt"),
+        Component("Berkeley SoftFloat 3e", ctx.getString(R.string.license_bsd_3), "softfloat3.txt"),
+        Component(ctx.getString(R.string.about_np2kai), ctx.getString(R.string.license_mit_bsd), "np2kai.txt"),
+        Component(ctx.getString(R.string.about_np21w), ctx.getString(R.string.license_bsd_modified_3), "np21w.txt"),
+        Component(ctx.getString(R.string.about_gd54xx), ctx.getString(R.string.license_mit_bellard_suzuki), "gd54xx.txt"),
+        Component(ctx.getString(R.string.about_lgy98), ctx.getString(R.string.license_mit_bellard), "lgy98.txt"),
+        Component(ctx.getString(R.string.about_libslirp), ctx.getString(R.string.license_bsd_3_mit), "libslirp.txt"),
+        Component("SDL2", ctx.getString(R.string.license_zlib), "sdl2.txt"),
+        Component("zlib", ctx.getString(R.string.license_zlib), "zlib.txt"),
+        Component(ctx.getString(R.string.about_font), "SIL Open Font License 1.1", "fonts.txt"),
     )
 
     private fun builder(ctx: Context) = AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
 
     fun show(ctx: Context) {
+        val components = components(ctx)
         val labels = components.map { "${it.name}\n  ${it.license}" }.toTypedArray()
         builder(ctx)
             .setTitle(ctx.getString(R.string.about_title, BuildConfig.VERSION_NAME))
@@ -43,7 +44,7 @@ object AboutDialog {
     private fun showLicense(ctx: Context, c: Component) {
         val text = runCatching {
             ctx.assets.open("licenses/${c.asset}").use { it.readBytes().toString(Charsets.UTF_8) }
-        }.getOrElse { "(${c.asset} を読み込めませんでした)" }
+        }.getOrElse { ctx.getString(R.string.license_read_failed, c.asset) }
         val pad = (16 * ctx.resources.displayMetrics.density).toInt()
         val view = TextView(ctx).apply {
             setText(text)

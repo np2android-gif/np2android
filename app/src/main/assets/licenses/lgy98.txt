@@ -3,6 +3,11 @@ Neko Project 21/W rev107 の network/ から取り込んだもの (もとは QEM
 エミュレータ側: network/lgy98.c・lgy98.h・lgy98dev.h。
 以下は NP21/W の LICENSES/LICENSE-LGY98.TXT。
 
+MELCO LGY-98 LAN board (NE2000 compatible) emulation
+Taken from network/ of Neko Project 21/W rev107 (originally the QEMU NE2000 emulation, adapted to the LGY-98 by SimK).
+Emulator side: network/lgy98.c, lgy98.h, lgy98dev.h.
+The following is LICENSES/LICENSE-LGY98.TXT of NP21/W.
+
 --------------------------------------
 /network/lgy98.c
 /network/lgy98.h

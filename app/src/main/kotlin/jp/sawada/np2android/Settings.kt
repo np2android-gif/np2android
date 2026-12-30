@@ -189,19 +189,19 @@ object SettingsDialog {
 
         root.addView(TextView(context).apply {
             setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Medium)
-            text = "画面の向き"
+            text = context.getString(R.string.orientation_title)
         })
         root.addView(RadioGroup(context).apply {
             orientation = RadioGroup.HORIZONTAL
             val labels = listOf(
-                Settings.ORIENTATION_AUTO to "自動",
-                Settings.ORIENTATION_LANDSCAPE to "横",
-                Settings.ORIENTATION_PORTRAIT to "縦",
+                Settings.ORIENTATION_AUTO to R.string.orientation_auto,
+                Settings.ORIENTATION_LANDSCAPE to R.string.orientation_landscape,
+                Settings.ORIENTATION_PORTRAIT to R.string.orientation_portrait,
             )
             for ((value, label) in labels) {
                 addView(RadioButton(context).apply {
                     id = View.generateViewId()
-                    text = label
+                    text = context.getString(label)
                     isChecked = settings.orientation == value
                     setOnClickListener { settings.orientation = value; onChanged() }
                 })
@@ -209,11 +209,11 @@ object SettingsDialog {
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             .apply { bottomMargin = (12 * dp).toInt() })
 
-        slider("マウスの速さ", 0.25f, 3.0f, 0.25f, settings.mouseSpeed,
+        slider(context.getString(R.string.mouse_speed), 0.25f, 3.0f, 0.25f, settings.mouseSpeed,
             { "×%.2f".format(it) }) { settings.mouseSpeed = it }
-        slider("フルキーボードの高さ (横画面)", 0.3f, 0.7f, 0.05f, settings.keyboardHeight,
+        slider(context.getString(R.string.keyboard_height), 0.3f, 0.7f, 0.05f, settings.keyboardHeight,
             { "${(it * 100).roundToInt()}%" }) { settings.keyboardHeight = it }
-        slider("ソフトキーの不透明度", 0.2f, 1.0f, 0.1f, settings.keyOpacity,
+        slider(context.getString(R.string.key_opacity), 0.2f, 1.0f, 0.1f, settings.keyOpacity,
             { "${(it * 100).roundToInt()}%" }) { settings.keyOpacity = it }
         root.addView(TextView(context).apply {
             setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Medium)
@@ -231,8 +231,8 @@ object SettingsDialog {
             }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             .apply { bottomMargin = (12 * dp).toInt() })
-        switch("右の余白にキーを表示 (横画面)", settings.showSide) { settings.showSide = it }
-        switch("キーを押したときに振動", settings.haptics) { settings.haptics = it }
+        switch(context.getString(R.string.show_side_keys), settings.showSide) { settings.showSide = it }
+        switch(context.getString(R.string.key_haptics), settings.haptics) { settings.haptics = it }
         switch(context.getString(R.string.tap_drag), settings.tapDrag) { settings.tapDrag = it }
         root.addView(TextView(context).apply {
             setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small)
@@ -266,7 +266,7 @@ object SettingsDialog {
                 if (cpu != null && i586 != cpu.running586) {
                     parts += context.getString(if (cpu.running586) R.string.cpu_586 else R.string.cpu_486)
                 }
-                pending.text = if (parts.isEmpty()) "" else context.getString(R.string.machine_pending, parts.joinToString("・"))
+                pending.text = if (parts.isEmpty()) "" else context.getString(R.string.machine_pending, parts.joinToString(context.getString(R.string.list_separator)))
                 pending.visibility = if (parts.isEmpty()) View.GONE else View.VISIBLE
             }
             // 上限が大きいので、1 刻みでなく、選べる値を並べて順番 (index) で選ぶ
@@ -576,7 +576,7 @@ object SettingsDialog {
 
         // ---- 物理キーの割り当て (旧版の keymap ファイル) ----
         val status = TextView(context)
-        fun updateStatus() { status.text = "物理キーの割り当て: ${keymap.keymapStatus()}" }
+        fun updateStatus() { status.text = context.getString(R.string.keymap_status, keymap.keymapStatus()) }
         updateStatus()
         root.addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             .apply { topMargin = (16 * dp).toInt() })
@@ -585,21 +585,21 @@ object SettingsDialog {
         root.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(android.widget.Button(context).apply {
-                text = "keymap ファイルを読み込む…"
+                text = context.getString(R.string.keymap_import)
                 isAllCaps = false
                 setOnClickListener { dialog.dismiss(); keymap.importKeymap() }
             })
             addView(android.widget.Button(context).apply {
-                text = "標準に戻す"
+                text = context.getString(R.string.keymap_clear)
                 isAllCaps = false
                 setOnClickListener { keymap.clearKeymap(); updateStatus() }
             })
         })
 
         dialog = AlertDialog.Builder(context, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("設定")
+            .setTitle(R.string.settings)
             .setView(android.widget.ScrollView(context).apply { addView(root) })
-            .setPositiveButton("閉じる", null)
+            .setPositiveButton(R.string.close, null)
             .show()
         // 拡張メモリ・CPU 倍率・音のボードなどを変えて、今動いている値と違うなら、リセットするかを聞く (勝手にはリセットしない)
         dialog.setOnDismissListener {
@@ -628,10 +628,10 @@ object SettingsDialog {
             val message = if (parts.size == 1 && machine != null && parts[0] == context.getString(R.string.settings_reset_machine)) {
                 context.getString(R.string.machine_reset_ask)
             } else {
-                context.getString(R.string.settings_reset_ask, parts.joinToString("・"))
+                context.getString(R.string.settings_reset_ask, parts.joinToString(context.getString(R.string.list_separator)))
             }
             AlertDialog.Builder(context, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("設定")
+                .setTitle(R.string.settings)
                 .setMessage(message)
                 .setPositiveButton(R.string.machine_reset_now) { _, _ -> Np2Native.reset() }
                 .setNegativeButton(R.string.machine_reset_later, null)

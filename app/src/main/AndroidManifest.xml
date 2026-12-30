@@ -19,7 +19,8 @@
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:theme="@style/AppTheme"
-        android:hardwareAccelerated="true">
+        android:hardwareAccelerated="true"
+        android:localeConfig="@xml/locales_config">
 
         <!-- configChanges: 端末の設定などが変わっても画面を作り直させない (作り直すと、エミュレータも起動し直しになる)。
              fontScale は文字の大きさ、density は表示サイズ、fontWeightAdjustment は文字の太さ -->

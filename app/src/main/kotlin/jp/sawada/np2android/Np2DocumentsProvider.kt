@@ -41,7 +41,7 @@ class Np2DocumentsProvider : DocumentsProvider() {
             add(Root.COLUMN_ROOT_ID, ROOT_ID)
             add(Root.COLUMN_DOCUMENT_ID, ROOT_ID)
             add(Root.COLUMN_TITLE, context!!.getString(R.string.app_name))
-            add(Root.COLUMN_SUMMARY, "作業フォルダ")
+            add(Root.COLUMN_SUMMARY, context!!.getString(R.string.files_root_summary))
             add(Root.COLUMN_FLAGS, Root.FLAG_SUPPORTS_CREATE or Root.FLAG_LOCAL_ONLY or Root.FLAG_SUPPORTS_IS_CHILD)
             add(Root.COLUMN_ICON, R.mipmap.ic_launcher)
             add(Root.COLUMN_AVAILABLE_BYTES, dir.usableSpace)
@@ -178,9 +178,9 @@ class Np2DocumentsProvider : DocumentsProvider() {
     }
 
     private fun summaryOf(f: File, used: Boolean): String? = when {
-        used -> "使用中のため書き込み・削除はできません"
+        used -> context!!.getString(R.string.files_in_use)
         f.name == "np2.cfg" && f.parentFile?.canonicalPath == root.canonicalPath ->
-            "編集は次回起動時に反映 (それまでに設定を変えると上書きされます)"
+            context!!.getString(R.string.files_cfg_note)
         else -> null
     }
 
@@ -235,7 +235,7 @@ class Np2DocumentsProvider : DocumentsProvider() {
     }
 
     private fun inUseError(file: File) =
-        SecurityException("${file.name} はエミュレータが使用中です。取り出すか、アプリを終了してから操作してください。")
+        SecurityException(context!!.getString(R.string.files_in_use_error, file.name))
 
     private fun childrenUri(parentId: String): Uri = DocumentsContract.buildChildDocumentsUri(AUTHORITY, parentId)
 

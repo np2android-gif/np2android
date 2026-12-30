@@ -346,14 +346,13 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
         val dest = File(dir, DiskImages.fitName(dir, name))
         if (dest.exists()) {
             dialog()
-                .setTitle("同じ名前のファイルがあります")
-                .setMessage("${dest.name} はすでに取り込まれています。\n" +
-                        "上書きすると、取り込み済みのイメージに保存された変更は失われます。")
-                .setPositiveButton("上書きする") { _, _ ->
+                .setTitle(R.string.import_exists_title)
+                .setMessage(getString(R.string.import_exists_message, dest.name))
+                .setPositiveButton(R.string.import_overwrite) { _, _ ->
                     if (DiskImages.isInUse(dest)) showOverwriteInUse(dest) else copyAndInsert(uri, dest, target)
                 }
-                .setNeutralButton("既存のものを使う") { _, _ -> menu.insert(target, dest) }
-                .setNegativeButton("キャンセル", null)
+                .setNeutralButton(R.string.import_use_existing) { _, _ -> menu.insert(target, dest) }
+                .setNegativeButton(R.string.cancel, null)
                 .show()
         } else {
             copyAndInsert(uri, dest, target)
@@ -371,7 +370,7 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
 
     private fun copyAndInsert(uri: Uri, dest: File, target: Np2Menu.DiskTarget) {
         val dp = resources.displayMetrics.density
-        val text = TextView(this).apply { text = "${dest.name}\nコピーしています…" }
+        val text = TextView(this).apply { text = getString(R.string.import_copying, dest.name) }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -390,7 +389,7 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
                     val now = SystemClock.uptimeMillis()
                     if (now - lastUpdate > 200) {
                         lastUpdate = now
-                        runOnUiThread { text.text = "${dest.name}\nコピーしています… %.1f MB".format(bytes / 1048576.0) }
+                        runOnUiThread { text.text = getString(R.string.import_copying_mb, dest.name, bytes / 1048576.0) }
                     }
                 }
             }.exceptionOrNull()
@@ -399,7 +398,7 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
                     // 画面が作り直された。ドライブには入れず、取り込めたかだけを知らせる (取り込んだものはメニューから選べる)
                     Log.i(TAG, "import finished without activity: ${dest.name} $error")
                     menu.toast(if (error == null) getString(R.string.disk_imported, dest.name)
-                               else "取り込みに失敗しました: ${error.message}")
+                               else getString(R.string.import_failed, error.message))
                     return@runOnUiThread
                 }
                 progress.dismiss()
@@ -408,7 +407,7 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
                 } else if (error is DiskImages.InUseException) {
                     showOverwriteInUse(dest)
                 } else {
-                    menu.toast("取り込みに失敗しました: ${error.message}")
+                    menu.toast(getString(R.string.import_failed, error.message))
                 }
             }
         }
@@ -620,18 +619,13 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
         // ファイル画面は各ファイルの説明欄を表示しないので、注意点は初回だけここで案内する
         if (!settings.fileManagerNoticeShown) {
             dialog()
-                .setTitle("ファイル管理")
-                .setMessage("作業フォルダを端末の「ファイル」画面で開きます。\n\n" +
-                        "・np2.cfg を編集した内容は、次にアプリを起動したときに反映されます。" +
-                        "それまでにメニューで設定を変えると、編集した内容は上書きされます。" +
-                        "編集する前にアプリを終了しておくのが確実です。\n\n" +
-                        "・使用中のディスクイメージは、書き込み・削除・名前の変更・移動ができません。" +
-                        "取り出すか、アプリを終了してから操作してください。")
-                .setPositiveButton("開く") { _, _ ->
+                .setTitle(R.string.menu_files)
+                .setMessage(R.string.files_notice)
+                .setPositiveButton(R.string.files_open) { _, _ ->
                     settings.fileManagerNoticeShown = true
                     startFileManager()
                 }
-                .setNegativeButton("キャンセル", null)
+                .setNegativeButton(R.string.cancel, null)
                 .show()
             return
         }
@@ -656,9 +650,9 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
             }
         }
         dialog()
-            .setTitle("ファイル管理を開けません")
-            .setMessage("端末の「ファイル」アプリで「${getString(R.string.app_name)}」を開いてください。")
-            .setPositiveButton("OK", null)
+            .setTitle(R.string.files_failed_title)
+            .setMessage(getString(R.string.files_failed_message, getString(R.string.app_name)))
+            .setPositiveButton(R.string.ok, null)
             .show()
     }
 
@@ -925,8 +919,8 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
     // ---- keymap ファイル (.key) ---------------------------------------------
 
     override fun keymapStatus(): String {
-        val name = CustomKeymap.name(this) ?: return "未設定 (標準の割り当て)"
-        return "$name (${KeyMapper.custom.size()} キー)"
+        val name = CustomKeymap.name(this) ?: return getString(R.string.keymap_default)
+        return getString(R.string.keymap_name_count, name, KeyMapper.custom.size())
     }
 
     override fun importKeymap() {
@@ -940,7 +934,7 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
     override fun clearKeymap() {
         CustomKeymap.clear(this)
         KeyMapper.custom = SparseIntArray()
-        menu.toast("キー割り当てを標準に戻しました")
+        menu.toast(getString(R.string.keymap_cleared))
     }
 
     private fun onKeymapPicked(uri: Uri) {
@@ -950,18 +944,19 @@ class Np2Activity : SDLActivity(), KeyboardController.Actions, Np2Menu.Host, Set
                 ?.toString(Charsets.ISO_8859_1)   // 数字とカンマだけなので文字コードは問わない
         }.getOrNull()
         if (text == null) {
-            menu.toast("読み込めませんでした: $name")
+            menu.toast(getString(R.string.keymap_read_failed, name))
             return
         }
         val parsed = CustomKeymap.parse(text)
         if (parsed.entries.size() == 0) {
-            menu.toast("$name に有効な割り当てがありません (書式: scancode,np2 コード)")
+            menu.toast(getString(R.string.keymap_no_entries, name))
             return
         }
         CustomKeymap.save(this, name, parsed.entries)
         KeyMapper.custom = parsed.entries
-        menu.toast("$name: ${parsed.entries.size()} キーを割り当てました" +
-                if (parsed.skipped > 0) " (読み飛ばした行 ${parsed.skipped})" else "")
+        menu.toast(if (parsed.skipped > 0)
+                getString(R.string.keymap_assigned_skipped, name, parsed.entries.size(), parsed.skipped)
+            else getString(R.string.keymap_assigned, name, parsed.entries.size()))
     }
 
     // ---- 戻る操作 -----------------------------------------------------------

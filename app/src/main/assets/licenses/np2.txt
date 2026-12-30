@@ -16,3 +16,22 @@ Xnp2 の README (11.2. 著作権) より:
 
 IA-32 CPU コア (i386c) は別途「IA-32 CPU コア」のライセンスに従います。
 FDD・HDD・CD-ROM イメージの処理 (diskimage/、fdd/sxsihdd.c など) は NP2kai のものを使用しています (「NP2kai」参照)。
+
+----------------------------------------------------------------
+English translation (the Japanese text above is the original)
+
+This app is based on the source code of Xnp2 0.86.
+From the README of Xnp2 (11.2. Copyright):
+
+  The copyright and other intellectual property rights of this software are held
+  by the Neko Project II development team (ねこさん開発ちーむ), under the laws of Japan.
+
+  The source code of Neko Project is under the modified BSD license. The source
+  code specific to Xnp2 is also under the modified BSD license. There is no
+  obligation to show the copyright notice on redistribution.
+
+  Xnp2 comes with no warranty. The author accepts no responsibility for any
+  profit or loss arising from the use of Xnp2.
+
+The IA-32 CPU core (i386c) is under a separate license; see "IA-32 CPU core".
+The FDD, HDD and CD-ROM image handling (diskimage/, fdd/sxsihdd.c and others) is taken from NP2kai (see "NP2kai").

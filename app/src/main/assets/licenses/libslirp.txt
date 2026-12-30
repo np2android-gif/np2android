@@ -2,6 +2,10 @@ libslirp 4.9.8 (アプリの中の NAT・DHCP・DNS。LAN ボードを外とつ�
 https://gitlab.freedesktop.org/slirp/libslirp から取り込んだもの。
 以下は libslirp の COPYRIGHT と LICENSE。各ファイルの著作権者は、それぞれのファイルの先頭に書かれている。
 
+libslirp 4.9.8 (NAT, DHCP and DNS inside the app; connects the LAN board to the outside)
+Taken from https://gitlab.freedesktop.org/slirp/libslirp.
+The following are COPYRIGHT and LICENSE of libslirp. The copyright holders of each file are given at the top of that file.
+
 --------------------------------------
 COPYRIGHT
 --------------------------------------
@@ -70,6 +74,9 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 --------------------------------------
 MIT ライセンスのファイル (arp_table.c・bootp.c・dnssearch.c・slirp.c・state.c・stream.c・tftp.c・util.c・util.h)
 著作権者はファイルごとに違う (Fabrice Bellard 氏、Red Hat, Inc.、AdaCore、Klaus Stengel 氏、Magnus Damm 氏。各ファイルの先頭)。以下は slirp.c の先頭。
+Files under the MIT License (arp_table.c, bootp.c, dnssearch.c, slirp.c, state.c, stream.c, tftp.c, util.c, util.h)
+The copyright holders differ by file (Fabrice Bellard, Red Hat, Inc., AdaCore, Klaus Stengel, Magnus Damm; see the top of each file). The following is from the top of slirp.c.
+
 --------------------------------------
 libslirp glue
 

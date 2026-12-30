@@ -1,5 +1,7 @@
 package jp.sawada.np2android
 
+import android.content.Context
+
 /**
  * ステートのディスクの確認結果 (port/np2bridge.c の checkdisks) を、確認ダイアログの文にする。
  * 1 行に 1 台、"名前\t種類\tセーブ時のファイル名\t今のファイル名\tセーブ時の ID\t今の ID"。
@@ -29,42 +31,32 @@ class StateDiskCheck(
     /** セーブ後に書き換えられたディスクがある (ロードするとゲストのファイルシステムが壊れるおそれ) */
     val hasUpdated = lines.any { it.kind == "updated" }
 
-    /** 確認の本文。[loadWord] は「ロード」か「レジューム」 */
-    fun message(loadWord: String): String {
+    /** 確認の本文。[resume] はレジュームの確認 (false はステートのロード) */
+    fun message(ctx: Context, resume: Boolean): String {
+        val word = ctx.getString(if (resume) R.string.check_word_resume else R.string.check_word_load)
         val sb = StringBuilder()
         for (l in lines) {
-            sb.append("・").append(l.label).append(": ").append(
+            sb.append(ctx.getString(R.string.bullet)).append(l.label).append(": ").append(
                 when (l.kind) {
-                    "updated" -> "${l.saved} はセーブのあとで書き換えられています"
-                    "notfound" -> if (l.savedUnavailable()) {
-                        "${l.saved} は SD カードなどにあり、今は開けません。${loadWord}すると、このドライブは空になり、" +
-                                "次の前回の続きにも空で記録されます"
-                    } else {
-                        "${l.saved} が見つかりません。${loadWord}すると、このドライブは空になります"
-                    }
-                    "gone" -> "${loadWord}すると、今の ${l.now} は外れます (セーブ時はつながっていません)" +
-                            if (inHistory(l.nowId, l.now)) "。後でメニューの履歴から入れ直せます" else ""
-                    else -> "${loadWord}すると、${l.now.ifEmpty { "(なし)" }} から ${l.saved} に切り替わります"
+                    "updated" -> ctx.getString(R.string.check_updated, l.saved)
+                    "notfound" -> ctx.getString(
+                        if (l.savedUnavailable()) R.string.check_unavailable else R.string.check_not_found, word, l.saved)
+                    "gone" -> ctx.getString(
+                        if (inHistory(l.nowId, l.now)) R.string.check_gone_history else R.string.check_gone, word, l.now)
+                    else -> ctx.getString(R.string.check_change, word,
+                        l.now.ifEmpty { ctx.getString(R.string.none) }, l.saved)
                 }
             ).append('\n')
         }
-        if (hasUpdated) {
-            sb.append("\n書き換えられたディスクのまま${loadWord}すると、ゲストのファイルシステムが壊れるおそれがあります。" +
-                    "ふつうは${loadWord}しないでください。")
-        } else {
-            sb.append("\n${loadWord}すると、HDD の設定もセーブ時のディスクに合わせて変わります。")
-        }
+        sb.append('\n').append(
+            ctx.getString(if (hasUpdated) R.string.check_updated_warning else R.string.check_hdd_changes, word))
         val notFound = lines.filter { it.kind == "notfound" }
         if (notFound.any { it.savedUnavailable() }) {
-            sb.append(if (loadWord == "レジューム") {
-                "\n\n今は開けないディスクは、SD カードなどをつないでから、アプリを開き直してください (「終了」を選ぶと、" +
-                        "何も保存せずに閉じます)。"
-            } else {
-                "\n\n今は開けないディスクは、SD カードなどをつないでから${loadWord}してください。"
-            })
+            sb.append("\n\n")
+                .append(ctx.getString(if (resume) R.string.check_reconnect_resume else R.string.check_reconnect_load))
         }
         if (notFound.any { !it.savedUnavailable() }) {
-            sb.append("\n\n見つからないディスクは、${loadWord}後にメニューの「端末のファイルを直接開く」で選び直してください。")
+            sb.append("\n\n").append(ctx.getString(R.string.check_reselect, word))
         }
         return sb.toString()
     }

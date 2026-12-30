@@ -6,6 +6,14 @@ FDC: io/fdc.c・fdc.h (Windows NT/2000 の FD ドライバが動くようにし�
 ゲスト側: 「Neko Project II ホスト共有ドライブドライバ for WinNT」ver1.5 (SimK)。アプリに同梱の CD (hstdrvnt.iso) に入っています。
 以下は NP21/W の LICENSES/LICENSE.TXT。
 
+Neko Project 21/W (host drive for Windows NT/2000, FDC)
+Taken from Neko Project 21/W rev107.
+Emulator side: generic/hostdrvnt.c, hostdrvnt.h, hostdrvntdef.h, hostdrvwincompat.c, hostdrvwincompat.h, and the short-name part of generic/hostdrvs.c (hostdrvsfn.c in this app).
+FDC: io/fdc.c and fdc.h (the version that works with the Windows NT/2000 floppy driver), and the upper 8 bits of the DMA address in io/dmac.c (0E05h to 0E0Bh).
+Window accelerator: wab/wab.c and wab.h (only the parts used on Android). The Cirrus CL-GD54xx emulation is under the MIT License and is listed separately.
+Guest side: "Neko Project II host shared drive driver for WinNT" ver1.5 (SimK), on the CD bundled with the app (hstdrvnt.iso).
+The following is LICENSES/LICENSE.TXT of NP21/W.
+
 他のLICENSE文書で該当していないソースコードへ適用
 
 Copyright (c) 1999-2025, NP2 developer team

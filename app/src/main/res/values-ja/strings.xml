@@ -1,0 +1,313 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 日本語。文を足す・変えるときは、values (英語) と両方を直す -->
+<resources>
+    <!-- SAF によるディスクイメージの直接オープン -->
+    <string name="disk_open_direct">＋ 端末のファイルを直接開く…</string>
+    <string name="disk_import_copy">＋ 端末から取り込む (コピー)…</string>
+    <string name="disk_direct_suffix">%1$s (直接)</string>
+    <string name="disk_inserted">%1$s に %2$s を入れました</string>
+    <string name="disk_inserted_readonly">%1$s に %2$s を入れました (書き込み禁止)</string>
+    <string name="disk_opening">%1$s\n開いています…</string>
+    <string name="font_preparing">フォントを準備しています…\n(初めて起動したときだけ)</string>
+    <string name="disk_unsupported_title">対応していない形式です</string>
+    <string name="disk_unsupported_message">%1$s\n\n%2$s に使える拡張子:\n%3$s</string>
+    <string name="disk_not_seekable_title">この場所のファイルは直接開けません</string>
+    <string name="disk_not_seekable_message">%1$s は、ファイルを直接読み書きできない場所 (クラウドなど) にあります。\n作業フォルダにコピーして使いますか？</string>
+    <string name="disk_not_local_title">端末のストレージに無いファイルです</string>
+    <string name="disk_not_local_message">%1$s の実体は端末のストレージに無いため (クラウドや他のアプリの領域など)、書き込んでも元の場所に保存されない可能性があります。\n\n読み取り専用で開くか、作業フォルダにコピーして使ってください。</string>
+    <string name="disk_open_readonly">読み取り専用で開く</string>
+    <string name="disk_copy">コピーして使う</string>
+    <string name="disk_not_found">ファイルが見つかりません: %1$s</string>
+    <string name="disk_lost_title">ディスクイメージが見つかりません</string>
+    <string name="disk_lost">次のイメージが見つからないため、履歴から外しました (移動または削除された可能性があります)。\n\n%1$s\n\n使うときは、メニューの「端末のファイルを直接開く」で選び直してください。</string>
+    <string name="disk_unavailable_title">今は開けないディスクイメージがあります</string>
+    <string name="disk_unavailable">次のイメージは SD カードなどにあり、今は開けません。\n\n%1$s\n\nこのまま使うと、上のイメージのドライブは空のまま、前回の続き (レジューム) に記録されます。SD カードなどをつないでから、アプリを開き直してください。\n「終了」を選ぶと、何も保存せずに閉じます。</string>
+    <string name="disk_unavailable_exit">終了</string>
+    <string name="disk_unavailable_continue">このまま続ける</string>
+    <string name="disk_unavailable_now_title">今は開けません</string>
+    <string name="disk_unavailable_now">%1$s は今は開けません (SD カードが外れている、クラウドにつながらないなど)。\nSD カードなどをつないでから、もう一度選んでください。</string>
+    <string name="disk_remove_history">履歴から消す</string>
+    <string name="disk_removed_history">%1$s を履歴から消しました</string>
+    <string name="disk_unavailable_suffix">%1$s (直接・今は開けません)</string>
+    <string name="disk_hdd_unavailable">%2$s に設定されている %1$s は SD カードなどにあり、今は開けません。%2$s は未接続として動いています。\nSD カードなどをつないでから、アプリを開き直すか、メニューの履歴から入れ直してください。</string>
+    <string name="disk_in_use_title">このイメージは使用中です</string>
+    <string name="disk_in_use_message">%1$s は %2$s で使用中です。\n同じイメージを2つのドライブで使うとイメージが壊れるため、%3$s には入れられません。</string>
+    <string name="disk_overwrite_in_use">%1$s は使用中です。取り出してから、もう一度取り込んでください。HDD は、外した後にリセットが必要です。</string>
+    <string name="disk_mount_failed_title">ディスクイメージを使えません</string>
+    <string name="disk_mount_failed">%1$s を %2$s に入れられませんでした。\n対応していない形式か、イメージのサイズや中身が壊れている可能性があります。</string>
+    <string name="disk_name_too_long">%1$s は名前が長すぎるため、使えません。「ファイル管理」で短い名前に変えてから、もう一度選んでください。</string>
+    <string name="disk_hdd_failed">%2$s に設定されている %1$s を開けませんでした。%2$s は未接続として起動しています。\n対応していない形式か、イメージが壊れている・見つからない可能性があります。メニューから設定し直してください。</string>
+    <string name="disk_hdd_readonly">このイメージは書き込み禁止で開きました。HDD への書き込みはエラーになります。</string>
+    <string name="cd_ejected">CD-ROM を取り出しました</string>
+    <string name="cd_mount_failed">%1$s を CD-ROM として開けませんでした。CD-ROM ドライブは空になっています。\n対応している形式は .iso、データだけの生イメージ (.bin・.img)、.bin が 1 つの .cue、.ccd・.cdm (+ .img)、.mds (+ .mdf) です。</string>
+    <string name="cd_pick_one">CD-ROM のイメージは 1 つだけ選んでください (.cue・.ccd・.cdm・.mds と、それが使う .bin・.img・.mdf は一緒に選べます)。</string>
+    <string name="cd_cue_nofile">%1$s には、使うファイル (FILE の行) が書かれていません。</string>
+    <string name="cd_cue_multi">%1$s はトラックごとに複数のファイルに分かれているため、使えません。1 つの .bin にまとめたものを使ってください。</string>
+    <string name="cd_pick_bin_title">イメージの本体を選んでください</string>
+    <string name="cd_pick_bin_message">%1$s が使う %2$s を選んでください。\n次からは、ファイルを選ぶ画面で 2 つを一緒に選ぶこともできます。</string>
+    <string name="cd_pick_bin_button">選ぶ</string>
+    <string name="cd_no_drive">CD-ROM ドライブがありません。CD-ROM は IDE が有効な構成でだけ使えます。</string>
+    <string name="cd_not_seekable_message">%1$s は、ファイルを直接読めない場所 (クラウドなど) にあります。端末のストレージに置いてから開いてください。</string>
+    <string name="disk_imported">%1$s を取り込みました。ドライブには入れていないので、メニューから選んでください</string>
+    <string name="state_load_failed">ステートの読み込みに失敗しました</string>
+    <string name="state_load_failed_reset">%1$s を途中までしか読み込めなかったため、リセットしました。\n\nステートのファイルが壊れているか、古い版のものである可能性があります。</string>
+    <string name="cpu_reset">CPU が停止したためリセットしました</string>
+    <string name="disk_write_error">%1$s への書き込みに失敗しました。元の場所が使えなくなっていないか確認してください。</string>
+
+    <!-- 空のディスクイメージ作成 -->
+    <string name="newdisk_menu">新しいディスクイメージを作る…</string>
+    <string name="newdisk_title">新しいディスクイメージ</string>
+    <string name="newdisk_name_title">ファイル名 (.%1$s)</string>
+    <string name="newdisk_create">作成</string>
+    <string name="newdisk_exists">%1$s はすでにあります。別の名前にしてください。</string>
+    <string name="newdisk_creating">%1$s を作成しています…</string>
+    <string name="newdisk_done">%1$s を作業フォルダ (disks) に作りました。\nFDD・HDD のメニューから選んで使えます。</string>
+    <string name="newdisk_failed">%1$s を作れませんでした</string>
+    <string name="newdisk_creating_pct">%1$s を作成しています… %2$d%%</string>
+    <string name="newdisk_no_space">%1$s を作るには約 %2$sMB の空きが要りますが、作業フォルダのある場所の空きは %3$sMB です。ファイルを整理してから作り直してください。</string>
+
+    <!-- このアプリについて -->
+    <string name="about_menu">このアプリについて</string>
+
+    <string name="cancel">キャンセル</string>
+    <string name="ok">OK</string>
+
+    <!-- タップのクリック -->
+    <string name="key_legends">キートップの刻印</string>
+    <string name="key_legends_pc98">PC-98 と同じ</string>
+    <string name="key_legends_single">1 文字</string>
+    <string name="tap_drag">ダブルタップ＆ドラッグ</string>
+    <string name="tap_drag_note">オンのときは、タップのクリックを少し (0.3 秒) 待ってから送ります。その間に再度タップし押しっぱなしにするとドラッグできます。オフにすると待ち時間は無くなりますが、ダブルタップしたまま押しっぱなしにしてもダブルクリックとなります。</string>
+
+    <!-- 拡張メモリ・CPU 倍率 (np2.cfg の ExMemory・clk_mult) -->
+    <string name="machine_title">拡張メモリと CPU 倍率</string>
+    <string name="machine_extmem">拡張メモリ</string>
+    <string name="machine_extmem_value">%1$dMB</string>
+    <string name="machine_extmem_note">Windows 2000 の目安は 32MB 以上、推奨は 64MB です (63MB にすると、本体のメモリと合わせて約 64MB)。大きくするほど、ステートと自動保存のファイルも大きくなり、保存に時間がかかります。</string>
+    <string name="machine_clock">CPU 倍率</string>
+    <string name="machine_clock_value">×%1$d (%2$sMHz)</string>
+    <string name="machine_clock_note">上げすぎると、かえって動きがカクつくことがあります。端末の速さを超えた分は速くならず、ゲストの時計と音が遅れます (目安は README)。</string>
+    <string name="cpu_586_switch">CPU を 586 (Pentium) にする</string>
+    <string name="cpu_586_note">リセットで反映されます。586 以上が要る OS (FreeBSD など) のときだけオンにしてください。Windows や MS-DOS は、オフ (486) のままにすることを推奨します。</string>
+    <string name="cpu_586">CPU 586</string>
+    <string name="cpu_486">CPU 486</string>
+    <string name="settings_reset_cpu">CPU の種類</string>
+    <string name="machine_pending">今は %1$s で動いています。リセットで反映されます。</string>
+    <string name="machine_reset_ask">拡張メモリ・CPU 倍率は、リセットで反映されます。今リセットしますか？\n(保存していない作業は消えます)</string>
+    <string name="machine_reset_now">リセット</string>
+    <string name="machine_reset_later">後で</string>
+
+    <!-- 音 (np2.cfg の SNDboard・opt86BRD・opt26BRD・volume_*・BEEP_vol・Latencys) -->
+    <string name="sound_title">音</string>
+    <string name="sound_board">音源ボード</string>
+    <string name="sound_board_none">なし</string>
+    <string name="sound_board_86cb">PC-9801-86 + ADPCM (ちびおと)</string>
+    <string name="sound_board_26_86">PC-9801-26K + 86</string>
+    <string name="sound_board_speak">スピークボード</string>
+    <string name="sound_board_spark">スパークボード</string>
+    <string name="sound_board_so">サウンドオーケストラ</string>
+    <string name="sound_board_sov">サウンドオーケストラ V</string>
+    <string name="sound_86_title">PC-9801-86 の設定</string>
+    <string name="sound_26_title">PC-9801-26K の設定</string>
+    <string name="sound_io">I/O</string>
+    <string name="sound_int">INT</string>
+    <string name="sound_int_off">なし</string>
+    <string name="sound_86_rom">ボードの ROM を使う (CC000h)</string>
+    <string name="sound_26_rom">ROM</string>
+    <string name="sound_rom_none">なし</string>
+    <string name="sound_board_note">音源ボードとボードの設定は、リセットで反映されます。ソフトが決まった I/O や INT を前提にしていることが多いので、分からなければ変えないでください。</string>
+    <string name="sound_vol_fm">FM の音量</string>
+    <string name="sound_vol_ssg">SSG の音量</string>
+    <string name="sound_vol_adpcm">ADPCM の音量</string>
+    <string name="sound_vol_pcm">PCM の音量</string>
+    <string name="sound_vol_rhythm">リズムの音量</string>
+    <string name="sound_vol_note">音量はすぐ効きます (64 が標準)。</string>
+    <string name="sound_beep">BEEP</string>
+    <string name="sound_beep_off">切</string>
+    <string name="sound_beep_low">小</string>
+    <string name="sound_beep_mid">中</string>
+    <string name="sound_beep_high">大</string>
+    <string name="sound_delay">音の遅れ (バッファ)</string>
+    <string name="sound_delay_value">%1$d ミリ秒</string>
+    <string name="sound_delay_default">%1$d ミリ秒 (標準)</string>
+    <string name="sound_delay_note">短くすると、音が出るまでの遅れが減りますが、端末によっては音が途切れます。途切れるときは標準に戻してください。リセットで反映されます。</string>
+    <string name="sound_pending">今は %1$s で動いています。リセットで反映されます。</string>
+    <string name="settings_reset_ask">変えた設定 (%1$s) は、リセットで反映されます。今リセットしますか？\n(保存していない作業は消えます)</string>
+    <string name="settings_reset_machine">拡張メモリ・CPU 倍率</string>
+    <string name="settings_reset_sound">音</string>
+    <string name="settings_reset_screen">画面</string>
+    <string name="screen_title">画面</string>
+    <string name="screen_wab">ウィンドウアクセラレータ (PC-9821Xe10 内蔵 CL-GD5430)</string>
+    <string name="screen_wab_on">オン</string>
+    <string name="screen_wab_off">オフ</string>
+    <string name="screen_wab_note">リセットで反映されます。Windows 2000 にドライバを入れると、ウィンドウアクセラレータの画面 (1024×768 まで) で使えます。オンのときは、少し遅くなります。</string>
+    <!-- ANDROID-LAN: LAN (MELCO LGY-98) -->
+    <string name="settings_reset_lan">LAN</string>
+    <string name="cdpos_title">CD-ROM の位置</string>
+    <string name="cdpos_switch">CD-ROM を HDD2 の場所 (プライマリ・スレーブ) に置く</string>
+    <string name="cdpos_note">リセットで反映されます。IDE の 2 つ目のチャネルを使わない OS (FreeBSD(98) 15.1 など) で CD-ROM を使うときだけオンにしてください。HDD2 と同時には使えません。Windows や MS-DOS は、オフ (セカンダリ・マスター) のままにすることを推奨します。</string>
+    <string name="cdpos_hdd2">HDD2 を選んでいるので、CD-ROM はセカンダリ・マスターになります。HDD2 を取り出してリセットすると移ります。</string>
+    <string name="cdpos_primary">CD-ROM がプライマリ・スレーブ</string>
+    <string name="cdpos_secondary">CD-ROM がセカンダリ・マスター</string>
+    <string name="settings_reset_cdpos">CD-ROM の位置</string>
+    <string name="lan_title">LAN</string>
+    <string name="lan_enable">LAN ボード (MELCO LGY-98)</string>
+    <string name="lan_on_irq">オン (IRQ %1$d)</string>
+    <string name="lan_off">オフ</string>
+    <string name="lan_irq">IRQ</string>
+    <string name="lan_irq_value">%1$d (INT%2$d)</string>
+    <string name="lan_irq_default">%1$d (INT%2$d、標準)</string>
+    <string name="lan_irq_note">ゲストのドライバに入れた値と合わせてください。NP21/W の既定は 5 です。Mate-X PCM と同じ番号にしないでください。12 は PC-9801-86 の FM 音源と同じ番号なので、ほかの番号を推奨します。リセットで反映されます。</string>
+    <string name="lan_note">リセットで反映されます。Windows 2000 に CD のドライバ (VALUEADD\\3RDPARTY\\DRIVERS.JPN\\NEC98\\MELCO\\LGY98) を入れ、I/O %1$04Xh・IRQ %2$d に合わせると、インターネットにつながります (家の LAN の機器と、この端末の中にはつながりません)。外から PC-98 の中へは入れません。\nWindows 2000 は更新が止まっていて、保護が古いままです。ゲストから開いたサイトやファイルが悪いものだと被害を受けます。使わないときはオフにしてください。</string>
+
+    <!-- I/O ポート (np2cfg.sysiomsk) -->
+    <string name="io_port16_title">I/O ポート</string>
+    <string name="io_port16">I/O ポートを 16 ビットで見分ける (PC-9821)</string>
+    <string name="io_port16_note">オフにすると古い PC-98 と同じく、本体の機器が I/O ポートの上位バイトを無視します。Windows 2000 などはオンで使ってください。古いソフトで動かないものがあれば、オフにして試してください。\n切り替えたら、ゲストをリセットしてください。</string>
+
+    <!-- ホストドライブ (hostdrv) -->
+    <string name="hostdrv_title">ホストドライブ</string>
+    <string name="hostdrv_enable">ホストドライブを使う</string>
+    <string name="hostdrv_write">書き込みを許可</string>
+    <string name="hostdrv_nt">Windows NT/2000 からも使う</string>
+    <string name="hostdrv_nt_note">Windows NT/2000 に NP21/W のホスト共有ドライブドライバ (hstdrvnt) を入れると、HOSTDRV フォルダがドライブ (ふつうは Z:) として見えます。ドライバは、メニューの CD-ROM →「Windows NT/2000 用ホストドライブのドライバ」で CD として入れられます。切り替えたら、ゲストをリセットしてください。オンで保存したレジュームやステートは、0.86-a17 以前の版では読めません。</string>
+    <string name="hostdrv_delete">削除・名前の変更を許可 (Windows NT/2000 だけ)</string>
+    <string name="hostdrv_delete_confirm">Windows NT/2000 から、HOSTDRV フォルダの中のファイルやフォルダを消したり、名前を変えたりできるようにします。\nゲストの誤った操作や不具合で、Android 側のファイルが消えることがあります。大事なファイルは HOSTDRV フォルダに置いたままにしないでください。\n切り替えは次の操作から効きます。</string>
+    <string name="hostdrv_delete_allow">許可する</string>
+    <string name="hostdrvnt_driver_cd">Windows NT/2000 用ホストドライブのドライバ</string>
+    <string name="hostdrvnt_driver_failed">ドライバの CD を用意できませんでした。</string>
+    <string name="hostdrv_note">作業フォルダの HOSTDRV フォルダを DOS から読み書きできるようにします。DOS で np2tool.d88 の HOSTDRV.COM を常駐させると (例: hostdrv g)、指定したドライブに見えます。中身はファイルアプリの「Neko Project II for Android」→ HOSTDRV から出し入れできます。DOS からはファイルの削除・名前の変更、フォルダの作成・削除はできません。\nオン・オフを切り替えたら、ゲストをリセットしてください。</string>
+
+    <!-- 並べるときの区切りと、箇条書きの印 -->
+    <string name="list_separator">・</string>
+    <string name="bullet">・</string>
+    <string name="none">(なし)</string>
+    <string name="close">閉じる</string>
+    <string name="settings">設定</string>
+
+    <!-- メニュー -->
+    <string name="menu_save_state">ステートセーブ</string>
+    <string name="menu_load_state">ステートロード</string>
+    <string name="menu_reset">リセット</string>
+    <string name="menu_builtin">詳細設定 (np2 内蔵メニュー)</string>
+    <string name="menu_files">ファイル管理</string>
+    <string name="menu_exit">終了</string>
+    <string name="menu_eject">取り出す</string>
+    <string name="reset_ask">リセットしますか？</string>
+    <string name="exit_ask">Neko Project II を終了しますか？</string>
+    <string name="disk_ejected">%1$s を取り出しました</string>
+    <string name="hdd_changed">%1$s を %2$s に変更しました。</string>
+    <string name="hdd_removed">%1$s を外しました。</string>
+    <string name="hdd_reset_ask">%1$s\nHDD の変更はリセットで反映されます。いまリセットしますか？</string>
+    <string name="hdd_reset_later">あとで</string>
+
+    <!-- ステート -->
+    <string name="slot_quick">クイックセーブ</string>
+    <string name="slot_number">スロット %1$d</string>
+    <string name="slot_empty_mark">(空)</string>
+    <string name="slot_overwrite_ask">%1$s に上書きしますか？</string>
+    <string name="slot_load_ask">%1$s をロードしますか？\n現在の状態は失われます。</string>
+    <string name="slot_empty">%1$s は空です</string>
+    <string name="state_save_failed">セーブに失敗しました</string>
+    <string name="state_saved_quick">クイックセーブしました</string>
+    <string name="state_saved">スロット %1$d にセーブしました</string>
+    <string name="state_loaded">%1$s をロードしました</string>
+    <string name="state_loaded_quick">クイックセーブをロードしました</string>
+    <string name="state_quick_none">クイックセーブはまだありません</string>
+    <string name="state_incompatible">このステートは現在の構成では読み込めません</string>
+
+    <!-- ゲストの停止 -->
+    <string name="halted_title">ゲストが停止しました</string>
+    <string name="halted_message">ゲストが停止しました（Windows のシャットダウン後など）。アプリを終了するか、リセットして起動し直せます。アプリを終了すると、次は電源を入れたところから始まります（レジュームしません）。</string>
+    <string name="halted_exit">アプリを終了</string>
+
+    <!-- ステート・レジュームのディスクの確認 (StateDiskCheck.kt)。文の中の %1$s は、check_word_load か check_word_resume -->
+    <string name="check_word_load">ロード</string>
+    <string name="check_word_resume">レジューム</string>
+    <string name="state_conflict_title">%1$s のディスクが今と異なります</string>
+    <string name="state_conflict_load">ロード</string>
+    <string name="state_conflict_load_anyway">それでもロード</string>
+    <string name="check_updated">%1$s はセーブのあとで書き換えられています</string>
+    <string name="check_unavailable">%2$s は SD カードなどにあり、今は開けません。%1$sすると、このドライブは空になり、次の前回の続きにも空で記録されます</string>
+    <string name="check_not_found">%2$s が見つかりません。%1$sすると、このドライブは空になります</string>
+    <string name="check_gone">%1$sすると、今の %2$s は外れます (セーブ時はつながっていません)</string>
+    <string name="check_gone_history">%1$sすると、今の %2$s は外れます (セーブ時はつながっていません)。後でメニューの履歴から入れ直せます</string>
+    <string name="check_change">%1$sすると、%2$s から %3$s に切り替わります</string>
+    <string name="check_updated_warning">書き換えられたディスクのまま%1$sすると、ゲストのファイルシステムが壊れるおそれがあります。ふつうは%1$sしないでください。</string>
+    <string name="check_hdd_changes">%1$sすると、HDD の設定もセーブ時のディスクに合わせて変わります。</string>
+    <string name="check_reconnect_resume">今は開けないディスクは、SD カードなどをつないでから、アプリを開き直してください (「終了」を選ぶと、何も保存せずに閉じます)。</string>
+    <string name="check_reconnect_load">今は開けないディスクは、SD カードなどをつないでからロードしてください。</string>
+    <string name="check_reselect">見つからないディスクは、%1$s後にメニューの「端末のファイルを直接開く」で選び直してください。</string>
+
+    <!-- レジューム -->
+    <string name="resume_stale_title">前回の続き (レジューム) からは始められません</string>
+    <string name="resume_conflict_title">前回の続き (レジューム) のディスクが今と異なります</string>
+    <string name="resume_stale_message">前回は、アプリが前面に出ている間に停止しました（強制停止、アプリの異常終了、アプリの更新など）。\n\n今あるレジュームファイルは、最後にアプリが裏に回ったときのもので、その後にハードディスクへ書き込まれた内容と食い違います。そのまま続けるとディスクが壊れるため、前回の続き（レジューム）からは始められません。レジュームせずに起動します。\n\n実機の電源断と同様、OS によっては次の起動でディスクの検査（Windows の CHKDSK など）が行われることがあります。</string>
+    <string name="resume_skip">レジュームせずに起動</string>
+    <string name="resume_anyway">それでもレジューム</string>
+    <string name="resume_go">レジューム</string>
+    <string name="resume_failed">前回の続き (レジューム) を読み込めなかったため、最初から起動しました。</string>
+
+    <!-- 取り込み (コピー) -->
+    <string name="import_exists_title">同じ名前のファイルがあります</string>
+    <string name="import_exists_message">%1$s はすでに取り込まれています。\n上書きすると、取り込み済みのイメージに保存された変更は失われます。</string>
+    <string name="import_overwrite">上書きする</string>
+    <string name="import_use_existing">既存のものを使う</string>
+    <string name="import_copying">%1$s\nコピーしています…</string>
+    <string name="import_copying_mb">%1$s\nコピーしています… %2$.1f MB</string>
+    <string name="import_failed">取り込みに失敗しました: %1$s</string>
+
+    <!-- ファイル管理 -->
+    <string name="files_notice">作業フォルダを端末の「ファイル」画面で開きます。\n\n・np2.cfg を編集した内容は、次にアプリを起動したときに反映されます。それまでにメニューで設定を変えると、編集した内容は上書きされます。編集する前にアプリを終了しておくのが確実です。\n\n・使用中のディスクイメージは、書き込み・削除・名前の変更・移動ができません。取り出すか、アプリを終了してから操作してください。</string>
+    <string name="files_open">開く</string>
+    <string name="files_failed_title">ファイル管理を開けません</string>
+    <string name="files_failed_message">端末の「ファイル」アプリで「%1$s」を開いてください。</string>
+    <string name="files_root_summary">作業フォルダ</string>
+    <string name="files_in_use">使用中のため書き込み・削除はできません</string>
+    <string name="files_cfg_note">編集は次回起動時に反映 (それまでに設定を変えると上書きされます)</string>
+    <string name="files_in_use_error">%1$s はエミュレータが使用中です。取り出すか、アプリを終了してから操作してください。</string>
+
+    <!-- 設定 (画面の向き・操作) -->
+    <string name="orientation_title">画面の向き</string>
+    <string name="orientation_auto">自動</string>
+    <string name="orientation_landscape">横</string>
+    <string name="orientation_portrait">縦</string>
+    <string name="mouse_speed">マウスの速さ</string>
+    <string name="keyboard_height">フルキーボードの高さ (横画面)</string>
+    <string name="key_opacity">ソフトキーの不透明度</string>
+    <string name="show_side_keys">右の余白にキーを表示 (横画面)</string>
+    <string name="key_haptics">キーを押したときに振動</string>
+
+    <!-- 物理キーの割り当て (.key) -->
+    <string name="keymap_status">物理キーの割り当て: %1$s</string>
+    <string name="keymap_default">未設定 (標準の割り当て)</string>
+    <string name="keymap_name_count">%1$s (%2$d キー)</string>
+    <string name="keymap_import">keymap ファイルを読み込む…</string>
+    <string name="keymap_clear">標準に戻す</string>
+    <string name="keymap_cleared">キー割り当てを標準に戻しました</string>
+    <string name="keymap_read_failed">読み込めませんでした: %1$s</string>
+    <string name="keymap_no_entries">%1$s に有効な割り当てがありません (書式: scancode,np2 コード)</string>
+    <string name="keymap_assigned">%1$s: %2$d キーを割り当てました</string>
+    <string name="keymap_assigned_skipped">%1$s: %2$d キーを割り当てました (読み飛ばした行 %3$d)</string>
+
+    <!-- このアプリについて: 部品の名前とライセンス -->
+    <string name="about_i386c">IA-32 CPU コア (i386c)</string>
+    <string name="about_fpu">FPU エミュレーション (NP2kai)</string>
+    <string name="about_np2kai">NP2kai (FDD・HDD・CD-ROM イメージの処理)</string>
+    <string name="about_np21w">Neko Project 21/W (Windows NT 用ホストドライブ・hstdrvnt、FDC、ウィンドウアクセラレータ)</string>
+    <string name="about_gd54xx">Cirrus CL-GD54xx エミュレーション (QEMU 由来、NP21/W のウィンドウアクセラレータ)</string>
+    <string name="about_lgy98">LAN ボード MELCO LGY-98 エミュレーション (QEMU の NE2000 由来、NP21/W から取り込み)</string>
+    <string name="about_libslirp">libslirp (LAN の NAT・DHCP・DNS)</string>
+    <string name="about_font">DotGothic16 (漢字のフォント)</string>
+    <string name="license_bsd_modified">修正 BSD ライセンス</string>
+    <string name="license_bsd_modified_3">修正 BSD ライセンス (3 条項)</string>
+    <string name="license_bsd_3">BSD ライセンス (3 条項)</string>
+    <string name="license_bsd_nonaka">BSD ライセンス (NONAKA Kimihiro)</string>
+    <string name="license_bsd_nonaka_simk">BSD ライセンス (NONAKA Kimihiro、SimK)</string>
+    <string name="license_mit_bsd">MIT ライセンス / BSD ライセンス</string>
+    <string name="license_mit_bellard_suzuki">MIT ライセンス (Fabrice Bellard、Makoto Suzuki)</string>
+    <string name="license_mit_bellard">MIT ライセンス (Fabrice Bellard)</string>
+    <string name="license_bsd_3_mit">BSD ライセンス (3 条項) / MIT ライセンス</string>
+    <string name="license_zlib">zlib ライセンス</string>
+    <string name="license_read_failed">(%1$s を読み込めませんでした)</string>
+</resources>

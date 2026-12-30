@@ -95,14 +95,14 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
             "SCSI HDD…" to { scsiMenu() },
             "CD-ROM: ${current(cd)}" to { diskMenu(cd) },
             ctx.getString(R.string.newdisk_menu) to { newDiskMenu() },
-            "ステートセーブ" to { slotMenu(save = true) },
-            "ステートロード" to { slotMenu(save = false) },
-            "リセット" to { confirm("リセットしますか？") { Np2Native.reset() } },
-            "詳細設定 (np2 内蔵メニュー)" to { Np2Native.toggleMenu() },
-            "ファイル管理" to { host.openFileManager() },
-            "設定" to { host.openSettings() },
+            ctx.getString(R.string.menu_save_state) to { slotMenu(save = true) },
+            ctx.getString(R.string.menu_load_state) to { slotMenu(save = false) },
+            ctx.getString(R.string.menu_reset) to { confirm(ctx.getString(R.string.reset_ask)) { Np2Native.reset() } },
+            ctx.getString(R.string.menu_builtin) to { Np2Native.toggleMenu() },
+            ctx.getString(R.string.menu_files) to { host.openFileManager() },
+            ctx.getString(R.string.settings) to { host.openSettings() },
             ctx.getString(R.string.about_menu) to { AboutDialog.show(ctx) },
-            "終了" to { confirm("Neko Project II を終了しますか？") { Np2Native.exit() } },
+            ctx.getString(R.string.menu_exit) to { confirm(ctx.getString(R.string.exit_ask)) { Np2Native.exit() } },
         )
         builder()
             .setTitle("Neko Project II")
@@ -110,9 +110,11 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
             .show()
     }
 
+    private fun currentPath(t: DiskTarget): String? =
+        if (t.kind == DiskImages.Kind.FDD) Np2Native.getFdd(t.drive) else Np2Native.getHdd(t.drive)
+
     private fun current(t: DiskTarget): String {
-        val path = if (t.kind == DiskImages.Kind.FDD) Np2Native.getFdd(t.drive) else Np2Native.getHdd(t.drive)
-        return path?.let { File(it).name } ?: "(なし)"
+        return currentPath(t)?.let { File(it).name } ?: ctx.getString(R.string.none)
     }
 
     // ---- ディスク ----
@@ -280,7 +282,7 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
         for (f in DiskImages.list(ctx, t.kind).filter { t.accepts(it.name) }) {
             items += f.name to { insert(t, f) }
         }
-        if (current(t) != "(なし)") items += "取り出す" to { eject(t) }
+        if (currentPath(t) != null) items += ctx.getString(R.string.menu_eject) to { eject(t) }
 
         builder()
             .setTitle("${t.label}: ${current(t)}")
@@ -333,7 +335,7 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
             Np2Native.setCd(path)
         } else {
             Np2Native.setHdd(t.drive, path)
-            askReset("${t.label} を ${entry.name} に変更しました。" +
+            askReset(ctx.getString(R.string.hdd_changed, t.label, entry.name) +
                     if (entry.readOnly) "\n" + ctx.getString(R.string.disk_hdd_readonly) else "")
         }
     }
@@ -356,7 +358,7 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
             Np2Native.setCd(file.absolutePath)
         } else {
             Np2Native.setHdd(t.drive, file.absolutePath)
-            askReset("${t.label} を ${file.name} に変更しました。")
+            askReset(ctx.getString(R.string.hdd_changed, t.label, file.name))
         }
     }
 
@@ -387,21 +389,21 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
     private fun eject(t: DiskTarget) {
         if (t.kind == DiskImages.Kind.FDD) {
             Np2Native.setFdd(t.drive, null)
-            toast("${t.label} を取り出しました")
+            toast(ctx.getString(R.string.disk_ejected, t.label))
         } else if (t.kind == DiskImages.Kind.CD) {
             Np2Native.setCd(null)
         } else {
             Np2Native.setHdd(t.drive, null)
-            askReset("${t.label} を外しました。")
+            askReset(ctx.getString(R.string.hdd_removed, t.label))
         }
     }
 
     /** HDD の変更はリセットで反映される */
     private fun askReset(message: String) {
         builder()
-            .setMessage("$message\nHDD の変更はリセットで反映されます。いまリセットしますか？")
-            .setPositiveButton("リセット") { _, _ -> Np2Native.reset() }
-            .setNegativeButton("あとで", null)
+            .setMessage(ctx.getString(R.string.hdd_reset_ask, message))
+            .setPositiveButton(R.string.menu_reset) { _, _ -> Np2Native.reset() }
+            .setNegativeButton(R.string.hdd_reset_later, null)
             .show()
     }
 
@@ -416,35 +418,36 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
         val slots = (if (save) 1..SLOTS else 0..SLOTS).toList()
         val labels = slots.map { s ->
             val f = slotFile(s)
-            "${slotName(s)}  " + if (f.exists()) fmt.format(Date(f.lastModified())) else "(空)"
+            "${slotName(s)}  " + if (f.exists()) fmt.format(Date(f.lastModified())) else ctx.getString(R.string.slot_empty_mark)
         }
         builder()
-            .setTitle(if (save) "ステートセーブ" else "ステートロード")
+            .setTitle(if (save) R.string.menu_save_state else R.string.menu_load_state)
             .setItems(labels.toTypedArray()) { _, i ->
                 val s = slots[i]
                 when {
                     save && slotFile(s).exists() ->
-                        confirm("${slotName(s)} に上書きしますか？") { Np2Native.saveState(s) }
+                        confirm(ctx.getString(R.string.slot_overwrite_ask, slotName(s))) { Np2Native.saveState(s) }
                     save -> Np2Native.saveState(s)
-                    !slotFile(s).exists() -> toast("${slotName(s)} は空です")
-                    else -> confirm("${slotName(s)} をロードしますか？\n現在の状態は失われます。") {
+                    !slotFile(s).exists() -> toast(ctx.getString(R.string.slot_empty, slotName(s)))
+                    else -> confirm(ctx.getString(R.string.slot_load_ask, slotName(s))) {
                         Np2Native.loadState(s, false)
                     }
                 }
             }
-            .setNegativeButton("キャンセル", null)
+            .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
-    private fun slotName(slot: Int) = if (slot == QUICK_SLOT) "クイックセーブ" else "スロット $slot"
+    private fun slotName(slot: Int): String =
+        if (slot == QUICK_SLOT) ctx.getString(R.string.slot_quick) else ctx.getString(R.string.slot_number, slot)
 
     /** ネイティブからの結果通知 (UI スレッド) */
     val listener = object : Np2Native.Listener {
         override fun onStateSaved(slot: Int, success: Boolean) {
             toast(when {
-                !success -> "セーブに失敗しました"
-                slot == QUICK_SLOT -> "クイックセーブしました"
-                else -> "スロット $slot にセーブしました"
+                !success -> ctx.getString(R.string.state_save_failed)
+                slot == QUICK_SLOT -> ctx.getString(R.string.state_saved_quick)
+                else -> ctx.getString(R.string.state_saved, slot)
             })
         }
 
@@ -465,10 +468,12 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
                 return
             }
             toast(when (result) {
-                Np2Native.LOAD_OK -> if (slot == QUICK_SLOT) "クイックセーブをロードしました" else "スロット $slot をロードしました"
-                Np2Native.LOAD_NOT_FOUND -> if (slot == QUICK_SLOT) "クイックセーブはまだありません" else "スロット $slot は空です"
+                Np2Native.LOAD_OK -> if (slot == QUICK_SLOT) ctx.getString(R.string.state_loaded_quick)
+                                     else ctx.getString(R.string.state_loaded, slotName(slot))
+                Np2Native.LOAD_NOT_FOUND -> if (slot == QUICK_SLOT) ctx.getString(R.string.state_quick_none)
+                                            else ctx.getString(R.string.slot_empty, slotName(slot))
                 Np2Native.LOAD_FAILED -> ctx.getString(R.string.state_load_failed)
-                else -> "このステートは現在の構成では読み込めません"
+                else -> ctx.getString(R.string.state_incompatible)
             })
         }
 
@@ -557,13 +562,11 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
             // 答えたら (閉じるも含めて) もう出し直さない。閉じた後は、メニューの「リセット」「終了」で同じことができる
             val answer = { action: () -> Unit -> haltDialog = null; Np2Native.pendingHalt = false; action() }
             haltDialog = builder()
-                .setTitle("ゲストが停止しました")
-                .setMessage("ゲストが停止しました（Windows のシャットダウン後など）。" +
-                    "アプリを終了するか、リセットして起動し直せます。" +
-                    "アプリを終了すると、次は電源を入れたところから始まります（レジュームしません）。")
-                .setPositiveButton("アプリを終了") { _, _ -> answer { Np2Native.exit() } }
-                .setNegativeButton("リセット") { _, _ -> answer { Np2Native.reset() } }
-                .setNeutralButton("閉じる") { _, _ -> answer {} }
+                .setTitle(R.string.halted_title)
+                .setMessage(R.string.halted_message)
+                .setPositiveButton(R.string.halted_exit) { _, _ -> answer { Np2Native.exit() } }
+                .setNegativeButton(R.string.menu_reset) { _, _ -> answer { Np2Native.reset() } }
+                .setNeutralButton(R.string.close) { _, _ -> answer {} }
                 .setOnCancelListener { answer {} }
                 .show()
         }
@@ -572,15 +575,15 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
             val check = StateDiskCheck(info, { id, name -> DiskImageSource.isDiskUnavailable(ctx, id, name) },
                 { id, name -> DiskImageSource.isDiskInHistory(ctx, id, name) })
             val b = builder()
-                .setTitle("${slotName(slot)} のディスクが今と異なります")
-                .setMessage(check.message("ロード"))
+                .setTitle(ctx.getString(R.string.state_conflict_title, slotName(slot)))
+                .setMessage(check.message(ctx, resume = false))
             if (check.hasUpdated) {
                 // 壊れるおそれがあるときは、キャンセルを目立つ側に置く
-                b.setPositiveButton("キャンセル", null)
-                    .setNegativeButton("それでもロード") { _, _ -> Np2Native.loadState(slot, true) }
+                b.setPositiveButton(R.string.cancel, null)
+                    .setNegativeButton(R.string.state_conflict_load_anyway) { _, _ -> Np2Native.loadState(slot, true) }
             } else {
-                b.setPositiveButton("ロード") { _, _ -> Np2Native.loadState(slot, true) }
-                    .setNegativeButton("キャンセル", null)
+                b.setPositiveButton(R.string.state_conflict_load) { _, _ -> Np2Native.loadState(slot, true) }
+                    .setNegativeButton(R.string.cancel, null)
             }
             b.show()
         }
@@ -591,28 +594,27 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
                 { id, name -> DiskImageSource.isDiskInHistory(ctx, id, name) })
             val answer = { a: Int -> resumeDialog = null; Np2Native.answerResume(a) }
             val b = builder()
-                .setTitle(if (stale) "前回の続き (レジューム) からは始められません"
-                          else "前回の続き (レジューム) のディスクが今と異なります")
-                .setMessage(if (stale) STALE_MESSAGE else check.message("レジューム"))
+                .setTitle(if (stale) R.string.resume_stale_title else R.string.resume_conflict_title)
+                .setMessage(if (stale) ctx.getString(R.string.resume_stale_message) else check.message(ctx, resume = true))
                 .setCancelable(false)
-                .setNeutralButton("終了") { _, _ -> answer(Np2Native.RESUME_EXIT) }
+                .setNeutralButton(R.string.menu_exit) { _, _ -> answer(Np2Native.RESUME_EXIT) }
             if (stale) {
                 // ANDROID-STALE: レジュームを書いた後にゲストが HDD に書いている (前にあるままアプリが止められた)。
                 // 読むとゲストのファイルシステムが壊れ、その場では見えず次の起動で出るので、レジュームは選ばせない
-                b.setPositiveButton("レジュームせずに起動") { _, _ -> answer(Np2Native.RESUME_SKIP) }
+                b.setPositiveButton(R.string.resume_skip) { _, _ -> answer(Np2Native.RESUME_SKIP) }
             } else if (check.hasUpdated) {
-                b.setPositiveButton("レジュームせずに起動") { _, _ -> answer(Np2Native.RESUME_SKIP) }
-                    .setNegativeButton("それでもレジューム") { _, _ -> answer(Np2Native.RESUME_LOAD) }
+                b.setPositiveButton(R.string.resume_skip) { _, _ -> answer(Np2Native.RESUME_SKIP) }
+                    .setNegativeButton(R.string.resume_anyway) { _, _ -> answer(Np2Native.RESUME_LOAD) }
             } else {
-                b.setPositiveButton("レジューム") { _, _ -> answer(Np2Native.RESUME_LOAD) }
-                    .setNegativeButton("レジュームせずに起動") { _, _ -> answer(Np2Native.RESUME_SKIP) }
+                b.setPositiveButton(R.string.resume_go) { _, _ -> answer(Np2Native.RESUME_LOAD) }
+                    .setNegativeButton(R.string.resume_skip) { _, _ -> answer(Np2Native.RESUME_SKIP) }
             }
             resumeDialog = b.show()
         }
 
         override fun onResumeFailed() {
             builder()
-                .setMessage("前回の続き (レジューム) を読み込めなかったため、最初から起動しました。")
+                .setMessage(R.string.resume_failed)
                 .setPositiveButton(R.string.ok, null)
                 .show()
         }
@@ -623,8 +625,8 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
     private fun confirm(message: String, action: () -> Unit) {
         builder()
             .setMessage(message)
-            .setPositiveButton("OK") { _, _ -> action() }
-            .setNegativeButton("キャンセル", null)
+            .setPositiveButton(R.string.ok) { _, _ -> action() }
+            .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
@@ -634,12 +636,6 @@ class Np2Menu(private val ctx: Context, private val host: Host) {
         /** メニューのスロット数 (np2sdl2.s01〜s04) */
         const val SLOTS = 4
 
-        /** 起動時のレジュームの確認で、レジュームを書いた後にゲストが HDD に書いていたとき (ANDROID-STALE) */
-        private const val STALE_MESSAGE =
-            "前回は、アプリが前面に出ている間に停止しました（強制停止、アプリの異常終了、アプリの更新など）。\n\n" +
-                "今あるレジュームファイルは、最後にアプリが裏に回ったときのもので、その後にハードディスクへ書き込まれた内容と食い違います。" +
-                "そのまま続けるとディスクが壊れるため、前回の続き（レジューム）からは始められません。レジュームせずに起動します。\n\n" +
-                "実機の電源断と同様、OS によっては次の起動でディスクの検査（Windows の CHKDSK など）が行われることがあります。"
         /** ソフトキーの SAVE・LOAD が使うクイックセーブ (np2sdl2.s00)。メニューのスロットとは別 */
         const val QUICK_SLOT = 0
         val SASI_EXTENSIONS = setOf("thd", "nhd", "hdi", "slh", "vhd", "img", "raw")

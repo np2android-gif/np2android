@@ -2,6 +2,10 @@ FPU エミュレーション (SoftFloat 3e 版)
 NP2kai (https://github.com/AZO234/NP2kai) の i386c/ia32/instructions/fpu/fpemul_softfloat3.cpp・fpumem.h・fpu.c から取り込んだもの。
 浮動小数点の計算そのものは Berkeley SoftFloat 3e (「Berkeley SoftFloat 3e」参照) を使っています。
 
+FPU emulation (SoftFloat 3e version)
+Taken from i386c/ia32/instructions/fpu/fpemul_softfloat3.cpp, fpumem.h and fpu.c of NP2kai (https://github.com/AZO234/NP2kai).
+The floating-point arithmetic itself uses Berkeley SoftFloat 3e (see "Berkeley SoftFloat 3e").
+
 ---- fpemul_softfloat3.cpp・fpu.c ----
 Copyright (c) 2012 NONAKA Kimihiro
 All rights reserved.
@@ -27,6 +31,8 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 (fpemul_softfloat3.cpp には「modified by SimK」とあります)
+(fpemul_softfloat3.cpp also says "modified by SimK")
+
 
 ---- fpumem.h ----
 Copyright (c) 2018 SimK
