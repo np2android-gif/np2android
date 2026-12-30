@@ -193,11 +193,7 @@ static void pccore_set(const NP2CFG *pConfig)
 	if (!(pConfig->dipsw[2] & 0x80))
 	{
 		extsize = np2cfg.EXTMEM;
-#if defined(CPUCORE_IA32)
-		extsize = min(extsize, 63);
-#else
-		extsize = min(extsize, 13);
-#endif
+		extsize = min(extsize, PCCORE_EXTMEM_MAX);		/* ANDROID-CLOCK: IA-32 ‚Í 63 ‚©‚çã‚°‚é */
 	}
 	pccore.extmem = extsize;
 	CopyMemory(pccore.dipsw, pConfig->dipsw, 3);

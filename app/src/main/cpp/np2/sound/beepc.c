@@ -57,14 +57,13 @@ void beep_setvol(UINT vol) {
 	beepcfg.vol = vol & 3;
 }
 
+/* ANDROID-CLOCK: 1 クロックあたりのサンプル数 (16.16)。整数で持つと、128 倍・44100Hz で 9.19 が 9、
+ * 256 倍で 4.59 が 4 になって、ブザーの ON/OFF の間隔が短くなっていた。小数を 16 ビット増やして持つ */
 void beep_changeclock(void) {
 
-	UINT32	hz;
-	UINT	rate;
-
-	hz = pccore.realclock / 25;
-	rate = beepcfg.rate / 25;
-	beepcfg.samplebase = (1 << 16) * rate / hz;
+	if (pccore.realclock) {
+		beepcfg.samplebase = (UINT)(((UINT64)beepcfg.rate << 32) / pccore.realclock);
+	}
 }
 
 void beep_reset(void) {
@@ -146,7 +145,7 @@ static void beep_eventset(void) {
 			clk = CPU_CLOCK + CPU_BASECLOCK - CPU_REMCLOCK;
 			evt = g_beep.event + g_beep.events;
 			g_beep.events++;
-			evt->clock = (clk - g_beep.clock) * beepcfg.samplebase;
+			evt->clock = (SINT32)(((UINT64)(UINT32)(clk - g_beep.clock) * beepcfg.samplebase) >> 16);
 			evt->enable = enable;
 			g_beep.clock = clk;
 		}

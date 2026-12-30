@@ -13,7 +13,16 @@ enum {
 };
 
 /* ANDROID-CLOCK: CPU 倍率の上限。pccore_set・内蔵メニュー (dlgcfg.c)・アプリの「設定」 (np2bridge.c) が使う */
-#define	PCCORE_MULTIPLE_MAX	128
+#define	PCCORE_MULTIPLE_MAX	256
+
+/* ANDROID-CLOCK: 拡張メモリの上限 (MB)。NP2CFG・PCCORE の大きさ (ステートの形式) を変えないように、UINT8 に入る値にする。
+ * Windows 98 のドライバーは、ウィンドウアクセラレーターのリニアの窓を 0F000000h (240MB の位置) に置く。
+ * 1MB の本体と合わせて 240MB までなら、RAM と窓が重ならない */
+#if defined(CPUCORE_IA32)
+#define	PCCORE_EXTMEM_MAX	239
+#else
+#define	PCCORE_EXTMEM_MAX	13
+#endif
 
 enum {
 	CPUMODE_8MHZ		= 0x20,

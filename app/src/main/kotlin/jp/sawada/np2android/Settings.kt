@@ -269,7 +269,8 @@ object SettingsDialog {
                 pending.text = if (parts.isEmpty()) "" else context.getString(R.string.machine_pending, parts.joinToString("・"))
                 pending.visibility = if (parts.isEmpty()) View.GONE else View.VISIBLE
             }
-            fun intSlider(title: String, min: Int, max: Int, value: Int, format: (Int) -> String, commit: (Int) -> Unit) {
+            // 上限が大きいので、1 刻みでなく、選べる値を並べて順番 (index) で選ぶ
+            fun intSlider(title: String, values: List<Int>, value: Int, format: (Int) -> String, commit: (Int) -> Unit) {
                 val label = TextView(context).apply {
                     setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Medium)
                 }
@@ -277,22 +278,22 @@ object SettingsDialog {
                 update(value)
                 root.addView(label)
                 root.addView(SeekBar(context).apply {
-                    this.max = max - min
-                    progress = (value - min).coerceIn(0, max - min)
+                    this.max = values.lastIndex
+                    progress = values.indexOf(value).coerceAtLeast(0)
                     setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                         var tracking = false
                         override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
-                            update(min + p)
+                            update(values[p])
                             // 指で動かしている間は保存せず、離したときに np2.cfg に書く (キーで動かしたときはすぐ)
-                            if (fromUser && !tracking) commit(min + p)
+                            if (fromUser && !tracking) commit(values[p])
                         }
                         override fun onStartTrackingTouch(s: SeekBar) { tracking = true }
-                        override fun onStopTrackingTouch(s: SeekBar) { tracking = false; commit(min + s.progress) }
+                        override fun onStopTrackingTouch(s: SeekBar) { tracking = false; commit(values[s.progress]) }
                     })
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                     .apply { bottomMargin = (4 * dp).toInt() })
             }
-            intSlider(context.getString(R.string.machine_extmem), 0, machine.maxExtMem, extMem,
+            intSlider(context.getString(R.string.machine_extmem), extMemSteps(machine.maxExtMem, extMem), extMem,
                 { context.getString(R.string.machine_extmem_value, it) }) {
                 extMem = it
                 Np2Native.setMachineCfg(extMem, multiple)
@@ -303,7 +304,7 @@ object SettingsDialog {
                 text = context.getString(R.string.machine_extmem_note)
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { bottomMargin = (12 * dp).toInt() })
-            intSlider(context.getString(R.string.machine_clock), 1, machine.maxMultiple, multiple,
+            intSlider(context.getString(R.string.machine_clock), multipleSteps(machine.maxMultiple, multiple), multiple,
                 { context.getString(R.string.machine_clock_value, it, mhz(machine.baseClock, it)) }) {
                 multiple = it
                 Np2Native.setMachineCfg(extMem, multiple)
@@ -841,6 +842,15 @@ object SettingsDialog {
 private val BOARDS_86 = setOf(0x04, 0x06, 0x14, 0x64)
 /** 26K の設定 (opt26BRD) の I/O・INT・ROM が効くボード: 26K、サウンドオーケストラ、サウンドオーケストラ V */
 private val BOARDS_26 = setOf(0x02, 0x32, 0x82)
+/** 拡張メモリのスライダーで選べる値 (MB)。今の値が刻みに無いとき (前の版で選んだ値など) は、それも足す */
+private fun extMemSteps(max: Int, now: Int): List<Int> =
+    ((0..16) + (23..max step 8) + max + now).filter { it in 0..max || it == now }.distinct().sorted()
+
+/** CPU 倍率のスライダーで選べる値。今の値が刻みに無いときは、それも足す */
+private fun multipleSteps(max: Int, now: Int): List<Int> =
+    ((1..32) + (36..64 step 4) + (72..128 step 8) + (144..max step 16) + max + now)
+        .filter { it in 1..max || it == now }.distinct().sorted()
+
 private const val SOUND_VOL_MAX = 128
 /** LGY-98 で選べる IRQ と、PC-98 の INT の番号 */
 private val LAN_IRQS = listOf(3 to 0, 5 to 1, 6 to 2, 12 to 5)

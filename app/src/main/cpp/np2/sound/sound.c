@@ -292,13 +292,17 @@ void sound_changeclock(void) {
 	UINT32	clk;
 	UINT	hz;
 	UINT	hzmax;
+	UINT	multiple;
 
 	if (sndstream.buffer == NULL) {
 		return;
 	}
 
 	// とりあえず 25で割り切れる。
-	clk = pccore.realclock / 25;
+	/* ANDROID-CLOCK: 下のループは倍率が高いほど hz を小さくし、丸めで音を多く作る (44100Hz では 128 倍で 0.23%、
+	 * 256 倍で 0.68%、512 倍で 1.6%)。128 倍を超えるときは、128 倍の比で決めてからクロックだけを延ばす */
+	multiple = pccore.multiple;
+	clk = pccore.baseclock * min(multiple, 128) / 25;
 	hz = soundcfg.rate / 25;
 
 	// で、クロック数に合せて調整。(64bit演算しろよな的)
@@ -306,6 +310,9 @@ void sound_changeclock(void) {
 	while(hzmax < hz) {
 		clk = (clk + 1) >> 1;
 		hz = (hz + 1) >> 1;
+	}
+	if (multiple > 128) {
+		clk = (UINT32)((UINT64)clk * multiple / 128);
 	}
 	TRACEOUT(("hzbase/clockbase = %d/%d", hz, clk));
 	soundcfg.hzbase = hz;
@@ -353,7 +360,7 @@ void sound_sync(void) {
 		SNDCSEC_LEAVE;
 		return;
 	}
-	length = (length * soundcfg.hzbase) / soundcfg.clockbase;
+	length = (UINT32)(((UINT64)length * soundcfg.hzbase) / soundcfg.clockbase);	/* ANDROID-CLOCK */
 	if (length == 0) {
 		SNDCSEC_LEAVE;
 		return;
@@ -365,7 +372,7 @@ void sound_sync(void) {
 	else
 #endif	/* defined(SUPPORT_WAVEREC) */
 		streamprepare(length);
-	soundcfg.lastclock += length * soundcfg.clockbase / soundcfg.hzbase;
+	soundcfg.lastclock += (UINT32)((UINT64)length * soundcfg.clockbase / soundcfg.hzbase);	/* ANDROID-CLOCK */
 	beep_eventreset();
 	SNDCSEC_LEAVE;
 

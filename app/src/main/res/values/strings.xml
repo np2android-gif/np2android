@@ -85,7 +85,7 @@
     <string name="machine_title">拡張メモリと CPU 倍率</string>
     <string name="machine_extmem">拡張メモリ</string>
     <string name="machine_extmem_value">%1$dMB</string>
-    <string name="machine_extmem_note">Windows 2000 の目安は 32MB 以上、勧めは 64MB です (63MB にすると、本体のメモリと合わせて約 64MB)。</string>
+    <string name="machine_extmem_note">Windows 2000 の目安は 32MB 以上、勧めは 64MB です (63MB にすると、本体のメモリと合わせて約 64MB)。大きくするほど、ステートと自動保存のファイルも大きくなり、保存に時間がかかります。</string>
     <string name="machine_clock">CPU 倍率</string>
     <string name="machine_clock_value">×%1$d (%2$sMHz)</string>
     <string name="machine_clock_note">上げすぎると、かえって動きがカクつくことがあります。端末の速さを超えた分は速くならず、ゲストの時計と音が遅れます (目安は README)。</string>

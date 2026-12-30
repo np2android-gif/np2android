@@ -101,7 +101,7 @@ static void makeintclock(void) {
 	if (!(mpu98.flag2 & MPUFLAG2_FSKRESO)) {
 		l *= mpu98.inttimebase;							//	*12
 	}
-	mpu98.stepclock = (pccore.realclock * 5 / l);		//	/12
+	mpu98.stepclock = (UINT32)((UINT64)pccore.realclock * 5 / l);	//	/12	ANDROID-CLOCK: UINT32 overflows above x349
 }
 
 static void sethclk(REG8 data) {

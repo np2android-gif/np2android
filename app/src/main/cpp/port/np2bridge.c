@@ -435,7 +435,7 @@ NP2JNI(setSysIoMask)(JNIEnv *env, jclass cls, jboolean port16)
  * (エミュレータのスレッドと重なっても、表示が一瞬古くなるだけ)
  */
 #if defined(CPUCORE_IA32)
-#define	CFG_EXTMEM_MAX	63		/* pccore_set と同じ */
+#define	CFG_EXTMEM_MAX	PCCORE_EXTMEM_MAX
 #else
 #define	CFG_EXTMEM_MAX	13
 #endif

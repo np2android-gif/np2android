@@ -544,6 +544,12 @@ static void pc98_cirrus_vga_register_memp_range(UINT32 address, UINT32 leng)
 {
 	if (!leng || s_cirrus_memp_map_count >= CIRRUS_MEMPMAP_MAX) return;
 #if defined(CPUCORE_IA32)
+	/* ANDROID-CPU586: I/O 43Bh ‚Å 15`16MB ‚ğ RAM ‚É‚µ‚Ä‚¢‚éŠÔ‚ÍA‚»‚±‚Ì‘‹‚ğo‚³‚È‚¢B
+	 * “o˜^‚µ‚È‚¢‚Æ‹ß“¹‚ÌãŒÀ‚ª 16MB ‚É‚È‚èA“Ç‚İ‘‚«‚Í‘‹‚Ì”»’è‚Ü‚Å—ˆ‚¸‚É RAM ‚Ös‚­B
+	 * 16MB ‚æ‚èã‚ÌƒŠƒjƒA‚Ì‘‹ (0FAAh/0FABh ‚Ì 02h) ‚Æ 100000h ‚æ‚è‰º‚Ì‘‹‚ÍA‚»‚Ì‚Ü‚Üg‚¦‚é */
+	if ((CPU_EXTLIMIT16 > 0x00f00000) && (address >= 0x00f00000) && (address < 0x01000000)) return;
+#endif
+#if defined(CPUCORE_IA32)
 	memp_mmio_range_add(address, leng);
 #endif
 	s_cirrus_memp_map[s_cirrus_memp_map_count].address = address;
@@ -605,6 +611,12 @@ static void pc98_cirrus_vga_update_memp_map(void)
 			pc98_cirrus_vga_register_memp_range(0xfff00000UL + np2clvga.VRAMWindowAddr2, size);
 		}
 	}
+}
+
+/* ANDROID-CPU586: 15`16MB ‚ª RAM ‚Æ‘‹‚ÅØ‚è‘Ö‚í‚Á‚½‚Æ‚« (necio.c) */
+void pc98_cirrus_vga_remap(void)
+{
+	pc98_cirrus_vga_update_memp_map();
 }
 
 
