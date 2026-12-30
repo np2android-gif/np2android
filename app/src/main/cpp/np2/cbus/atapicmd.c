@@ -132,7 +132,7 @@ static void atapi_cmd_mode_sense(IDEDRV drv);
 static void atapi_cmd_readsubch(IDEDRV drv);
 static void atapi_cmd_readtoc(IDEDRV drv);
 static void atapi_cmd_playaudiomsf(IDEDRV drv);
-static void atapi_cmd_playaudio10(IDEDRV drv);			/* ANDROID-CDPOS */
+static void atapi_cmd_playaudiolba(IDEDRV drv);			/* ANDROID-CDPOS */
 static void atapi_cmd_pauseresume(IDEDRV drv);
 static void atapi_cmd_seek(IDEDRV drv, UINT32 lba);		/* ANDROID-CDDA */
 static void atapi_stopaudio(IDEDRV drv);				/* ANDROID-CDDA */
@@ -269,9 +269,10 @@ void atapicmd_a0(IDEDRV drv) {
 
 	default:
 		TRACEOUT(("atapicmd: unknown command = %.2x", cmd));
-		/* ANDROID-CDPOS: 45h (Play Audio (10)) は、FreeBSD の cdcontrol play が使う */
-		if ((iscdpslave(drv)) && (cmd == 0x45)) {
-			atapi_cmd_playaudio10(drv);
+		/* ANDROID-CDPOS: 45h (Play Audio (10)) と A5h (Play Audio (12)) は、FreeBSD の cdcontrol play (全曲) が使う。
+		 * 65535 セクタ (約 14 分 30 秒) までは 45h、それより長いと A5h */
+		if ((iscdpslave(drv)) && ((cmd == 0x45) || (cmd == 0xa5))) {
+			atapi_cmd_playaudiolba(drv);
 			break;
 		}
 		/* ANDROID-CDPOS: 知らないコマンドは「無いコマンド」(05h/20h) と答える。FreeBSD は MODE SENSE(6) (1Ah) でこの答えを見て、
@@ -1176,13 +1177,20 @@ static void atapi_cmd_playaudiomsf(IDEDRV drv) {
 	atapi_playaudio(drv, pos, leng);
 }
 
-// 0x45: Play Audio (10) (ANDROID-CDPOS)
-static void atapi_cmd_playaudio10(IDEDRV drv) {
+// 0x45: Play Audio (10)、0xA5: Play Audio (12) (ANDROID-CDPOS)
+static void atapi_cmd_playaudiolba(IDEDRV drv) {
 
 	UINT32	lba;
+	UINT32	leng;
 
 	lba = ((UINT32)drv->buf[2] << 24) + (drv->buf[3] << 16) + (drv->buf[4] << 8) + drv->buf[5];
-	atapi_playaudio(drv, lba, (drv->buf[7] << 8) + drv->buf[8]);
+	if (drv->buf[0] == 0xa5) {
+		leng = ((UINT32)drv->buf[6] << 24) + (drv->buf[7] << 16) + (drv->buf[8] << 8) + drv->buf[9];
+	}
+	else {
+		leng = (drv->buf[7] << 8) + drv->buf[8];
+	}
+	atapi_playaudio(drv, lba, leng);
 }
 
 /* pos (0 = 00:02:00) から leng セクタを鳴らす。47h と 45h で共通 */
