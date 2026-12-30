@@ -7,7 +7,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
@@ -191,8 +190,7 @@ object SettingsDialog {
             setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Medium)
             text = context.getString(R.string.orientation_title)
         })
-        root.addView(RadioGroup(context).apply {
-            orientation = RadioGroup.HORIZONTAL
+        root.addView(WrapRadioGroup(context).apply {
             val labels = listOf(
                 Settings.ORIENTATION_AUTO to R.string.orientation_auto,
                 Settings.ORIENTATION_LANDSCAPE to R.string.orientation_landscape,
@@ -219,8 +217,7 @@ object SettingsDialog {
             setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Medium)
             text = context.getString(R.string.key_legends)
         })
-        root.addView(RadioGroup(context).apply {
-            orientation = RadioGroup.HORIZONTAL
+        root.addView(WrapRadioGroup(context).apply {
             for ((value, label) in listOf(true to R.string.key_legends_pc98, false to R.string.key_legends_single)) {
                 addView(RadioButton(context).apply {
                     id = View.generateViewId()
@@ -672,8 +669,7 @@ object SettingsDialog {
             if (title != null) {
                 parent.addView(TextView(context).apply { text = title })
             }
-            parent.addView(RadioGroup(context).apply {
-                orientation = RadioGroup.HORIZONTAL
+            parent.addView(WrapRadioGroup(context).apply {
                 labels.forEachIndexed { i, label ->
                     addView(RadioButton(context).apply {
                         id = View.generateViewId()
