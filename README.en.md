@@ -14,8 +14,8 @@ It is signed with a different key, so if you have the old version installed, uni
 - Requirements: Android 7.0 or later (arm64-v8a, x86_64)
 - Emulated CPU: equivalent to a 486DX (with FPU). A setting can make it identify itself as a 586 (Pentium) (since v0.86-a59)
 - Tested on: Xperia XZ3 (Android 10), Pixel 9a (Android 17)
-- Latest version: v0.86-a85
-- Display language: Japanese when the device language is Japanese, English otherwise. On Android 13 or later, you can also choose it under the app language in the device settings
+- Latest version: v0.86-a86
+- Display language: Japanese when the device language is Japanese, English otherwise (since v0.86-a86; Japanese only up to v0.86-a85). On Android 13 or later, you can also choose it under the app language in the device settings
 
 This document is a translation of the [Japanese README](README.md). PC-98 operating systems are mostly Japanese, so labels that appear on their screens are given in Japanese with an English gloss.
 
@@ -216,7 +216,7 @@ On the XZ3 with a CPU multiplier of 32x, GUI setup takes about two and a half ho
 
 ### CPU multiplier guidelines
 
-The CPU multiplier in "Settings" can be set from 1x to 256x (since v0.86-a26; up to 128x until v0.86-a84; the slider in the built-in menu goes up to 16x). Raising it does not make things faster than the device can manage. Beyond that point, the guest clock and sound just fall behind real time, and more frames are dropped. On the XZ3, 256x was almost the same as 128x.
+The CPU multiplier in "Settings" can be set from 1x to 256x (since v0.86-a26; up to 128x until v0.86-a84; the slider in the built-in menu goes up to 16x). Raising it does not make things faster than the device can manage. Beyond that point, the guest clock and sound just fall behind real time, and more frames are dropped. On the XZ3, 256x was almost the same as 128x. On the Pixel 9a, 256x made Windows 2000 startup shorter still (see the table below).
 
 When the clock and sound need to stay in step (games, music and so on), use a multiplier at which time does not fall behind. To speed up installing or starting Windows 2000, go higher.
 
@@ -237,9 +237,9 @@ Since v0.86-a84, the arm64 build is optimized with a profile of the most frequen
 | Device | Multiplier at which the clock and sound keep up | For speed |
 |---|---|---|
 | Xperia XZ3 (Snapdragon 845) | 24x (for light work only, the clock keeps up even at 128x) | 32x–128x (to the logon screen: about 1 min 20 s at 32x, about 55 s at 64x, about 40 s at 128x. During heavy work such as copying files, the clock and sound fall behind by a little under 10% at 32x and 48x, about 10% at 64x and about 40% at 128x) |
-| Pixel 9a (Tensor G4; measured with v0.86-a26) | 64x (a little over 1 minute to the taskbar) | 128x (about 1 minute; the clock and sound fall behind by about 20% during startup) |
+| Pixel 9a (Tensor G4) | 64x (measured with v0.86-a26) | 128x–256x (to the logon screen: about 33 s at 128x, 26–31 s at 256x. The time at 256x varies from run to run with the wait for the network connection) |
 
-The times are for Windows 2000 from power-on. For the XZ3 they are up to the logon screen, measured with v0.86-a60 for 32x, and with v0.86-a82 for 64x, 128x and the clock delays. For the Pixel 9a they are up to the taskbar, measured with v0.86-a26 (with Service Pack 4 applied).
+The times are for Windows 2000 from power-on. They are up to the logon screen, measured on the XZ3 with v0.86-a60 for 32x, and with v0.86-a82 for 64x, 128x and the clock delays, and on the Pixel 9a with v0.86-a85.
 
 "No Wait" and "Auto frame" to "1/4 frame" under "Screen" in "Advanced settings (np2 built-in menu)" also affect speed (measured on the XZ3).
 
@@ -599,7 +599,7 @@ A confirmation that shows what will change also appears when a disk can't be fou
 - **Manage files**: Opens the work folder of the app (which holds np2.cfg, states and imported images) in the Files screen of the device. It also appears as "Neko Project II for Android" in the file pickers of other apps.
   - Edits to np2.cfg take effect the next time you start the app. It is safest to exit the app before editing.
 - **Settings**: Mouse speed, full keyboard height (landscape), soft key opacity, key legends, keys in the right margin (landscape), vibration on key press, tap clicks, extended memory and CPU multiplier, [sound](#sound), screen (window accelerator), [LAN](#lan-connecting-to-the-internet), [host drive](#host-drive), and I/O port decoding.
-  - Extended memory (0–239 MB; up to 63 MB until v0.86-a84) and the CPU multiplier are saved in np2.cfg, like the settings in the built-in menu, and take effect after a reset. If you change them and close the settings, you are asked whether to reset now (with "Later", the PC keeps running as it is until the next reset). When you load a state, it runs with the extended memory and multiplier at the time of saving. More extended memory makes the state and auto-save files larger (about 257 MB with 239 MB).
+  - Extended memory (0–239 MB; up to 63 MB until v0.86-a84) and the CPU multiplier are saved in np2.cfg, like the settings in the built-in menu, and take effect after a reset. If you change them and close the settings, you are asked whether to reset now (with "Later", the PC keeps running as it is until the next reset). When you load a state, it runs with the extended memory and multiplier at the time of saving. More extended memory makes the state and auto-save files larger (about 257 MB with 239 MB). Since v0.86-a86, the memory count at startup is shown up to the end of the selected extended memory (in v0.86-a85 it appeared to stop at about 129000KB, but the memory available to the OS was correct).
   - "Make the CPU a 586 (Pentium)" is a switch for operating systems that need a 586 or later (such as FreeBSD) (since v0.86-a59). It is off (486) by default and takes effect after a reset. For Windows and MS-DOS, leaving it off is recommended. States saved with it on can't be read by v0.86-a58 or earlier.
   - "CD-ROM position" is a switch that moves the CD-ROM to the HDD2 position (since v0.86-a85; off by default). See [CD-ROM](#cd-rom).
   - "Window accelerator (CL-GD5430 built into the PC-9821Xe10)" under "Screen" is off by default. It is saved in np2.cfg under the same name as in NP21/W (USEGD5430) and takes effect after a reset. With the driver installed, Windows 2000 can use the window accelerator screen. See [Larger screens (window accelerator)](#larger-screens-window-accelerator).
