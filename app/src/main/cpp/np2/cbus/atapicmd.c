@@ -90,9 +90,18 @@ static void cmddone(IDEDRV drv) {
 	}
 }
 
+/* ANDROID-CDPOS: プライマリ・スレーブに置いた CD か。エラーの返し方を ATAPI の決まりに合わせるのは、このときだけにして、
+ * 元からあるセカンダリ・マスターの CD (Windows・MS-DOS) の動きは変えない */
+static BOOL iscdpslave(IDEDRV drv) {
+
+	return(drv == (ideio.dev[0].drv + 1));
+}
+
 static void senderror(IDEDRV drv) {
 
-	drv->sc = IDEINTR_IO;
+	/* ANDROID-CDPOS: コマンドの終わりは、エラーでも IO と CD の両方を立てる。IO だけだと、FreeBSD は「unknown transfer phase」と
+	 * 出して、エラーの理由 (媒体が無いなど) を読まない */
+	drv->sc = (iscdpslave(drv)) ? (IDEINTR_IO|IDEINTR_CD) : IDEINTR_IO;
 	drv->status &= ~(IDESTAT_BSY|IDESTAT_DMRD|IDESTAT_SERV);
 	drv->status |= IDESTAT_CHK;
 
@@ -123,6 +132,7 @@ static void atapi_cmd_mode_sense(IDEDRV drv);
 static void atapi_cmd_readsubch(IDEDRV drv);
 static void atapi_cmd_readtoc(IDEDRV drv);
 static void atapi_cmd_playaudiomsf(IDEDRV drv);
+static void atapi_cmd_playaudio10(IDEDRV drv);			/* ANDROID-CDPOS */
 static void atapi_cmd_pauseresume(IDEDRV drv);
 static void atapi_cmd_seek(IDEDRV drv, UINT32 lba);		/* ANDROID-CDDA */
 static void atapi_stopaudio(IDEDRV drv);				/* ANDROID-CDDA */
@@ -259,6 +269,20 @@ void atapicmd_a0(IDEDRV drv) {
 
 	default:
 		TRACEOUT(("atapicmd: unknown command = %.2x", cmd));
+		/* ANDROID-CDPOS: 45h (Play Audio (10)) は、FreeBSD の cdcontrol play が使う */
+		if ((iscdpslave(drv)) && (cmd == 0x45)) {
+			atapi_cmd_playaudio10(drv);
+			break;
+		}
+		/* ANDROID-CDPOS: 知らないコマンドは「無いコマンド」(05h/20h) と答える。FreeBSD は MODE SENSE(6) (1Ah) でこの答えを見て、
+		 * 10 バイトの形 (5Ah) に切り替える */
+		if (iscdpslave(drv)) {
+			ATAPI_SET_SENSE_KEY(drv, ATAPI_SK_ILLEGAL_REQUEST);
+			drv->asc = 0x20;
+			drv->error |= IDEERR_ABRT;
+			senderror(drv);
+			break;
+		}
 		sendabort(drv);
 		break;
 	}
@@ -1128,13 +1152,12 @@ static const UINT8 sync[12] = {0x00, 0xff, 0xff, 0xff, 0xff, 0xff,
 }
 
 // 0x47: Play Audio MSF
+static void atapi_playaudio(IDEDRV drv, UINT32 pos, UINT32 leng);
+
 static void atapi_cmd_playaudiomsf(IDEDRV drv) {
 
 	UINT32	pos;
 	UINT32	leng;
-	SXSIDEV	sxsi;
-	BOOL	isdata;
-	UINT8	raw[2352];
 
 	pos = msf2pos(drv->buf + 3);
 	leng = msf2pos(drv->buf + 6);
@@ -1150,6 +1173,25 @@ static void atapi_cmd_playaudiomsf(IDEDRV drv) {
 	else {
 		pos = 0;
 	}
+	atapi_playaudio(drv, pos, leng);
+}
+
+// 0x45: Play Audio (10) (ANDROID-CDPOS)
+static void atapi_cmd_playaudio10(IDEDRV drv) {
+
+	UINT32	lba;
+
+	lba = ((UINT32)drv->buf[2] << 24) + (drv->buf[3] << 16) + (drv->buf[4] << 8) + drv->buf[5];
+	atapi_playaudio(drv, lba, (drv->buf[7] << 8) + drv->buf[8]);
+}
+
+/* pos (0 = 00:02:00) から leng セクタを鳴らす。47h と 45h で共通 */
+static void atapi_playaudio(IDEDRV drv, UINT32 pos, UINT32 leng) {
+
+	SXSIDEV	sxsi;
+	BOOL	isdata;
+	UINT8	raw[2352];
+
 	/* ANDROID-CDDA: 再生の状態は音のスレッドも書き換えるので、ここまでの音を作ってから、音のロックの中で変える */
 	sound_sync();
 	sound_enter();
