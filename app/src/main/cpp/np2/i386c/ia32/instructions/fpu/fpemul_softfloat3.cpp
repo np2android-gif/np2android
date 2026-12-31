@@ -115,6 +115,18 @@ static INLINE void FPU_SetCW(UINT16 cword)
 	default:
 		break;
 	}
+	/* ANDROID-FPU: 精度の指定 (PC、bit 8〜9)。加減乗除と平方根の結果の仮数を 24・53・64 ビットに丸める */
+	switch (cword & 0x0300) {
+	case 0x0000:
+		extF80_roundingPrecision = 32;
+		break;
+	case 0x0200:
+		extF80_roundingPrecision = 64;
+		break;
+	default:
+		extF80_roundingPrecision = 80;
+		break;
+	}
 }
 
 /* SoftFloat reports exceptions raised by the current host-side operation.
@@ -205,6 +217,16 @@ static INLINE sw_extFloat80_t floatx80_sub(sw_extFloat80_t a, sw_extFloat80_t b)
 static INLINE sw_extFloat80_t floatx80_mul(sw_extFloat80_t a, sw_extFloat80_t b) {
 	return extF80_mul(a, b);
 }
+/* ANDROID-FPU: 精度の指定 (PC) を受けない命令の中で使う掛け算 */
+static INLINE sw_extFloat80_t floatx80_mul_full(sw_extFloat80_t a, sw_extFloat80_t b) {
+	const uint_fast8_t oldprec = extF80_roundingPrecision;
+	sw_extFloat80_t r;
+
+	extF80_roundingPrecision = 80;
+	r = extF80_mul(a, b);
+	extF80_roundingPrecision = oldprec;
+	return r;
+}
 static INLINE sw_extFloat80_t floatx80_div(sw_extFloat80_t a, sw_extFloat80_t b) {
 	return extF80_div(a, b);
 }
@@ -215,7 +237,8 @@ static INLINE bool floatx80_lt(sw_extFloat80_t a, sw_extFloat80_t b) {
 	return extF80_lt(a, b);
 }
 static INLINE bool floatx80_is_nan(sw_extFloat80_t a) {
-	return extF80_isSignalingNaN(a);
+	/* ANDROID-FPU: 前は signaling の NaN だけを見ていた */
+	return ((a.signExp & 0x7FFF) == 0x7FFF) && ((a.signif << 1) != 0);
 }
 static INLINE bool floatx80_is_inf(sw_extFloat80_t a) {
 	uint16_t exponent = a.signExp & 0x7FFF;
@@ -368,32 +391,38 @@ static void FPU_FBST(UINT32 addr)
 	SINT64 val;
 	REG80 bcdbuf = { 0 };
 	UINT i;
+	const sw_extFloat80_t src = FPU_STAT.reg[FPU_STAT_TOP].d;
 
-	uint_fast8_t oldrnd = softfloat_roundingMode;
-	softfloat_roundingMode = softfloat_round_min;
-
+	/* ANDROID-FPU: 今の丸めの設定で整数にする (前はいつも小さいほうへ丸めていた) */
 	FPU_SoftFloatBegin();
-	val = floatx80_to_int64(FPU_STAT.reg[FPU_STAT_TOP].d);
-
-	// 9byte目は符号のみ意味がある
-	if (val < 0)
-	{
-		bcdbuf.b[9] = 0x80;
-		val = -val;
+	val = floatx80_to_int64(src);
+	if ((softfloat_exceptionFlags & softfloat_flag_invalid) ||
+		(val > (SINT64)QWORD_CONST(999999999999999999)) || (val < -(SINT64)QWORD_CONST(999999999999999999))) {
+		/* 18 桁に入らない数・無限大・NaN は、決まった値を書く */
+		softfloat_exceptionFlags = softfloat_flag_invalid;
+		bcdbuf.b[7] = 0xc0;
+		bcdbuf.b[8] = 0xff;
+		bcdbuf.b[9] = 0xff;
 	}
+	else {
+		// 9byte目は符号のみ意味がある (-0 も符号を残す)
+		if (src.signExp & 0x8000) {
+			bcdbuf.b[9] = 0x80;
+			val = -val;
+		}
 
-	// 0〜8byte目の処理 BCD
-	for (i = 0; i < 9; i++) {
-		bcdbuf.b[i] = (UINT8)(val % 10);
-		val /= 10;
-		bcdbuf.b[i] |= (UINT8)(val % 10) << 4;
-		val /= 10;
+		// 0～8byte目の処理 BCD
+		for (i = 0; i < 9; i++) {
+			bcdbuf.b[i] = (UINT8)(val % 10);
+			val /= 10;
+			bcdbuf.b[i] |= (UINT8)(val % 10) << 4;
+			val /= 10;
+		}
 	}
 
 	// 80bitまとめて書き込み
 	fpu_memorywrite_f(addr, &bcdbuf);
 
-	softfloat_roundingMode = oldrnd;
 	FPU_SoftFloatEnd();
 }
 
@@ -695,46 +724,133 @@ static INLINE void FPU_FDIV_EA(UINT op1) {
 static INLINE void FPU_FDIVR_EA(UINT op1) {
 	FPU_FDIVR(op1, 8);
 }
-static void FPU_FPREM(void) {
-	sw_extFloat80_t val, div;
-	SINT64 qint;
+/*
+ * ANDROID-FPU: FPREM・FPREM1。割り算の結果を丸めてから引くと、商が大きいときに余りが違ったので、仮数を 1 ビットずつ
+ * 引いて、誤差のない余りを求める。指数の差が 64 以上のときは、実機と同じく途中まで (32〜63 ビット分) 減らして C2 を立てる。
+ * nearest は、商を最も近い整数 (同じ近さなら偶数) にする FPREM1
+ */
+static void fpu_remainder(bool nearest) {
+	const sw_extFloat80_t val = FPU_STAT.reg[FPU_STAT_TOP].d;
+	const sw_extFloat80_t div = FPU_STAT.reg[FPU_ST(1)].d;
+	sw_extFloat80_t ret;
+	UINT64 r, b;
+	UINT64 q = 0;
+	SINT32 expval, expdiv, diff;
+	UINT16 sign = val.signExp & 0x8000;
+	bool partial = false;
+
+	FPU_STATUSWORD &= ~(FP_C1_FLAG | FP_C2_FLAG);
+	r = val.signif;
+	b = div.signif;
+	expval = val.signExp & 0x7fff;
+	expdiv = div.signExp & 0x7fff;
 
 	FPU_SoftFloatBegin();
-	val = FPU_STAT.reg[FPU_STAT_TOP].d;
-	div = FPU_STAT.reg[FPU_ST(1)].d;
-	qint = floatx80_to_int64_round_to_zero(floatx80_div(val, div)); // int(被除数 / 除数) = 商
+	if (floatx80_is_nan(val) || floatx80_is_nan(div)) {
+		FPU_STAT.reg[FPU_STAT_TOP].d = floatx80_add(val, div);		// NaN を渡す
+		FPU_SoftFloatEnd();
+		return;
+	}
+	if ((expval == 0x7fff) || (b == 0)) {							// 無限大の余り、0 で割った余り
+		softfloat_raiseFlags(softfloat_flag_invalid);
+		FPU_STAT.reg[FPU_STAT_TOP].d = fpu_const80(0xffff, QWORD_CONST(0xC000000000000000));
+		FPU_SoftFloatEnd();
+		return;
+	}
+	FPU_STATUSWORD &= ~(FP_C0_FLAG | FP_C3_FLAG);					// 上の 2 つでは、実機は C0・C3 を変えない
+	if ((r == 0) || (expdiv == 0x7fff)) {							// 0 の余り、無限大で割った余りは、元の数
+		FPU_SoftFloatEnd();
+		return;
+	}
+	// 非正規化数も、仮数の最上位ビットを 1 にそろえる
+	if (expval == 0) {
+		expval = 1;
+	}
+	if (expdiv == 0) {
+		expdiv = 1;
+	}
+	while (!(r >> 63)) {
+		r <<= 1;
+		expval--;
+	}
+	while (!(b >> 63)) {
+		b <<= 1;
+		expdiv--;
+	}
 
-	FPU_STAT.reg[FPU_STAT_TOP].d = floatx80_sub(val, floatx80_mul(int64_to_floatx80(qint), div)); // 被除数 - 商 x 除数 = 剰余
-	FPU_STATUSWORD &= ~(FP_C0_FLAG | FP_C1_FLAG | FP_C2_FLAG | FP_C3_FLAG);
-	if(qint & 4) FPU_STATUSWORD |= FP_C0_FLAG; // 商のbit2
-	if(qint & 2) FPU_STATUSWORD |= FP_C3_FLAG; // 商のbit1
-	if(qint & 1) FPU_STATUSWORD |= FP_C1_FLAG; // 商のbit0
-	// C2クリアで完了扱い
+	diff = expval - expdiv;
+	if (diff < -1) {
+		FPU_SoftFloatEnd();
+		return;
+	}
+	if (diff == -1) {
+		// 商は 0。半分を超えていれば、近いほうは 1
+		if ((!nearest) || (r <= b)) {
+			FPU_SoftFloatEnd();
+			return;
+		}
+		// b - r / 2 は、2 倍した形 (指数は expval) で求める。b * 2 - r は 64 ビットに収まる
+		r = (b - r) + b;
+		q = 1;
+		sign ^= 0x8000;
+	}
+	else {
+		if (diff >= 64) {
+			partial = true;
+			diff = (diff & 31) + 32;
+		}
+		expval -= diff;
+		if (r >= b) {
+			r -= b;
+			q = 1;
+		}
+		while (diff--) {
+			const bool carry = (r >> 63) != 0;
+			r <<= 1;
+			q <<= 1;
+			if (carry || (r >= b)) {
+				r -= b;
+				q |= 1;
+			}
+		}
+		if (nearest && (!partial) && ((r > b - r) || ((r == b - r) && (q & 1)))) {
+			r = b - r;
+			q++;
+			sign ^= 0x8000;
+		}
+	}
+
+	if (r == 0) {
+		ret = fpu_const80(val.signExp & 0x8000, 0);
+	}
+	else {
+		while ((!(r >> 63)) && (expval > 1)) {
+			r <<= 1;
+			expval--;
+		}
+		if (expval < 1) {											// 非正規化数に戻す。元の数の桁より下は無いので、誤差は出ない
+			r >>= (1 - expval);
+			expval = 1;
+		}
+		ret = fpu_const80((UINT16)(sign | ((r >> 63) ? expval : 0)), r);
+	}
+	FPU_STAT.reg[FPU_STAT_TOP].d = ret;
+	if (partial) {
+		FPU_STATUSWORD |= FP_C2_FLAG;
+	}
+	else {
+		if (q & 4) FPU_STATUSWORD |= FP_C0_FLAG; // 商のbit2
+		if (q & 2) FPU_STATUSWORD |= FP_C3_FLAG; // 商のbit1
+		if (q & 1) FPU_STATUSWORD |= FP_C1_FLAG; // 商のbit0
+	}
 	FPU_SoftFloatEnd();
 }
-
+static void FPU_FPREM(void) {
+	fpu_remainder(false);
+}
 static void FPU_FPREM1(void) {
-	sw_extFloat80_t val, div, q;
-	SINT64 qint;
-	uint_fast8_t oldrnd = softfloat_roundingMode;
-
 	// IEEE 754 剰余　商を最も近い整数値とする。余りが負値になることが有り得る
-
-	FPU_SoftFloatBegin();
-	val = FPU_STAT.reg[FPU_STAT_TOP].d;
-	div = FPU_STAT.reg[FPU_ST(1)].d;
-	q = floatx80_add(floatx80_div(val, div), c_double_to_floatx80(0.5)); // floor(値 + 0.5)で四捨五入 厳密には負値の境界で違うが微々たる差として気にしないことにする。
-	softfloat_roundingMode = softfloat_round_min;
-	qint = floatx80_to_int64(q); // 四捨五入(被除数 / 除数) = 最も整数に近い商
-
-	FPU_STAT.reg[FPU_STAT_TOP].d = floatx80_sub(val, floatx80_mul(int64_to_floatx80(qint), div)); // 被除数 - 商 x 除数 = 剰余
-	FPU_STATUSWORD &= ~(FP_C0_FLAG | FP_C1_FLAG | FP_C2_FLAG | FP_C3_FLAG);
-	if(qint & 4) FPU_STATUSWORD |= FP_C0_FLAG; // 商のbit2
-	if(qint & 2) FPU_STATUSWORD |= FP_C3_FLAG; // 商のbit1
-	if(qint & 1) FPU_STATUSWORD |= FP_C1_FLAG; // 商のbit0
-	// C2クリアで完了扱い
-	softfloat_roundingMode = oldrnd;
-	FPU_SoftFloatEnd();
+	fpu_remainder(true);
 }
 
 // 数学関数
@@ -793,15 +909,15 @@ static void FPU_F2XM1(void) {
 	FPU_STAT.reg[FPU_STAT_TOP].d = c_double_to_floatx80(pow(2.0, floatx80_to_c_double(FPU_STAT.reg[FPU_STAT_TOP].d)) - 1);
 }
 static void FPU_FYL2X(void) {
-	FPU_STAT.reg[FPU_ST(1)].d = floatx80_mul(FPU_STAT.reg[FPU_ST(1)].d, c_double_to_floatx80(log(floatx80_to_c_double(FPU_STAT.reg[FPU_STAT_TOP].d)) / log(2.0)));
+	FPU_STAT.reg[FPU_ST(1)].d = floatx80_mul_full(FPU_STAT.reg[FPU_ST(1)].d, c_double_to_floatx80(log(floatx80_to_c_double(FPU_STAT.reg[FPU_STAT_TOP].d)) / log(2.0)));
 	FPU_pop();
 }
 static void FPU_FYL2XP1(void) {
-	FPU_STAT.reg[FPU_ST(1)].d = floatx80_mul(FPU_STAT.reg[FPU_ST(1)].d, c_double_to_floatx80(log(floatx80_to_c_double(FPU_STAT.reg[FPU_STAT_TOP].d) + 1.0) / log(2.0)));
+	FPU_STAT.reg[FPU_ST(1)].d = floatx80_mul_full(FPU_STAT.reg[FPU_ST(1)].d, c_double_to_floatx80(log(floatx80_to_c_double(FPU_STAT.reg[FPU_STAT_TOP].d) + 1.0) / log(2.0)));
 	FPU_pop();
 }
 static void FPU_FSCALE(void) {
-	FPU_STAT.reg[FPU_STAT_TOP].d = floatx80_mul(FPU_STAT.reg[FPU_STAT_TOP].d, c_double_to_floatx80(pow(2.0, floatx80_to_c_double(FPU_STAT.reg[FPU_ST(1)].d))));
+	FPU_STAT.reg[FPU_STAT_TOP].d = floatx80_mul_full(FPU_STAT.reg[FPU_STAT_TOP].d, c_double_to_floatx80(pow(2.0, floatx80_to_c_double(FPU_STAT.reg[FPU_ST(1)].d))));
 }
 static void FPU_FCHS(void) {
 	FPU_STAT.reg[FPU_STAT_TOP].b[9] ^= 0x80;
@@ -811,12 +927,27 @@ static void FPU_FABS(void) {
 }
 
 // 比較
-static void FPU_FCOM(UINT st, UINT other) {
+/*
+ * ANDROID-FPU: NaN との比較は「比較できない」。FCOM・FCOMI・FTST はどの NaN でも、FUCOM・FUCOMI は
+ * signaling の NaN のときだけ、無効 (IE) を立てる
+ */
+static INLINE void fpu_comnan(UINT st, UINT other, bool quiet) {
+	const sw_extFloat80_t a = FPU_STAT.reg[st].d;
+	const sw_extFloat80_t b = FPU_STAT.reg[other].d;
+
+	if ((!quiet) || extF80_isSignalingNaN(a) || extF80_isSignalingNaN(b)) {
+		FPU_STATUSWORD |= FP_IE_FLAG;
+	}
+}
+static void fpu_com(UINT st, UINT other, bool quiet) {
 	FPU_STATUSWORD &= ~(FP_C0_FLAG | FP_C2_FLAG | FP_C3_FLAG);
 	if (((FPU_STAT.tag[st] != TAG_Valid) && (FPU_STAT.tag[st] != TAG_Zero)) ||
-		((FPU_STAT.tag[other] != TAG_Valid) && (FPU_STAT.tag[other] != TAG_Zero)) ||
-		(floatx80_is_nan(FPU_STAT.reg[st].d) || floatx80_is_nan(FPU_STAT.reg[other].d))) {
+		((FPU_STAT.tag[other] != TAG_Valid) && (FPU_STAT.tag[other] != TAG_Zero))) {
 		FPU_STATUSWORD |= FP_C3_FLAG|FP_C2_FLAG|FP_C0_FLAG;
+	}
+	else if (floatx80_is_nan(FPU_STAT.reg[st].d) || floatx80_is_nan(FPU_STAT.reg[other].d)) {
+		FPU_STATUSWORD |= FP_C3_FLAG|FP_C2_FLAG|FP_C0_FLAG;
+		fpu_comnan(st, other, quiet);
 	}
 	else if (floatx80_eq(FPU_STAT.reg[st].d, FPU_STAT.reg[other].d)) {
 		FPU_STATUSWORD |= FP_C3_FLAG;
@@ -825,12 +956,15 @@ static void FPU_FCOM(UINT st, UINT other) {
 		FPU_STATUSWORD |= FP_C0_FLAG;
 	}
 }
-static void FPU_FCOMI(UINT st, UINT other) {
+static void fpu_comi(UINT st, UINT other, bool quiet) {
 	CPU_FLAGL &= ~(Z_FLAG|P_FLAG|C_FLAG);
 	if (((FPU_STAT.tag[st] != TAG_Valid) && (FPU_STAT.tag[st] != TAG_Zero)) ||
-		((FPU_STAT.tag[other] != TAG_Valid) && (FPU_STAT.tag[other] != TAG_Zero)) ||
-		(floatx80_is_nan(FPU_STAT.reg[st].d) || floatx80_is_nan(FPU_STAT.reg[other].d))) {
+		((FPU_STAT.tag[other] != TAG_Valid) && (FPU_STAT.tag[other] != TAG_Zero))) {
 		CPU_FLAGL |= Z_FLAG|P_FLAG|C_FLAG;
+	}
+	else if (floatx80_is_nan(FPU_STAT.reg[st].d) || floatx80_is_nan(FPU_STAT.reg[other].d)) {
+		CPU_FLAGL |= Z_FLAG|P_FLAG|C_FLAG;
+		fpu_comnan(st, other, quiet);
 	}
 	else if (floatx80_eq(FPU_STAT.reg[st].d, FPU_STAT.reg[other].d)) {
 		CPU_FLAGL |= Z_FLAG;
@@ -839,13 +973,17 @@ static void FPU_FCOMI(UINT st, UINT other) {
 		CPU_FLAGL |= C_FLAG;
 	}
 }
+static void FPU_FCOM(UINT st, UINT other) {
+	fpu_com(st, other, false);
+}
+static void FPU_FCOMI(UINT st, UINT other) {
+	fpu_comi(st, other, false);
+}
 static void FPU_FUCOM(UINT st, UINT other) {
-	// 例外絡みの挙動が違うがほぼ同じとしてスルー
-	FPU_FCOM(st, other);
+	fpu_com(st, other, true);
 }
 static void FPU_FUCOMI(UINT st, UINT other) {
-	// 例外絡みの挙動が違うがほぼ同じとしてスルー
-	FPU_FCOMI(st, other);
+	fpu_comi(st, other, true);
 }
 static INLINE void FPU_FCOM_EA(UINT op1) {
 	FPU_FCOM(op1, 8);

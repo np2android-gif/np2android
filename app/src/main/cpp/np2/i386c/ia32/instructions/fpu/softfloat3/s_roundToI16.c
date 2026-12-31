@@ -71,7 +71,7 @@ int16_t
     }
     roundBits = sig & 0xFFF;
     sig += roundIncrement;
-    if ( sig & UINT64_C( 0xFFFFF00000000000 ) ) goto invalid;
+    if ( sig & UINT64_C( 0xFFFFFFFFF0000000 ) ) goto invalid;
     sig32 = sig>>12;
     if (
         (roundBits == 0x800) && (roundingMode == softfloat_round_near_even)

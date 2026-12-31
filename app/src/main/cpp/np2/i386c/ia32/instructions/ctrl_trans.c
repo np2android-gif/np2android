@@ -1391,8 +1391,9 @@ BOUND_GwMa(void)
 	if (op < 0xc0) {
 		reg = *(reg16_b53[op]);
 		madr = calc_ea_dst(op);
-		if (reg >= cpu_vmemoryread_w(CPU_INST_SEGREG_INDEX, madr) &&
-		    reg <= cpu_vmemoryread_w(CPU_INST_SEGREG_INDEX, madr + 2)) {
+		/* ANDROID: the index and the bounds are signed */
+		if ((SINT16)reg >= (SINT16)cpu_vmemoryread_w(CPU_INST_SEGREG_INDEX, madr) &&
+		    (SINT16)reg <= (SINT16)cpu_vmemoryread_w(CPU_INST_SEGREG_INDEX, madr + 2)) {
 				return;
 		}
 		EXCEPTION(BR_EXCEPTION, 0);
@@ -1412,8 +1413,9 @@ BOUND_GdMa(void)
 	if (op < 0xc0) {
 		reg = *(reg32_b53[op]);
 		madr = calc_ea_dst(op);
-		if (reg >= cpu_vmemoryread_d(CPU_INST_SEGREG_INDEX, madr) &&
-		    reg <= cpu_vmemoryread_d(CPU_INST_SEGREG_INDEX, madr + 4)) {
+		/* ANDROID: the index and the bounds are signed */
+		if ((SINT32)reg >= (SINT32)cpu_vmemoryread_d(CPU_INST_SEGREG_INDEX, madr) &&
+		    (SINT32)reg <= (SINT32)cpu_vmemoryread_d(CPU_INST_SEGREG_INDEX, madr + 4)) {
 				return;
 		}
 		EXCEPTION(BR_EXCEPTION, 0);

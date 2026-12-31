@@ -85,6 +85,18 @@ fpu_statesave_load(void)
 	default:
 		break;
 	}
+	/* ANDROID-FPU: 精度の指定 (PC、bit 8〜9)。加減乗除と平方根の結果の仮数を 24・53・64 ビットに丸める */
+	switch (FPU_CTRLWORD & 0x0300) {
+	case 0x0000:
+		extF80_roundingPrecision = 32;
+		break;
+	case 0x0200:
+		extF80_roundingPrecision = 64;
+		break;
+	default:
+		extF80_roundingPrecision = 80;
+		break;
+	}
 }
 
 char *

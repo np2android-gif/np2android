@@ -53,6 +53,13 @@ FPU (SoftFloat 3e 版、CMake の NP2_FPU、/* ANDROID-FPU */)
       - ia32_panic 2 か所を #UD にした (ESC1 の default と SF_FPU_FXSAVERSTOR の default)。どちらも xnp2 からは
         来ない (ESC1 の idx は 0〜7 がすべて case にあり、SF_FPU_FXSAVERSTOR は呼ばれない)。今は届かないが、
         先々 NP2kai から命令表などを取り込んで届くようになったときの備えとして #UD にしている。
+      - 制御ワードの精度の指定 (PC、bit 8〜9) を SoftFloat の extF80_roundingPrecision に渡す (FLDCW・FNINIT など。
+        ステートのロードの後は fpu_statesave_load)。FYL2X・FYL2XP1・FSCALE の掛け算は常に 80 ビット。
+      - FCOM・FCOMI・FTST は、どの NaN でも無効演算 (IE) を立てる。FUCOM・FUCOMI は SNaN のときだけ。
+      - FPREM・FPREM1 は、余りを 1 ビットずつ正確に計算する。指数の差が 64 以上のときは途中まで減らし、C2 を立てる。
+      - FBSTP は、今の丸めのモードで丸める。18 桁に入らない値・無限大・NaN では、不定値を書いて IE を立てる。
+    softfloat3/s_roundToI16.c  16 ビットに入らない値の判定のマスクを直した (FIST m16)。
+    以上は、本物の Intel の CPU の結果と比べて確認した。超越関数の最後のビットなど、違いが残る所もある。
   xnp2 の側で変えたところ:
     ia32/cpu.h      FPU_REGS_S・FPU_STAT_S (NP2kai と同じ配置。SSE・MMX・DOSBox 版の項目は除く)。
                     FPU の状態は I386STAT に入れず、別の i386fpu に置く (下の「ステート」)。
@@ -87,6 +94,9 @@ FPU (SoftFloat 3e 版、CMake の NP2_FPU、/* ANDROID-FPU */)
       起きない。
     - FPU 有りでは MOV CR0 で EM が常に 0 になる (xnp2 の元のまま)。
     - CPUID の CMOV のビットが立っている (xnp2 の元のまま。486 には無い命令)。
+
+BOUND (instructions/ctrl_trans.c)
+  添字と上下の限界を、符号つきの数として比べる (元は符号なしで、負の値の範囲で #BR になっていた)。
 
 メモリの読み書きの近道 (CMake の NP2_TLB_HOSTPTR、既定 ON、/* ANDROID-TLB */)
   読み書きのたびに TLB を引く関数と、番地の種類を調べる関数 (memp_*) を通っていた。普通の RAM のページは、ホスト側の
