@@ -214,6 +214,7 @@ void pc98_cirrus_vga_init(void);
 void pc98_cirrus_vga_reset(const NP2CFG *pConfig);
 void pc98_cirrus_vga_bind(void);
 void pc98_cirrus_vga_remap(void);		/* ANDROID-CPU586 */
+UINT8 *pc98_cirrus_vga_hostptr(UINT32 address, int write);	/* ANDROID-VRAM */
 void pc98_cirrus_vga_unbind(void);
 void pc98_cirrus_vga_shutdown(void);
 void pc98_cirrus_vga_resetresolution(void);

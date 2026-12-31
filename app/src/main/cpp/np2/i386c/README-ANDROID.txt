@@ -104,8 +104,8 @@ BOUND (instructions/ctrl_trans.c)
   TLB の大きさ・入れ替え・消し方と、CPU のクロックの数え方は変えていない。
     - 近道を使うのは 8・16・32 ビットの読み書きと、読んで書く命令。64・80 ビット (FPU) とページをまたぐものは元のまま。
     - 場所を覚えるのは、物理アドレスが 0〜9FFFFh か、A20 がオンのときの HMA (100000〜10FFFFh) と拡張メモリの近道の上限
-      (CPU_EXTFASTLIMIT16・CPU_EXTFASTLIMIT) の下のページだけ。VRAM・EMS・ROM・PEGC・ウィンドウアクセラレータの窓は
-      覚えない。
+      (CPU_EXTFASTLIMIT16・CPU_EXTFASTLIMIT) の下のページだけ。98 の VRAM・EMS・ROM・PEGC は覚えない。
+      ウィンドウアクセラレータの VRAM は、下の「ANDROID-VRAM」のときだけ覚える。
     - ページングが有効なときは、TLB の項目 1 つに表の項目 1 つが対応する。許可 (特権・書き込み・CR0.WP) とダーティは
       覚えるときに調べ、許される使い方の tag だけを有効にする。例外・A/D ビット・TLB の入れ替えは元の関数だけが行う。
     - ページングが無効なとき (MS-DOS、リアル モード) は、リニア アドレス = 物理アドレスとして同じ表に覚える。
@@ -114,7 +114,17 @@ BOUND (instructions/ctrl_trans.c)
       (ia32_setextsize)、窓と上限の変更 (memp_update_extfastlimit。586 の I/O 43Bh で 15〜16MB を切り替える
       ia32_setextram16 もここを通る)、CR0.WP の変更。RAM の割り当てを変える処理を足すときは、ここに足すこと。
       リセットとステートのロードは tlb_init で全部消える。
+    - 忘れさせた項目は TLB_FAST_STALE にする。TLB の項目は残っているので、次に元の関数を通ったとき (paging) に覚え直す。
+      TLB から消えた項目や、許されない使い方は TLB_FAST_NONE のまま。
     - 表はステートに入らない。ステートの形式は変わらない。
+  ウィンドウアクセラレータの VRAM (/* ANDROID-VRAM */): リニアの窓 (0FAAh/0FABh の 02h で決まる番地) のページは、
+  読み書きが VRAM のそのままの読み書きになる間だけ、同じ表に覚える。条件は wab/cirrus_vga.c の pc98_cirrus_vga_hostptr。
+  BitBLT のデータの受け渡し中、4 プレーンや拡張の書き込みモード、MMIO のある最後のページでは覚えない。命令の読み込みにも使わない。
+    - Cirrus の状態が変わったら tlb_drop_vram で VRAM の項目だけを忘れる (cirrus_update_memory_access と SR のレジスタ)。
+      状態を変える処理を足すときは、ここに足すこと。
+    - 直接書くと「画面が変わった」の印 (cirrusvga_updated) が立たないので、画面を作るたびに tlb_protect_vram で書き込みの
+      近道だけを外す。次に書いたときに元の関数を通り、印が立って、また覚える。
+    - 窓の登録 (memp_mmio_range_add) は、前と同じなら何もしない。前はレジスタを書くたびに RAM の項目まで全部忘れていた。
   命令の読み込み (cpu_codefetch*) は、今の CS で読んでよいページ内の範囲を 1 つ覚え (ia32_codefetch)、EIP がその中なら
   直接読む。CS の記述子・特権・命令用の表が変わったら忘れさせる (cpu_codefetch_forget)。CS の記述子や CPL を
   書き換える処理を足すときは、ここに足すこと。

@@ -28,6 +28,10 @@
 #include "ia32.mcr"
 #if defined(IA32_TLB_HOSTPTR)	/* ANDROID-TLB */
 #include "cpumem.h"
+#if defined(SUPPORT_CL_GD5430)
+#include "pccore.h"
+#include "wab/cirrus_vga_extern.h"	/* ANDROID-VRAM */
+#endif
 #if defined(IA32_TLB_HOSTPTR_VERIFY)
 #include <android/log.h>
 #endif
@@ -187,6 +191,9 @@ static const UINT8 page_access_bit[32] = {
  */
 
 static void MEMCALL tlb_update(UINT32 laddr, UINT entry, int ucrw);
+#if defined(IA32_TLB_HOSTPTR)
+static void MEMCALL tlb_fast_fill(UINT32 laddr, const struct tlb_entry *ep, int ucrw);
+#endif
 
 /* paging */
 static UINT32 MEMCALL paging(UINT32 laddr, int ucrw);
@@ -682,8 +689,15 @@ paging(UINT32 laddr, int ucrw)
 	UINT err;
 
 	ep = tlb_lookup(laddr, ucrw);
-	if (ep != NULL)
+	if (ep != NULL) {
+#if defined(IA32_TLB_HOSTPTR)
+		/* ANDROID-VRAM: 場所だけを忘れていたら、ここで覚え直す */
+		if (ia32_tlb_fast[(ucrw & CPU_PAGE_CODE) ? 1 : 0][(laddr >> TLB_ENTRY_SHIFT) & TLB_ENTRY_MASK].tag[
+		    ((ucrw & CPU_PAGE_WRITE) << 1) | ((ucrw & CPU_PAGE_USER_MODE) >> 3)] == TLB_FAST_STALE)
+			tlb_fast_fill(laddr, ep, ucrw);
+#endif
 		return ep->paddr + (laddr & CPU_PAGE_MASK);
+	}
 
 	pde_addr = CPU_STAT_PDE_BASE + ((laddr >> 20) & 0xffc);
 	pde = cpu_memoryread_d(pde_addr);
@@ -740,6 +754,9 @@ paging(UINT32 laddr, int ucrw)
 	}
 
 	tlb_update(laddr, pte, (bit & (CPU_PTE_WRITABLE|CPU_PTE_USER_MODE)) + ((ucrw & CPU_PAGE_CODE) ? 1 : 0));
+#if defined(IA32_TLB_HOSTPTR)
+	tlb_fast_fill(laddr, &ia32_tlb[(ucrw & CPU_PAGE_CODE) ? 1 : 0].entry[(laddr >> TLB_ENTRY_SHIFT) & TLB_ENTRY_MASK], ucrw);
+#endif
 
 	return paddr;
 
@@ -786,10 +803,11 @@ do { \
 tlb_t ia32_tlb[NTLB];	/* ANDROID-TLB: paging.h の tlb_hostptr から見る */
 #define	tlb	ia32_tlb
 struct tlb_fast_entry ia32_tlb_fast[NTLB][NENTRY];
-#define	TLB_FAST_SET_NONE(n, idx) \
+#define	TLB_FAST_SET_NONE(n, idx)	TLB_FAST_SET_ALL(n, idx, TLB_FAST_NONE)
+#define	TLB_FAST_SET_ALL(n, idx, v) \
 do { \
 	struct tlb_fast_entry *fp__ = &ia32_tlb_fast[(n)][(idx)]; \
-	fp__->tag[0] = fp__->tag[1] = fp__->tag[2] = fp__->tag[3] = TLB_FAST_NONE; \
+	fp__->tag[0] = fp__->tag[1] = fp__->tag[2] = fp__->tag[3] = (v); \
 	if ((n) == 1) \
 		cpu_codefetch_forget(); \
 } while (/*CONSTCOND*/ 0)
@@ -823,6 +841,56 @@ tlb_ram_page(UINT32 paddr)
 }
 
 /*
+ * ANDROID-VRAM: ウィンドウアクセラレータの VRAM (リニアの窓) のページなら、その場所を返す。今の設定で、読み書きが
+ * vram_ptr のそのままの読み書きになるときだけ (wab/cirrus_vga.c の pc98_cirrus_vga_hostptr)。
+ * 命令の読み込みには使わない。書き込みの近道は、画面を作るたびに tlb_protect_vram で外し、次に書いたときに
+ * 元の関数を 1 回通す (「変わった」の印 cirrusvga_updated を立てるため)
+ */
+static UINT8	tlb_vram_used;		/* VRAM のページを覚えている (かもしれない) */
+static UINT8	tlb_vram_writable;	/* 書き込みの近道もある (かもしれない) */
+
+STATIC_INLINE UINT8 *
+tlb_vram_page(UINT32 paddr, int write)
+{
+
+#if defined(SUPPORT_CL_GD5430)
+	if (np2clvga.enabled && (paddr >= 0x01000000) && (CPU_ADRSMASK == 0xffffffff))
+		return pc98_cirrus_vga_hostptr(paddr, write);
+#endif
+	return NULL;
+}
+
+void
+tlb_drop_vram(void)
+{
+	int i;
+
+	if (!tlb_vram_used)
+		return;
+	tlb_vram_used = tlb_vram_writable = 0;
+	for (i = 0; i < NENTRY; i++) {
+		if (ia32_tlb_fast[0][i].vram) {
+			ia32_tlb_fast[0][i].vram = 0;
+			TLB_FAST_SET_ALL(0, i, TLB_FAST_STALE);
+		}
+	}
+}
+
+void
+tlb_protect_vram(void)
+{
+	int i;
+
+	if (!tlb_vram_writable)
+		return;
+	tlb_vram_writable = 0;
+	for (i = 0; i < NENTRY; i++) {
+		if (ia32_tlb_fast[0][i].vram)
+			ia32_tlb_fast[0][i].tag[2] = ia32_tlb_fast[0][i].tag[3] = TLB_FAST_STALE;
+	}
+}
+
+/*
  * ANDROID-TLB: 覚えた場所だけを忘れる。TLB の中身 (ゲストから見える変換) は変えない。
  * A20 の切り替え、拡張メモリの確保のやり直し、ウィンドウアクセラレータの窓の変更のときに呼ぶ
  */
@@ -834,9 +902,11 @@ tlb_drop_hostptr(void)
 
 	for (n = 0; n < NTLB; n++) {
 		for (i = 0; i < NENTRY; i++) {
-			TLB_FAST_SET_NONE(n, i);
+			TLB_FAST_SET_ALL(n, i, TLB_FAST_STALE);
+			ia32_tlb_fast[n][i].vram = 0;
 		}
 	}
+	tlb_vram_used = tlb_vram_writable = 0;
 }
 
 /*
@@ -854,13 +924,24 @@ tlb_fast_identity(UINT32 laddr)
 
 	page = laddr & ~(UINT32)CPU_PAGE_MASK;
 	host = tlb_ram_page(page);
-	if (host == NULL)
-		return;
-	cpu_codefetch_forget();
 	idx = (laddr >> TLB_ENTRY_SHIFT) & TLB_ENTRY_MASK;
+	if (host == NULL) {
+		/* ANDROID-VRAM: 読むだけのときも書き込みの近道まで覚える。「変わった」の印は pc98_cirrus_vga_hostptr が立てる */
+		host = tlb_vram_page(page, 1);
+		if (host != NULL) {
+			fp = &ia32_tlb_fast[0][idx];
+			fp->host = host;
+			fp->vram = 1;
+			fp->tag[0] = fp->tag[1] = fp->tag[2] = fp->tag[3] = page;
+			tlb_vram_used = tlb_vram_writable = 1;
+		}
+		return;
+	}
+	cpu_codefetch_forget();
 	for (n = 0; n < NTLB; n++) {
 		fp = &ia32_tlb_fast[n][idx];
 		fp->host = host;
+		fp->vram = 0;
 		fp->tag[0] = fp->tag[1] = fp->tag[2] = fp->tag[3] = page;
 	}
 }
@@ -881,9 +962,13 @@ tlb_verify_hostptr(UINT32 laddr, int ucrw, const UINT8 *ptr)
 	if (!CPU_STAT_PAGING) {
 		ep = NULL;
 		page = tlb_ram_page(laddr & ~(UINT32)CPU_PAGE_MASK);
+		if ((page == NULL) && !(ucrw & CPU_PAGE_CODE))
+			page = tlb_vram_page(laddr & ~(UINT32)CPU_PAGE_MASK, 0);
 	} else {
 		ep = tlb_lookup(laddr, ucrw);
 		page = (ep != NULL) ? tlb_ram_page(ep->paddr) : NULL;
+		if ((page == NULL) && (ep != NULL) && !(ucrw & CPU_PAGE_CODE))
+			page = tlb_vram_page(ep->paddr, 0);
 	}
 	if ((page == NULL) || (page + (laddr & CPU_PAGE_MASK) != ptr)) {
 		if (++ng <= 20) {
@@ -1016,28 +1101,55 @@ tlb_update(UINT32 laddr, UINT entry, int bit)
 	TLB_SET_TAG_ADDR(ep, laddr);
 	TLB_SET_TAG_FLAGS(ep, entry, bit);
 	ep->paddr = entry & CPU_PTE_BASEADDR_MASK;
-#if defined(IA32_TLB_HOSTPTR)
-	/* ANDROID-TLB */
-	{
-		struct tlb_fast_entry *fp = &ia32_tlb_fast[n][idx];
-		UINT8 *host = tlb_ram_page(ep->paddr);
-		int i;
-		UINT b;
+}
 
-		if (n == 1)
-			cpu_codefetch_forget();
-		fp->host = host;
-		for (i = 0; i < 4; i++) {
-			/* page_access の表の番号 (bit0 = 書き込み、bit3 = ユーザー モード) */
-			b  = ((i & 2) ? CPU_PAGE_WRITE : 0) | ((i & 1) ? CPU_PAGE_USER_MODE : 0);
-			b |= ep->tag & (CPU_PTE_WRITABLE|CPU_PTE_USER_MODE);
-			b |= CPU_STAT_WP;
-			if ((host != NULL) && (CPU_PAGE_ACCESS_BITS & (1U << b)) && (!(i & 2) || TLB_IS_DIRTY(ep))) {
-				fp->tag[i] = laddr & ~(UINT32)CPU_PAGE_MASK;
-			} else {
-				fp->tag[i] = TLB_FAST_NONE;
-			}
+#if defined(IA32_TLB_HOSTPTR)
+/* ANDROID-TLB: TLB の項目 ep (今、ucrw で使えるもの) に合わせて、近道の表を作る */
+static void MEMCALL
+tlb_fast_fill(UINT32 laddr, const struct tlb_entry *ep, int ucrw)
+{
+	struct tlb_fast_entry *fp;
+	UINT8 *host;
+	int idx;
+	int n;
+	int i;
+	UINT b;
+
+	n = (ucrw & CPU_PAGE_CODE) ? 1 : 0;
+	idx = (laddr >> TLB_ENTRY_SHIFT) & TLB_ENTRY_MASK;
+	fp = &ia32_tlb_fast[n][idx];
+	host = tlb_ram_page(ep->paddr);
+	fp->vram = 0;
+	if (n == 1) {
+		cpu_codefetch_forget();
+	} else if (host == NULL) {
+		host = tlb_vram_page(ep->paddr, ucrw & CPU_PAGE_WRITE);
+		if (host != NULL) {
+			fp->vram = 1;
+			tlb_vram_used = 1;
+			if (ucrw & CPU_PAGE_WRITE)
+				tlb_vram_writable = 1;
+		} else if (ep->paddr >= 0x01000000) {
+			/* 今は使えなくても、Cirrus の状態が変われば使えることがある。tlb_drop_vram で STALE にさせる */
+			fp->vram = 1;
+			tlb_vram_used = 1;
 		}
 	}
-#endif
+	fp->host = host;
+	for (i = 0; i < 4; i++) {
+		/* page_access の表の番号 (bit0 = 書き込み、bit3 = ユーザー モード) */
+		b  = ((i & 2) ? CPU_PAGE_WRITE : 0) | ((i & 1) ? CPU_PAGE_USER_MODE : 0);
+		b |= ep->tag & (CPU_PTE_WRITABLE|CPU_PTE_USER_MODE);
+		b |= CPU_STAT_WP;
+		if (host == NULL) {
+			fp->tag[i] = TLB_FAST_NONE;
+		} else if (!(CPU_PAGE_ACCESS_BITS & (1U << b)) || ((i & 2) && !TLB_IS_DIRTY(ep))) {
+			fp->tag[i] = TLB_FAST_NONE;
+		} else if ((i & 2) && fp->vram && !(ucrw & CPU_PAGE_WRITE)) {
+			fp->tag[i] = TLB_FAST_STALE;	/* 書いたときに覚える */
+		} else {
+			fp->tag[i] = laddr & ~(UINT32)CPU_PAGE_MASK;
+		}
+	}
 }
+#endif

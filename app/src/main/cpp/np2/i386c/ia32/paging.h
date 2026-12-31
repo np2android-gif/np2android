@@ -192,15 +192,21 @@ extern tlb_t ia32_tlb[NTLB];
 struct tlb_fast_entry {
 	UINT32	tag[4];
 	UINT8	*host;	/* ページの先頭のホスト側の場所 */
-	UINT8	*pad;	/* 32 バイトにそろえる */
+	UINT32	vram;	/* ANDROID-VRAM: ウィンドウアクセラレータの VRAM (か、その窓かもしれない所) なら 1 */
+	UINT32	pad[(16 - sizeof(UINT8 *)) / 4 - 1];	/* 32 バイトにそろえる */
 };
 #define	TLB_FAST_NONE		1
+/* ANDROID-VRAM: 場所だけを忘れたもの。TLB に当たれば、元の関数を通ったときに覚え直す。どの番地とも合わないのは NONE と同じ */
+#define	TLB_FAST_STALE		3
 extern struct tlb_fast_entry ia32_tlb_fast[NTLB][NENTRY];
 
 /* ページングが無効なとき: リニア アドレスがそのまま物理アドレスなので、普通の RAM なら同じ表に覚える */
 void MEMCALL tlb_fast_identity(UINT32 laddr);
 
 void tlb_drop_hostptr(void);
+/* ANDROID-VRAM: VRAM の場所だけを忘れる (Cirrus の状態が変わったとき)。書き込みの近道だけを外す (画面を作ったとき) */
+void tlb_drop_vram(void);
+void tlb_protect_vram(void);
 #if defined(IA32_TLB_HOSTPTR_VERIFY)
 void MEMCALL tlb_verify_hostptr(UINT32 laddr, int ucrw, const UINT8 *ptr);
 #endif

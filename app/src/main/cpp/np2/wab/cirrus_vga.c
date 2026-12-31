@@ -540,21 +540,42 @@ static void pc98_cirrus_vga_unregister_memp_map(void)
 	s_cirrus_memp_map_count = 0;
 }
 
+/* ANDROID-VRAM: 先に全部の範囲をここに並べ、前と同じなら何も変えない (変えると、CPU が覚えたメモリの場所を全部忘れるため) */
+static CIRRUS_MEMPMAP_RANGE s_cirrus_memp_new[CIRRUS_MEMPMAP_MAX];
+static UINT s_cirrus_memp_new_count;
+
 static void pc98_cirrus_vga_register_memp_range(UINT32 address, UINT32 leng)
 {
-	if (!leng || s_cirrus_memp_map_count >= CIRRUS_MEMPMAP_MAX) return;
+	if (!leng || s_cirrus_memp_new_count >= CIRRUS_MEMPMAP_MAX) return;
 #if defined(CPUCORE_IA32)
 	/* ANDROID-CPU586: I/O 43Bh で 15～16MB を RAM にしている間は、そこの窓を出さない。
 	 * 登録しないと近道の上限が 16MB になり、読み書きは窓の判定まで来ずに RAM へ行く。
 	 * 16MB より上のリニアの窓 (0FAAh/0FABh の 02h) と 100000h より下の窓は、そのまま使える */
 	if ((CPU_EXTLIMIT16 > 0x00f00000) && (address >= 0x00f00000) && (address < 0x01000000)) return;
 #endif
+	s_cirrus_memp_new[s_cirrus_memp_new_count].address = address;
+	s_cirrus_memp_new[s_cirrus_memp_new_count].leng = leng;
+	s_cirrus_memp_new_count++;
+}
+
+static void pc98_cirrus_vga_commit_memp_map(void)
+{
+	UINT i;
+
+	if (s_cirrus_memp_new_count == s_cirrus_memp_map_count) {
+		for (i = 0; i < s_cirrus_memp_map_count; i++) {
+			if (s_cirrus_memp_new[i].address != s_cirrus_memp_map[i].address || s_cirrus_memp_new[i].leng != s_cirrus_memp_map[i].leng) break;
+		}
+		if (i == s_cirrus_memp_map_count) return;
+	}
+	pc98_cirrus_vga_unregister_memp_map();
+	for (i = 0; i < s_cirrus_memp_new_count; i++) {
 #if defined(CPUCORE_IA32)
-	memp_mmio_range_add(address, leng);
+		memp_mmio_range_add(s_cirrus_memp_new[i].address, s_cirrus_memp_new[i].leng);
 #endif
-	s_cirrus_memp_map[s_cirrus_memp_map_count].address = address;
-	s_cirrus_memp_map[s_cirrus_memp_map_count].leng = leng;
-	s_cirrus_memp_map_count++;
+		s_cirrus_memp_map[i] = s_cirrus_memp_new[i];
+	}
+	s_cirrus_memp_map_count = s_cirrus_memp_new_count;
 }
 
 static UINT32 pc98_cirrus_vga_mask_window_size(UINT32 mask)
@@ -574,11 +595,11 @@ static UINT32 pc98_cirrus_vga_default_mmio_size(UINT32 address)
 	return 0x100000UL;
 }
 
-static void pc98_cirrus_vga_update_memp_map(void)
+static void pc98_cirrus_vga_collect_memp_map(void)
 {
 	UINT32 size;
 
-	pc98_cirrus_vga_unregister_memp_map();
+	s_cirrus_memp_new_count = 0;
 
 	if (!np2clvga.enabled || !cirrusvga_opaque || !(cirrusvga_wab_46e8 & 0x08)) return;
 
@@ -611,6 +632,38 @@ static void pc98_cirrus_vga_update_memp_map(void)
 			pc98_cirrus_vga_register_memp_range(0xfff00000UL + np2clvga.VRAMWindowAddr2, size);
 		}
 	}
+}
+
+static void pc98_cirrus_vga_update_memp_map(void)
+{
+	pc98_cirrus_vga_collect_memp_map();
+	pc98_cirrus_vga_commit_memp_map();
+#if defined(IA32_TLB_HOSTPTR)
+	tlb_drop_vram();	/* ANDROID-VRAM: VRAM の読み書きの形が変わったかもしれない */
+#endif
+}
+
+/* ANDROID-VRAM: VRAM のリニアの窓の番地 address (4KB の区切り) が、今の設定で vram_ptr のそのままの読み書きになるなら、
+ * その場所を返す。だめなら NULL。条件は memp_wab_read8 などと、cirrus_linear_readb・cirrus_linear_writeb の最後の
+ * 「video memory」の枝に来るときと同じ。条件が変わるときは tlb_drop_vram を呼ぶこと。
+ * write が 0 でないときは、この後は呼ばれずに書かれるので、「変わった」の印を先に立てる */
+UINT8 *pc98_cirrus_vga_hostptr(UINT32 address, int write)
+{
+	CirrusVGAState *s = cirrusvga;
+	unsigned mode;
+
+	if (!s || !cirrusvga_opaque || !np2clvga.enabled || !(cirrusvga_wab_46e8 & 0x08)) return NULL;
+	if (np2clvga.gd54xxtype == CIRRUS_98ID_PCI || np2clvga.pciLFB_Addr || np2clvga.pciMMIO_Addr) return NULL;
+	if (!np2clvga.VRAMWindowAddr || (address - np2clvga.VRAMWindowAddr) >= VRAMWINDOW_SIZE + EXT_WINDOW_SIZE) return NULL;
+	if (s->cirrus_srcptr != s->cirrus_srcptr_end) return NULL;		/* BitBLT のデータの受け渡し中 */
+	if (!(s->sr[0x04] & 0x08) || (s->gr[0x0B] & 0x02) || (s->gr[0x0B] & 0x14) == 0x14) return NULL;
+	mode = s->gr[0x05] & 0x7;
+	if (mode >= 4 && mode <= 5 && (s->gr[0x0B] & 0x4)) return NULL;
+	address &= s->cirrus_addr_mask;
+	if ((s->sr[0x17] & 0x44) == 0x44 &&
+		((address | 0xf00) & s->linear_mmio_mask) == s->linear_mmio_mask) return NULL;	/* MMIO (最後の 256 バイト) のページ */
+	if (write) cirrusvga_updated = 1;
+	return s->vram_ptr + address;
 }
 
 /* ANDROID-CPU586: 15～16MB が RAM と窓で切り替わったとき (necio.c) */
@@ -4626,6 +4679,9 @@ static void vga_ioport_write(void *opaque, uint32_t_ addr, uint32_t_ val)
 		printf("vga: write SR%x = 0x%02x\n", s->sr_index, val);
 #endif
 		s->sr[s->sr_index] = val & sr_mask[s->sr_index];
+#if defined(IA32_TLB_HOSTPTR)
+		tlb_drop_vram();	/* ANDROID-VRAM: SR4 */
+#endif
 		if (s->sr_index == 1) s->update_retrace_info((VGAState *) s);
 			break;
     case 0x3c6:
@@ -5802,6 +5858,9 @@ int cirrusvga_drawGraphic(){
 
 	if (!cirrusvga_updated && !np2wab.paletteChanged && lastvramoffs == np2wab.vramoffs) return 0;
 	cirrusvga_updated = 0;
+#if defined(IA32_TLB_HOSTPTR)
+	tlb_protect_vram();	/* ANDROID-VRAM: 次に書いたとき、また印が立つようにする */
+#endif
 
 	// VRAM上での1ラインのサイズ（表示幅と等しくない場合有り）
 	line_offset = cirrusvga->cr[0x13] | ((cirrusvga->cr[0x1b] & 0x10) << 4);
