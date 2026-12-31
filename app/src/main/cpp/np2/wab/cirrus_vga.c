@@ -1312,9 +1312,12 @@ static void cirrus_do_copy(CirrusVGAState *s, int dst, int src, int w, int h)
     int notify = 0;
 
     depth = s->get_bpp((VGAState *)s) / 8;
-	if(depth==0) return;
-	if(s->cirrus_blt_srcpitch==0) return;
-	if(s->cirrus_blt_dstpitch==0) return;
+	if(depth==0 || s->cirrus_blt_srcpitch==0 || s->cirrus_blt_dstpitch==0){
+		/* ANDROID-PCI: s‚ÌŠÔŠu‚ª 0 ‚Ì BitBLT (‚‚³ 1 ‚âAŠÔŠu‚ðŽg‚í‚È‚¢F‚Ì“WŠJ) ‚à•`‚­BÀ•W‚ÌŒvŽZ (0 ‚ÅŠ„‚Á‚Ä‚µ‚Ü‚¤)
+		 * ‚¾‚¯È‚­B‚Ù‚©‚Ì‹@Ží‚Í cirrus_write_bitblt ‚Ì‰ñ”ðô‚Å—]•ª‚ÉŽn‚Ü‚é‚Ì‚ÅA¡‚Ü‚Å‚Ç‚¨‚è•`‚©‚È‚¢ */
+		if(s->device_id != CIRRUS_ID_CLGD5446) return;
+		goto do_blt;
+	}
     s->get_resolution((VGAState *)s, &width, &height);
 
     /* extra x, y */
@@ -1353,6 +1356,7 @@ static void cirrus_do_copy(CirrusVGAState *s, int dst, int src, int w, int h)
     if (notify){
 		vga_hw_update();
 	}
+do_blt:
     (*s->cirrus_rop) (s, s->vram_ptr +
 		      (s->cirrus_blt_dstaddr & s->cirrus_addr_mask),
 		      s->vram_ptr +
