@@ -83,3 +83,6 @@ Windows 2000 の音が出ることを確認している。
     SSG (psggenc.c)、ADPCM (adpcmc.c・opna.c)、OPL (opl3.c)、BEEP (beepc.c)、FD のシーク音 (fdd_mtr.c)、
     AMD-98 のリズム (amd98.c)。32 ビットの値を 1 つ書くだけの所 (音量など) は囲まない。
   - 音源の処理を足すときは、sound_enter の中で return しないこと。MIDI (generic/cmver.c) は囲んでいない。
+
+OPL3 のステート (opl3.c)
+  ロードの後に、リズムのレジスタ (BDh) も書き直す (元は 2 つ目のバンクの 1BDh に書いていたので、リズムのモードが戻らなかった)。

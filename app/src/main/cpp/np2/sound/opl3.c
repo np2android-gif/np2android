@@ -79,7 +79,7 @@ static void restore(POPL3 opl3)
 		writeExtendedRegister(opl3, i + 0x10, (REG8)(opl3->s.reg[i + 0x110] & 0xdf));
 		writeExtendedRegister(opl3, i + 0x20, opl3->s.reg[i + 0x120]);
 	}
-	writeExtendedRegister(opl3, 0xbd, opl3->s.reg[0xbd]);
+	writeRegister(opl3, 0xbd, opl3->s.reg[0xbd]);		/* ANDROID: the rhythm mode is in the first bank */
 }
 
 /**
