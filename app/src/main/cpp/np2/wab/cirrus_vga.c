@@ -7894,7 +7894,7 @@ void pc98_cirrus_vga_init(void)
 	ga_hFakeCursor = LoadCursor(NULL, IDC_ARROW);
 
 #else
-	vramptr = (uint8_t*)malloc(CIRRUS_VRAM_SIZE*2); // 2倍取っておく
+	vramptr = (uint8_t*)calloc(1, CIRRUS_VRAM_SIZE*4); /* ANDROID-WAB: 4 プレーンのときは番地の 4 倍の所を読み書きするので、4 倍取る */
 
 	ds.surface = &np2vga_ds_surface;
 	ds.listeners = &np2vga_ds_listeners;
