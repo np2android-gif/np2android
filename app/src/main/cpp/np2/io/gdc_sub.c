@@ -655,7 +655,7 @@ void gdcsub_write(void) {
 		case 0x02:					// clear
 			data &= mask;
 			do {
-				*(UINT16 *)(ptr + adrs) &= data;
+				*(UINT16 *)(ptr + adrs) &= ~data;	/* ANDROID-GDC: 1 ÇÃì_Çè¡Ç∑ */
 				*(UINT16 *)(vramupdate + adrs) |= updatebit;
 				adrs = (adrs + 2) & 0x7ffe;
 			} while(--leng);
