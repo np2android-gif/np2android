@@ -12,17 +12,18 @@ Android 向けの変更 (変更箇所には ANDROID-WAB の印を付けている
       wab.c・wab.h
         ウィンドウアクセラレータの共通部分 (SimK)。NP21/W の修正 BSD ライセンス (assets/licenses/np21w.txt)。
         Windows 専用の書き方なので、Android で使う部分だけを残して書き直した (下の「wab.c・wab.h」)。
-  - 取り込んでいないもの: TGUI9680 (GPLv2)、GA-1280A、NPDISP、PCI (CL-GD5446 の PCI 版や
-    PCI のカードを選ぶ自動選択)、MELCO WAB・I-O DATA GA-98NB の外付けボードの設定画面、
+  - 取り込んでいないもの: TGUI9680 (GPLv2)、GA-1280A、NPDISP、PCI の
+    カードを選ぶ自動選択、MELCO WAB・I-O DATA GA-98NB の外付けボードの設定画面、
     VGA の mode X (SUPPORT_VGA_MODEX)、HAXM・WHPX。cirrus_vga.c の中のこれらの部分は、
-    元の #if のまま外れる (SUPPORT_PCI などを定義していない)。
+    元の #if のまま外れる。
 
 使う機種と設定
-  - 機種は PC-9821Xe10 内蔵の CL-GD5430 (np2cfg.gd5430type = 0x5B、VRAM 4MB) だけ。
+  - 機種は、PC-9821Xe10 内蔵の CL-GD5430 (np2cfg.gd5430type = 0x5B、VRAM 4MB) と、PCI の CL-GD5446
+    (0xA0、VRAM 2MB。ANDROID-PCI、PCI バスの説明は io/pci/README-ANDROID.txt)。
     NP21/W の Xe10 + GD5430 のドライバで、Windows 2000 が 800×600・High Color (16bit) で動くことを確認してから取り込んだ。
   - 使うかどうかは np2cfg.usegd5430 (np2.cfg の USEGD5430、NP21/W と同じ名前)。既定はオフ。
     アプリの「設定」の「画面」で切り替え、リセットで反映される (port/np2bridge.c の setScreenCfg)。
-    GD5430TYPE などほかの項目は np2.cfg に置かない。
+    機種は np2.cfg の GD5430TYPE (10 進)。ほかの項目は np2.cfg に置かない。
   - port/compiler.h で、IA-32 版のときだけ SUPPORT_WAB・SUPPORT_CL_GD5430 を定義する。
 
 オフのとき (既定)

@@ -178,6 +178,9 @@ typedef	char				TCHAR;
  * オフのときは I/O もメモリも今までと同じに動く */
 #define	SUPPORT_WAB
 #define	SUPPORT_CL_GD5430
+/* ANDROID-PCI: PCI バス (NP2kai の io/pcidev.c・io/pci/) と PCI の CL-GD5446。「設定」で CL-GD5446 を選んだ
+ * (np2cfg.usegd5430 が 1 で gd5430type が 0xA0) ときだけ動き、ほかのときは今までと同じ */
+#define	SUPPORT_PCI
 /* ANDROID-LAN: LAN ボード (MELCO LGY-98、NE2000 互換)。NP21/W の network/ から取り込み、外とは
  * アプリの中の NAT (libslirp) でつなぐ (network/net_android.c)。使うかどうかは「設定」の np2cfg.uselgy98 で
  * 決まり (既定はオフ、リセットで反映される)、オフのときは I/O もスレッドも作らない */

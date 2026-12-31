@@ -117,7 +117,7 @@ BOUND (instructions/ctrl_trans.c)
     - 忘れさせた項目は TLB_FAST_STALE にする。TLB の項目は残っているので、次に元の関数を通ったとき (paging) に覚え直す。
       TLB から消えた項目や、許されない使い方は TLB_FAST_NONE のまま。
     - 表はステートに入らない。ステートの形式は変わらない。
-  ウィンドウアクセラレータの VRAM (/* ANDROID-VRAM */): リニアの窓 (0FAAh/0FABh の 02h で決まる番地) のページは、
+  ウィンドウアクセラレータの VRAM (/* ANDROID-VRAM */): リニアの窓 (0FAAh/0FABh の 02h で決まる番地。PCI の CL-GD5446 では窓の初めの 16MB) のページは、
   読み書きが VRAM のそのままの読み書きになる間だけ、同じ表に覚える。条件は wab/cirrus_vga.c の pc98_cirrus_vga_hostptr。
   BitBLT のデータの受け渡し中、4 プレーンや拡張の書き込みモード、MMIO のある最後のページでは覚えない。命令の読み込みにも使わない。
     - Cirrus の状態が変わったら tlb_drop_vram で VRAM の項目だけを忘れる (cirrus_update_memory_access と SR のレジスタ)。

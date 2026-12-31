@@ -6,6 +6,9 @@
 #include	"ini.h"
 #include	"pccore.h"
 #include	"safesave.h"
+#if defined(SUPPORT_CL_GD5430)
+#include	"wab/cirrus_vga_extern.h"
+#endif
 #if defined(__ANDROID__)
 #include	<android/log.h>
 #endif
@@ -385,8 +388,9 @@ static const INITBL iniitem[] = {
 	{"optwssip", INITYPE_UINT8,		&np2cfg.sndwssirq,		0},
 #if defined(SUPPORT_CL_GD5430)
 	/* ANDROID-WAB: ウィンドウアクセラレータを使うか。NP21/W と同じ名前 (項目が無い古い np2.cfg はオフのまま)。
-	 * 機種 (GD5430TYPE) は PC-9821Xe10 内蔵 (0x5B) だけを扱うので、np2.cfg には置かない */
+	 * ANDROID-PCI: 機種 (GD5430TYPE、10 進) は PC-9821Xe10 内蔵 (91) と PCI の CL-GD5446 (160) だけを扱う (initload) */
 	{"USEGD5430", INITYPE_BOOL,		&np2cfg.usegd5430,		0},
+	{"GD5430TYPE", INITYPE_UINT16,	&np2cfg.gd5430type,		0},
 #endif
 #if defined(SUPPORT_LGY98)
 	/* ANDROID-LAN: LAN ボード (LGY-98)。NP21/W と同じ名前。LGY98_IO・LGY98IRQ が 0 (項目が無い) なら 10D0h・IRQ 6。
@@ -450,6 +454,11 @@ void initload(void) {
 
 	milstr_ncpy(path, file_getcd(inifile), sizeof(path));
 	ini_read(path, ini_title, iniitem, INIITEMS);
+#if defined(SUPPORT_CL_GD5430)
+	if (np2cfg.gd5430type != CIRRUS_98ID_PCI) {		/* ANDROID-PCI: ほかの機種の値は、今までどおり Xe10 内蔵にする */
+		np2cfg.gd5430type = CIRRUS_98ID_Xe10;
+	}
+#endif
 }
 
 void initsave(void) {

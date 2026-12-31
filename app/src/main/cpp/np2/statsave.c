@@ -106,6 +106,9 @@ enum
 #endif
 #if defined(SUPPORT_CL_GD5430)
 	STATFLAG_WAB,		/* ANDROID-WAB */
+#if defined(SUPPORT_PCI)
+	STATFLAG_PCI,		/* ANDROID-PCI */
+#endif
 #endif
 #if defined(SUPPORT_LGY98)
 	STATFLAG_LGY98,		/* ANDROID-LAN */
@@ -820,6 +823,7 @@ static int flagload_wab(STFLAGH sfh, const SFENTRY *tbl) {
 	if ((statflag_read(sfh, &wab, sizeof(wab)) != STATFLAG_SUCCESS) ||
 		(statflag_read(sfh, &clvga, sizeof(clvga)) != STATFLAG_SUCCESS) ||
 		(statflag_read(sfh, &size, sizeof(size)) != STATFLAG_SUCCESS) ||
+		(clvga.defgd54xxtype != np2clvga.defgd54xxtype) ||		/* ANDROID-PCI: 機種が違う */
 		(size > sizeof(cirrusvga_statsavebuf)) ||
 		(statflag_read(sfh, cirrusvga_statsavebuf, size) != STATFLAG_SUCCESS)) {
 		return(STATFLAG_WARNING);
@@ -834,7 +838,56 @@ static int flagload_wab(STFLAGH sfh, const SFENTRY *tbl) {
 /* オンで保存したステートは、オフの今は読まない (Windows のドライバが無いボードを使い続けるため) */
 static int flagcheck_wab(STFLAGH sfh, const SFENTRY *tbl) {
 
+	NP2WAB		wab;
+	NP2CLVGA	clvga;
+
 	if (!np2clvga.enabled) {
+		return(STATFLAG_WARNING);
+	}
+	/* ANDROID-PCI: 内蔵の CL-GD5430 と PCI の CL-GD5446 の間でも読まない。statsave_load は np2cfg でリセットして
+	 * から読むので、今の機種でなく、設定の機種と比べる */
+	if ((statflag_read(sfh, &wab, sizeof(wab)) != STATFLAG_SUCCESS) ||
+		(statflag_read(sfh, &clvga, sizeof(clvga)) != STATFLAG_SUCCESS) ||
+		(clvga.defgd54xxtype != np2cfg.gd5430type)) {
+		return(STATFLAG_WARNING);
+	}
+	return(flagcheck_veronly(sfh, tbl));
+}
+#endif
+
+
+#if defined(SUPPORT_PCI)
+// ---- ANDROID-PCI: PCI bus
+
+/*
+ * ANDROID-PCI: PCI がオン (CL-GD5446) のときだけ "PCI" の節を書く。中身はコンフィギュレーションレジスタだけで、
+ * 読み出し専用のビットや関数の番地は、リセットで作り直したものを使う。オフの今は読まない (WAB の節と同じ)。
+ * 読んだ中身は、I/O を付け直した後 (statsave_load の終わり) に戻す。CL-GD5446 の窓の番地もここにある
+ */
+static	BOOL	s_pciloaded;
+static	PCISTAT	s_pcistat;
+
+static int flagsave_pci(STFLAGH sfh, const SFENTRY *tbl) {
+
+	pcidev_statsave(&s_pcistat);
+	(void)tbl;
+	return(statflag_write(sfh, &s_pcistat, sizeof(s_pcistat)));
+}
+
+static int flagload_pci(STFLAGH sfh, const SFENTRY *tbl) {
+
+	(void)tbl;
+	if ((!pcidev.enable) ||
+		(statflag_read(sfh, &s_pcistat, sizeof(s_pcistat)) != STATFLAG_SUCCESS)) {
+		return(STATFLAG_WARNING);
+	}
+	s_pciloaded = TRUE;
+	return(STATFLAG_SUCCESS);
+}
+
+static int flagcheck_pci(STFLAGH sfh, const SFENTRY *tbl) {
+
+	if ((!np2cfg.usegd5430) || (np2cfg.gd5430type != CIRRUS_98ID_PCI)) {
 		return(STATFLAG_WARNING);
 	}
 	return(flagcheck_veronly(sfh, tbl));
@@ -1463,6 +1516,12 @@ const SFENTRY	*tblterm;
 			continue;
 		}
 #endif
+#if defined(SUPPORT_PCI)
+		if ((tbl->type == STATFLAG_PCI) && (!pcidev.enable)) {		/* ANDROID-PCI */
+			tbl++;
+			continue;
+		}
+#endif
 #if defined(SUPPORT_LGY98)
 		/* ANDROID-LAN: LAN がオフなら節を書かない (今までの版と行き来できる) */
 		if ((tbl->type == STATFLAG_LGY98) && (!lgy98cfg.enabled)) {
@@ -1535,6 +1594,11 @@ const SFENTRY	*tblterm;
 #if defined(SUPPORT_CL_GD5430)
 			case STATFLAG_WAB:			/* ANDROID-WAB */
 				ret |= flagsave_wab(&sffh->sfh, tbl);
+				break;
+#endif
+#if defined(SUPPORT_PCI)
+			case STATFLAG_PCI:			/* ANDROID-PCI */
+				ret |= flagsave_pci(&sffh->sfh, tbl);
 				break;
 #endif
 #if defined(SUPPORT_LGY98)
@@ -1617,6 +1681,11 @@ const SFENTRY	*tblterm;
 					ret |= flagcheck_wab(&sffh->sfh, tbl);
 					break;
 #endif
+#if defined(SUPPORT_PCI)
+				case STATFLAG_PCI:			/* ANDROID-PCI */
+					ret |= flagcheck_pci(&sffh->sfh, tbl);
+					break;
+#endif
 #if defined(SUPPORT_LGY98)
 				case STATFLAG_LGY98:		/* ANDROID-LAN */
 					ret |= flagcheck_lgy98(&sffh->sfh, tbl);
@@ -1690,6 +1759,9 @@ const SFENTRY	*tblterm;
 	ret |= flagload_common(&sffh->sfh, np2tbl);
 #if defined(SUPPORT_CL_GD5430)
 	s_wabloaded = FALSE;		/* ANDROID-WAB */
+#endif
+#if defined(SUPPORT_PCI)
+	s_pciloaded = FALSE;		/* ANDROID-PCI */
 #endif
 #if defined(SUPPORT_LGY98)
 	s_lgy98loaded = FALSE;		/* ANDROID-LAN */
@@ -1789,6 +1861,11 @@ const SFENTRY	*tblterm;
 					ret |= flagload_wab(&sffh->sfh, tbl);
 					break;
 #endif
+#if defined(SUPPORT_PCI)
+				case STATFLAG_PCI:			/* ANDROID-PCI */
+					ret |= flagload_pci(&sffh->sfh, tbl);
+					break;
+#endif
 #if defined(SUPPORT_LGY98)
 				case STATFLAG_LGY98:		/* ANDROID-LAN */
 					ret |= flagload_lgy98(&sffh->sfh, tbl);
@@ -1833,6 +1910,13 @@ const SFENTRY	*tblterm;
 	iocore_bind();
 	cbuscore_bind();
 	fmboard_bind();
+#if defined(SUPPORT_PCI)
+	/* ANDROID-PCI: Cirrus の状態を戻す前に (pc98_cirrus_vga_load が窓の番地をここから作る) */
+	if (s_pciloaded) {
+		s_pciloaded = FALSE;
+		pcidev_statload(&s_pcistat);
+	}
+#endif
 #if defined(SUPPORT_CL_GD5430)
 	/* ANDROID-WAB: ステートに "WAB" の節があれば、I/O を作り直した後で Cirrus の状態を戻す (NP21/W と同じ順)。
 	   無ければ cbuscore_reset で初めの状態 (98 の画面) になっている */

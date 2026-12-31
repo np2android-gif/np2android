@@ -653,8 +653,14 @@ UINT8 *pc98_cirrus_vga_hostptr(UINT32 address, int write)
 	unsigned mode;
 
 	if (!s || !cirrusvga_opaque || !np2clvga.enabled || !(cirrusvga_wab_46e8 & 0x08)) return NULL;
-	if (np2clvga.gd54xxtype == CIRRUS_98ID_PCI || np2clvga.pciLFB_Addr || np2clvga.pciMMIO_Addr) return NULL;
-	if (!np2clvga.VRAMWindowAddr || (address - np2clvga.VRAMWindowAddr) >= VRAMWINDOW_SIZE + EXT_WINDOW_SIZE) return NULL;
+	if (np2clvga.pciLFB_Addr) {
+		/* ANDROID-PCI: PCI の CL-GD5446 の窓。初めの 16MB が VRAM (その後は BitBLT のデータの窓) */
+		if ((address - np2clvga.pciLFB_Addr) >= 0x1000000) return NULL;
+	}
+	else {
+		if (np2clvga.gd54xxtype == CIRRUS_98ID_PCI || np2clvga.pciMMIO_Addr) return NULL;
+		if (!np2clvga.VRAMWindowAddr || (address - np2clvga.VRAMWindowAddr) >= VRAMWINDOW_SIZE + EXT_WINDOW_SIZE) return NULL;
+	}
 	if (s->cirrus_srcptr != s->cirrus_srcptr_end) return NULL;		/* BitBLT のデータの受け渡し中 */
 	if (!(s->sr[0x04] & 0x08) || (s->gr[0x0B] & 0x02) || (s->gr[0x0B] & 0x14) == 0x14) return NULL;
 	mode = s->gr[0x05] & 0x7;
@@ -5453,7 +5459,7 @@ void pc98_cirrus_vga_load()
 	
 #ifdef SUPPORT_PCI
 	// 関数アドレス入れ直し
-	pcidev.devices[pcidev_cirrus_deviceid].regwfn = &pcidev_cirrus_cfgreg_w;
+	if(pcidev.enable) pcidev.devices[pcidev_cirrus_deviceid].regwfn = &pcidev_cirrus_cfgreg_w;
 #endif
 
 	pc98_cirrus_vga_updatePCIaddr();
@@ -7179,6 +7185,7 @@ void pc98_cirrus_vga_updatePCIaddr(){
 		return;
 	}
 #if defined(SUPPORT_PCI)
+	if(!pcidev.enable) return;	/* ANDROID-PCI: 内蔵の CL-GD5430 では何もしない (SUPPORT_PCI が無いときと同じ) */
 	if((pcidev.devices[pcidev_cirrus_deviceid].header.baseaddrregs[0] & 0xfffffff0) != ~pcidev.devices[pcidev_cirrus_deviceid].headerrom.baseaddrregs[0]){
 		np2clvga.pciLFB_Addr = pcidev.devices[pcidev_cirrus_deviceid].header.baseaddrregs[0] & 0xfffffff0;
 		np2clvga.pciLFB_Mask = ~pcidev.devices[pcidev_cirrus_deviceid].headerrom.baseaddrregs[0];
@@ -7402,7 +7409,7 @@ static void pc98_cirrus_init_common(CirrusVGAState * s, int device_id, int is_pc
 			pcidev.devices[pcidev_cirrus_deviceid].header.BIST = 0x00;
 			pcidev.devices[pcidev_cirrus_deviceid].header.subsysID = 0x0000;
 			pcidev.devices[pcidev_cirrus_deviceid].header.subsysventorID = 0x0000;
-			pcidev.devices[pcidev_cirrus_deviceid].header.interruptpin = 0xff;
+			pcidev.devices[pcidev_cirrus_deviceid].header.interruptpin = 0x00; // ANDROID-PCI: 割り込みは使わない (NP21/W は構造体のずれで、ゲストには 0 に見えていた)
 			pcidev.devices[pcidev_cirrus_deviceid].header.interruptline = 0x00;
 #if defined(SUPPORT_IA32_HAXM)
 			pcidev.devices[pcidev_cirrus_deviceid].header.baseaddrregs[0] = 0xFC000000;

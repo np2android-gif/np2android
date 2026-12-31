@@ -568,16 +568,28 @@ static void setcdpos(int pslave)
 /*
  * ANDROID-WAB: アプリの「設定」の「画面」。machine と同じく、設定の正は np2.cfg (np2cfg.usegd5430) で、
  * NP21/W と同じ USEGD5430 の名前で保存する。
- * 戻り値は {ウィンドウアクセラレータを使う設定か (0/1), 今動いているか (0/1), このビルドで使えるか (0/1)}
+ * ANDROID-PCI: 機種は GD5430TYPE。CL-GD5446 を選ぶと PCI バスもオンになる (io/pcidev.c の pcidev_reset)。
+ * 戻り値は {設定のウィンドウアクセラレータ, 今動いているもの, このビルドで使えるか (0/1)}。
+ * ウィンドウアクセラレータは 0: なし、1: PC-9821Xe10 内蔵 CL-GD5430、2: PCI の CL-GD5446
  */
+#if defined(SUPPORT_CL_GD5430)
+static int screenmode(BOOL enabled, UINT type)
+{
+	if (!enabled) {
+		return 0;
+	}
+	return (type == CIRRUS_98ID_PCI) ? 2 : 1;
+}
+#endif
+
 JNIEXPORT jintArray JNICALL Java_jp_sawada_np2android_Np2Native_getScreenCfg(JNIEnv *env, jclass cls)
 {
 	jint v[3];
 	jintArray ret;
 
 #if defined(SUPPORT_CL_GD5430)
-	v[0] = (np2cfg.usegd5430) ? 1 : 0;
-	v[1] = (np2clvga.enabled) ? 1 : 0;
+	v[0] = screenmode(np2cfg.usegd5430, np2cfg.gd5430type);
+	v[1] = screenmode(np2clvga.enabled, np2clvga.defgd54xxtype);
 	v[2] = 1;
 #else
 	v[0] = 0;
@@ -592,9 +604,9 @@ JNIEXPORT jintArray JNICALL Java_jp_sawada_np2android_Np2Native_getScreenCfg(JNI
 }
 
 /* 値を np2cfg に入れるのはエミュレータのスレッドで行う。次のリセットで反映される */
-NP2JNI(setScreenCfg)(JNIEnv *env, jclass cls, jboolean wab)
+NP2JNI(setScreenCfg)(JNIEnv *env, jclass cls, jint wab)
 {
-	push(NP2CMD_SETSCREEN, (wab) ? 1 : 0, 0);
+	push(NP2CMD_SETSCREEN, wab, 0);
 }
 
 /*
@@ -689,13 +701,15 @@ static void setscreen(int wab)
 {
 #if defined(SUPPORT_CL_GD5430)
 	UINT8 v = (wab) ? 1 : 0;
+	UINT16 type = (wab == 2) ? CIRRUS_98ID_PCI : CIRRUS_98ID_Xe10;
 
-	if (np2cfg.usegd5430 != v) {
+	if ((np2cfg.usegd5430 != v) || (np2cfg.gd5430type != type)) {
 		np2cfg.usegd5430 = v;
+		np2cfg.gd5430type = type;
 		sysmng_update(SYS_UPDATECFG);		/* np2.cfg を書く */
 	}
-	__android_log_print(ANDROID_LOG_INFO, LOG_TAG, "screen cfg: usegd5430=%u (running %u)",
-						(UINT)np2cfg.usegd5430, (UINT)np2clvga.enabled);
+	__android_log_print(ANDROID_LOG_INFO, LOG_TAG, "screen cfg: usegd5430=%u type=%02x (running %u, %02x)",
+						(UINT)np2cfg.usegd5430, (UINT)np2cfg.gd5430type, (UINT)np2clvga.enabled, (UINT)np2clvga.defgd54xxtype);
 #else
 	(void)wab;
 #endif

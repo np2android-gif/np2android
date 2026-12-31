@@ -47,6 +47,7 @@ file(GLOB NP2_SOURCES CONFIGURE_DEPENDS
     ${NP2}/font/*.c
     ${NP2}/generic/*.c
     ${NP2}/io/*.c
+    ${NP2}/io/pci/*.c
     ${NP2}/lio/*.c
     ${NP2}/mem/*.c
     ${NP2}/sdl2/*.c

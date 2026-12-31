@@ -715,6 +715,11 @@ void pccore_exec(BOOL draw) {
 				np2wab_setRelayState(0);
 			}
 #endif
+#if defined(SUPPORT_PCI)
+			if (pcidev.enable) {	/* ANDROID-PCI: Windows 9x ÇÃçƒãNìÆÇ≈óvÇÈ (NP2kai Ç∆ìØÇ∂) */
+				pcidev_basereset();
+			}
+#endif
 #if defined(SUPPORT_CL_GD5430)
 			if (np2clvga.enabled) {
 				np2clvga.gd54xxtype = np2clvga.defgd54xxtype;

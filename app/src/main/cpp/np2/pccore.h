@@ -173,7 +173,8 @@ struct tagNP2Config
 
 #if defined(SUPPORT_CL_GD5430)
 	/* ANDROID-WAB: ウィンドウアクセラレータ。NP21/W と同じ名前 (USEGD5430・GD5430TYPE ほか)。
-	 * usegd5430 は使うか (リセットで反映される、既定は 0)、gd5430type は機種 (0x5B = PC-9821Xe10 内蔵) */
+	 * usegd5430 は使うか (リセットで反映される、既定は 0)、gd5430type は機種 (0x5B = PC-9821Xe10 内蔵、
+	 * ANDROID-PCI: 0xA0 = PCI の CL-GD5446。このときだけ PCI バスもオンになる) */
 	UINT8	usegd5430;
 	UINT16	gd5430type;
 	UINT8	gd5430fakecur;

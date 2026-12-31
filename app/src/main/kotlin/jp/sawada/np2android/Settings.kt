@@ -339,9 +339,9 @@ object SettingsDialog {
             SoundSection(context, root, dp, sound, soundEdit).build()
         }
 
-        // ---- 画面 (np2.cfg の USEGD5430。リセットで反映される) -----
+        // ---- 画面 (np2.cfg の USEGD5430・GD5430TYPE。リセットで反映される) -----
         val screen = Np2Native.screenCfg()?.takeIf { it.supported }
-        var wab = screen?.wab ?: false
+        var wab = screen?.wab ?: Np2Native.WAB_OFF
         if (screen != null) {
             root.addView(TextView(context).apply {
                 setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Medium)
@@ -351,26 +351,44 @@ object SettingsDialog {
             val pending = TextView(context).apply {
                 setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small)
             }
+            val pciNote = TextView(context).apply {
+                setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small)
+                text = context.getString(R.string.screen_wab_pci_note)
+            }
+            val choices = listOf(
+                Np2Native.WAB_OFF to R.string.screen_wab_off,
+                Np2Native.WAB_GD5430 to R.string.screen_wab_gd5430,
+                Np2Native.WAB_GD5446 to R.string.screen_wab_gd5446,
+            )
             fun updatePending() {
                 val differs = wab != screen.runningWab
                 pending.text = if (!differs) "" else context.getString(R.string.machine_pending,
-                    context.getString(if (screen.runningWab) R.string.screen_wab_on else R.string.screen_wab_off))
+                    context.getString(choices.first { it.first == screen.runningWab }.second))
                 pending.visibility = if (differs) View.VISIBLE else View.GONE
+                pciNote.visibility = if (wab == Np2Native.WAB_GD5446) View.VISIBLE else View.GONE
             }
-            root.addView(Switch(context).apply {
+            root.addView(TextView(context).apply {
                 text = context.getString(R.string.screen_wab)
-                isChecked = wab
-                gravity = Gravity.CENTER_VERTICAL
-                setOnCheckedChangeListener { _, b ->
-                    wab = b
-                    Np2Native.setScreenCfg(b)
-                    updatePending()
+            })
+            root.addView(WrapRadioGroup(context).apply {
+                for ((value, label) in choices) {
+                    addView(RadioButton(context).apply {
+                        id = View.generateViewId()
+                        text = context.getString(label)
+                        isChecked = wab == value
+                        setOnClickListener {
+                            wab = value
+                            Np2Native.setScreenCfg(value)
+                            updatePending()
+                        }
+                    })
                 }
             })
             root.addView(TextView(context).apply {
                 setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small)
                 text = context.getString(R.string.screen_wab_note)
             })
+            root.addView(pciNote)
             updatePending()
             root.addView(pending)
         }

@@ -622,6 +622,16 @@ UINT MEMCALL biosfunc(UINT32 adrs) {
 
 		case BIOS_BASE + BIOSOFST_PRT:
 			CPU_REMCLOCK -= 200;
+#if defined(SUPPORT_PCI)	/* ANDROID-PCI: PCI Ç™ÉIÉìÇÃÇ∆Ç´ÇæÇØ (NP2kai Ç∆ìØÇ∂î‘çÜ) */
+			if ((pcidev.enable) && (CPU_AH == 0xb1)) {
+				bios0x1a_pci();
+				return(1);
+			}
+			if ((pcidev.enable) && (CPU_AH == 0xb4)) {
+				bios0x1a_pcipnp();
+				return(1);
+			}
+#endif
 			bios0x1a_prt();
 			return(1);
 

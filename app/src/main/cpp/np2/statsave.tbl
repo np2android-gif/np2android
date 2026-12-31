@@ -167,6 +167,10 @@ static const SFENTRY np2tbl[] = {
 #endif
 #if defined(SUPPORT_CL_GD5430)
 	/* ANDROID-WAB: window accelerator (CL-GD5430). Written only while it is enabled (statsave.c) */
+#if defined(SUPPORT_PCI)
+	/* ANDROID-PCI: PCI configuration registers. Written only while CL-GD5446 (PCI) is used. Must be before WAB */
+	{"PCI",			0,	STATFLAG_PCI,	NULL,			0},
+#endif
 	{"WAB",			0,	STATFLAG_WAB,	NULL,			0},
 #endif
 #if defined(SUPPORT_LGY98)

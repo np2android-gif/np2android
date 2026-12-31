@@ -72,6 +72,13 @@ void bios0x1f(void) {
 	if (!(CPU_AH & 0x80)) {
 		return;
 	}
+#if defined(SUPPORT_PCI)	/* ANDROID-PCI: AH=CCh は INT 1Ah AH=B1h と同じ。NP2kai と同じく、いつも CF=1 で戻る */
+	if ((pcidev.enable) && (CPU_AH == 0xcc)) {
+		bios0x1a_pci_part();
+		cflag = C_FLAG;
+	}
+	else
+#endif
 	if (!(CPU_AH & 0x10)) {
 		cflag = 0;
 	}
