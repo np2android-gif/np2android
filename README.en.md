@@ -12,9 +12,9 @@ This is the successor to the "Neko Project II for Android" that was published in
 It is signed with a different key, so if you have the old version installed, uninstall it before installing this one.
 
 - Requirements: Android 7.0 or later (arm64-v8a, x86_64)
-- Emulated CPU: equivalent to a 486DX (with FPU). A setting can make it identify itself as a 586 (Pentium) (since v0.86-a59)
+- Emulated CPU: equivalent to a 486DX (with FPU). A setting can make it identify itself as a 586 (Pentium) (since v0.86-a59). v0.86-a87 brings the results of FPU calculations (precision control, NaN comparisons, remainders, and conversion to BCD and 16-bit integers) and of the BOUND instruction in line with real Intel CPUs
 - Tested on: Xperia XZ3 (Android 10), Pixel 9a (Android 17)
-- Latest version: v0.86-a86
+- Latest version: v0.86-a87
 - Display language: Japanese when the device language is Japanese, English otherwise (since v0.86-a86; Japanese only up to v0.86-a85). On Android 13 or later, you can also choose it under the app language in the device settings
 
 This document is a translation of the [Japanese README](README.md). PC-98 operating systems are mostly Japanese, so labels that appear on their screens are given in Japanese with an English gloss.
@@ -331,7 +331,7 @@ The method tested was installing to an .nhd of about 510 MB (HDD1).
 2. In the boot menu, choose the number for "PC-9821Cs2／Xs／Xp…内蔵用" (built into the PC-9821Cs2/Xs/Xp…; NECCDD.SYS). With the default number ("上記ドライバで使用不可の…", for drives that do not work with the drivers above), the CD can't be read and setup does not start.
 3. A new image has no partition, so create one with "未アロケート領域を設定" (Configure unallocated space) in setup. Setup formats it. If setup stops and tells you to initialize the disk with DISKINIT.EXE (for example, when the start of the image is blank), press F3 to cancel setup, go to `A:`, initialize the disk with `DISKINIT` or create an MS-DOS partition with `FDISK`, then reset and start again from step 1. Creating a partition with `FDISK` and installing the system with `FORMAT C: /S` is not enough to boot from the HDD. Set BOOT to "可" (enabled) under "状態を変更" (Change status) in `FDISK`.
 4. When you are told to remove the disk from the floppy drive, eject it with FDD1 → "Eject" in the menu, then press Enter. After the PC starts from the HDD, choose the same CD driver as in step 2 in the boot menu.
-5. Follow the instructions on the screen. Setup copies files, configures hardware and performs the final configuration, and after a restart the desktop appears (about 3 hours at 16x from copying files to the desktop).
+5. Follow the instructions on the screen. Setup copies files, configures hardware and performs the final configuration, and after a restart the desktop appears (about 3 hours at 16x from copying files to the desktop). On the Pixel 9a at 256x with 240 MB of extended memory, it took 17 minutes to the logon screen and 18 minutes to the "ようこそ" (Welcome) screen (measured with v0.86-a86; an earlier measurement at 64x was 48 and 51 minutes). No drive was in compatibility mode, and Device Manager showed no "!" marks.
 
 ### When updating from an older version
 
