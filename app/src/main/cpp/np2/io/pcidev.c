@@ -135,6 +135,9 @@ static REG8 IOINPCALL pci_icfc(UINT port) {
 /* CPU だけのリセット (Windows の再起動) でも呼ぶ */
 void pcidev_basereset(void) {
 
+	if (!pcidev.enable) {
+		return;
+	}
 	pcidev.reg[0] = 0;
 	pcidev.reg[1] = 0;
 	pcidev.reg[2] = 0;

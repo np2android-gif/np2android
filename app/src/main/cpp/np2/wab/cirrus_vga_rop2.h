@@ -159,8 +159,19 @@ glue(glue(glue(cirrus_colorexpand_, ROP_NAME), _),DEPTH)
     colors[0] = s->cirrus_blt_bgcol;
     colors[1] = s->cirrus_blt_fgcol;
     for(y = 0; y < bltheight; y++) {
-        bitmask = 0x80 >> srcskipleft;
         bits = *src++;
+        d = dst;
+        if (s->cirrus_blt_modeext & CIRRUS_BLTMODEEXT_BGNDONLYCLIP) {
+            /* ANDROID-PCI: ¶’[‚ÌØ‚èæ‚è‚Í”wŒi‚¾‚¯B•¶š‚Ì“_‚Í‘‚­ (CL-GD5446 ‚Ì GR33 bit3) */
+            for (x = 0; x < dstskipleft && x < bltwidth; x += (DEPTH / 8)) {
+                if (bits & (0x80 >> (x / (DEPTH / 8)))) {
+                    col = colors[1];
+                    PUTPIXEL();
+                }
+                d += (DEPTH / 8);
+            }
+        }
+        bitmask = 0x80 >> srcskipleft;
         d = dst + dstskipleft;
         for (x = dstskipleft; x < bltwidth; x += (DEPTH / 8)) {
             if ((bitmask & 0xff) == 0) {
@@ -257,6 +268,16 @@ glue(glue(glue(cirrus_colorexpand_pattern_, ROP_NAME), _),DEPTH)
 	}else{
 		for(y = 0; y < bltheight; y++) {
 			bits = src[pattern_y];
+			if (s->cirrus_blt_modeext & CIRRUS_BLTMODEEXT_BGNDONLYCLIP) {	/* ANDROID-PCI: ã‚Æ“¯‚¶ */
+				d = dst;
+				for (x = 0; x < dstskipleft && x < bltwidth; x += (DEPTH / 8)) {
+					if (bits & (0x80 >> (x / (DEPTH / 8)))) {
+						col = colors[1];
+						PUTPIXEL();
+					}
+					d += (DEPTH / 8);
+				}
+			}
 			bitpos = 7 - srcskipleft;
 			d = dst + dstskipleft;
 			for (x = dstskipleft; x < bltwidth; x += (DEPTH / 8)) {

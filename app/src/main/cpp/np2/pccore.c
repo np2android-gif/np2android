@@ -716,9 +716,9 @@ void pccore_exec(BOOL draw) {
 			}
 #endif
 #if defined(SUPPORT_PCI)
-			if (pcidev.enable) {	/* ANDROID-PCI: Windows 9x の再起動で要る (NP2kai と同じ) */
-				pcidev_basereset();
-			}
+			/* ANDROID-PCI: Windows 9x の再起動で要る (NP2kai と同じ)。オフなら何もしない。
+			 * ここで分岐すると、ANDROID-PGO の記録が pccore_exec と合わなくなる */
+			pcidev_basereset();
 #endif
 #if defined(SUPPORT_CL_GD5430)
 			if (np2clvga.enabled) {

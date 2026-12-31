@@ -1396,6 +1396,16 @@ static int cirrus_bitblt_videotovideo_copy(CirrusVGAState * s)
  *
  ***************************************/
 
+/* ANDROID-PCI: GR2F の bit6-5。4 バイト単位で受け取るとき、行の初めの 0～3 バイトを読み飛ばす (CL-GD5446) */
+static int cirrus_bitblt_srcskip(CirrusVGAState * s)
+{
+    if (s->device_id != CIRRUS_ID_CLGD5446) return 0;
+    if (s->cirrus_blt_mode & CIRRUS_BLTMODE_PATTERNCOPY) return 0;
+    if ((s->cirrus_blt_mode & CIRRUS_BLTMODE_COLOREXPAND) &&
+        !(s->cirrus_blt_modeext & CIRRUS_BLTMODEEXT_DWORDGRANULARITY)) return 0;
+    return (s->gr[0x2f] >> 5) & 3;
+}
+
 static void cirrus_bitblt_cputovideo_next(CirrusVGAState * s)
 {
     int copy_count;
@@ -1413,7 +1423,7 @@ static void cirrus_bitblt_cputovideo_next(CirrusVGAState * s)
             do {
 				(*s->cirrus_rop)(s, s->vram_ptr +
                                 (s->cirrus_blt_dstaddr & s->cirrus_addr_mask),
-                                s->cirrus_bltbuf, 0, 0, s->cirrus_blt_width, 1);
+                                s->cirrus_bltbuf + cirrus_bitblt_srcskip(s), 0, 0, s->cirrus_blt_width, 1);
                 cirrus_invalidate_region(s, s->cirrus_blt_dstaddr, 0,
                                          s->cirrus_blt_width, 1);
                 s->cirrus_blt_dstaddr += s->cirrus_blt_dstpitch;
@@ -1516,12 +1526,12 @@ static int cirrus_bitblt_cputovideo(CirrusVGAState * s)
 		if (s->cirrus_blt_mode & CIRRUS_BLTMODE_COLOREXPAND) {
             w = s->cirrus_blt_width / s->cirrus_blt_pixelwidth;
             if (s->cirrus_blt_modeext & CIRRUS_BLTMODEEXT_DWORDGRANULARITY)
-                s->cirrus_blt_srcpitch = ((w + 31) >> 5);
+                s->cirrus_blt_srcpitch = ((w + cirrus_bitblt_srcskip(s) * 8 + 31) >> 5) * 4;	/* ANDROID-PCI: 1 行は 4 バイト単位 */
             else
                 s->cirrus_blt_srcpitch = ((w + 7) >> 3);
 		} else {
 				/* always align input size to 32 bits */
-			s->cirrus_blt_srcpitch = (s->cirrus_blt_width + 3) & ~3;
+			s->cirrus_blt_srcpitch = (s->cirrus_blt_width + cirrus_bitblt_srcskip(s) + 3) & ~3;
 		}
         s->cirrus_srccounter = s->cirrus_blt_srcpitch * s->cirrus_blt_height;
     }
@@ -2340,11 +2350,9 @@ cirrus_hook_write_gr(CirrusVGAState * s, unsigned reg_index, int reg_value)
 		//cirrus_write_bitblt(s, reg_value);
 		break;
     case 0x33:			// BLT MODEEXT
-		if(s->device_id != CIRRUS_ID_CLGD5446 ||
-		   ((s->gr[0x0e] & 0x20) || (s->gr[0x31] & 0x80)) && (s->cr[0x5e] & 0x20)) {
-			s->gr[reg_index] = reg_value;
-		}
-		
+		// ANDROID-PCI: いつでも書ける (QEMU・86Box と同じ)。NP21/W は、Part ID を読むまで書き込みを捨てる回避策を
+		// 入れていたが、捨てると前の BitBLT の拡張モード (単色の塗りなど) が残り、描画が乱れる
+		s->gr[reg_index] = reg_value;
 		break;
 	default:
 #ifdef DEBUG_CIRRUS
@@ -2419,7 +2427,7 @@ cirrus_hook_read_cr(CirrusVGAState * s, unsigned reg_index, int *reg_value)
 		}else{
 			*reg_value = s->cr[reg_index];
 		}
-		s->cr[0x5e] |= 0x20; // XXX: Part IDを読んだらGR33を書き込み可能にする（WinNT4専用の不具合回避）
+		if(np2clvga.gd54xxtype != CIRRUS_98ID_PCI) s->cr[0x5e] |= 0x20; // XXX: Part IDを読んだらGR33を書き込み可能にする（WinNT4専用の不具合回避）
         break;
     case 0x28:			// Class ID Register
 		if(np2clvga.gd54xxtype == CIRRUS_98ID_WSN || np2clvga.gd54xxtype == CIRRUS_98ID_WSN_A2F){
@@ -5563,7 +5571,7 @@ void cirrus_reset(void *opaque)
 		s->msr = 0x03;
 		s->sr[0x08] = 0xFE;
 		s->gr[0x0e] &= ~0x20; // XXX: for WinNT4.0
-		s->gr[0x33] = 0x04; // XXX: for WinNT4.0
+		s->gr[0x33] = 0x00; // ANDROID-PCI: 実物の初めの値 (NP21/W は書き込みを捨てる回避策のため 0x04)
 		s->cr[0x5e] &= ~0x20;//s->cr[0x5e] |= 0x20; // XXX: Part IDを読むまでGR33を書き込み禁止にする（WinNT4専用の不具合回避）
 	}
 #endif
