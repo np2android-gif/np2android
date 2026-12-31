@@ -237,9 +237,9 @@ Since v0.86-a84, the arm64 build is optimized with a profile of the most frequen
 | Device | Multiplier at which the clock and sound keep up | For speed |
 |---|---|---|
 | Xperia XZ3 (Snapdragon 845) | 24x (for light work only, the clock keeps up even at 128x) | 32x–128x (to the logon screen: about 1 min 20 s at 32x, about 55 s at 64x, about 40 s at 128x. During heavy work such as copying files, the clock and sound fall behind by a little under 10% at 32x and 48x, about 10% at 64x and about 40% at 128x) |
-| Pixel 9a (Tensor G4) | 64x (measured with v0.86-a26) | 128x–256x (to the logon screen: about 33 s at 128x, 26–31 s at 256x. The time at 256x varies from run to run with the wait for the network connection) |
+| Pixel 9a (Tensor G4) | 64x (measured with v0.86-a26) | 128x–256x (to the logon screen: with the LAN board on, about 33 s at 128x and 26–31 s at 256x; with it off, about 17 s at 256x. With the LAN board on, waiting for the network connection makes startup longer, and the time varies from run to run) |
 
-The times are for Windows 2000 from power-on. They are up to the logon screen, measured on the XZ3 with v0.86-a60 for 32x, and with v0.86-a82 for 64x, 128x and the clock delays, and on the Pixel 9a with v0.86-a85.
+The times are for Windows 2000 from power-on. They are up to the logon screen, measured on the XZ3 with v0.86-a60 for 32x, and with v0.86-a82 for 64x, 128x and the clock delays, and on the Pixel 9a with v0.86-a85 and v0.86-a86 (63 MB of extended memory at 256x).
 
 "No Wait" and "Auto frame" to "1/4 frame" under "Screen" in "Advanced settings (np2 built-in menu)" also affect speed (measured on the XZ3).
 
