@@ -357,6 +357,10 @@ static void ne2000_receive(void *opaque, const UINT8 *buf, int size)
         return;
     if (size >= s->stop - s->start - 0x100)
         return; // 巨大パケットは捨てる
+    /* ANDROID-LAN: 受信の位置と終わりがメモリの外や逆の並びなら捨てる (ゲストが書いた値。メモリの外に書いたり、
+       下のループが終わらなくなったりする) */
+    if (s->stop > NE2000_MEM_SIZE || (s->curpag << 8) >= s->stop)
+        return;
 
 
     /* XXX: check this */
