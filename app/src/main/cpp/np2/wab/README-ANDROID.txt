@@ -95,3 +95,7 @@ cirrus_vga.c・cirrus_vga.h・cirrus_vga_extern.h
     ので、ステートは今までの版と同じになる。
   - "WAB" の節があるステートは、オフの今は読まない (statsave_check が警告を返し、互換が無い扱いになる)。
   - オンの今に "WAB" の節の無いステートを読むと、ウィンドウアクセラレータはリセットしたときの状態になる。
+
+A0000h の窓からの BitBLT (cirrus_vga.c の cirrus_vga_mem_writeb)
+  1 バイトごとに書く位置を 2 つ進めていたのを 1 つにした。この関数を呼ぶのは SUPPORT_VGA_MODEX のときだけなので、
+  今のビルドの動きは変わらない (先々使うときの備え)。

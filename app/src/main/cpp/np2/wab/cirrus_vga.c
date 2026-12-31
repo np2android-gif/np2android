@@ -2933,7 +2933,7 @@ void cirrus_vga_mem_writeb(void *opaque, target_phys_addr_t addr,
 		if (s->cirrus_srcptr != s->cirrus_srcptr_end) {
 			/* bitblt */
 			*s->cirrus_srcptr++ = (uint8_t) mem_value;
-			*s->cirrus_srcptr++;
+			/* ANDROID: 1 バイトごとに 2 つ進めていた余分な ++ を外した */
 			if (s->cirrus_srcptr >= s->cirrus_srcptr_end) {
 				cirrus_bitblt_cputovideo_next(s);
 			}
