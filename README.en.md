@@ -14,7 +14,7 @@ It is signed with a different key, so if you have the old version installed, uni
 - Requirements: Android 7.0 or later (arm64-v8a, x86_64)
 - Emulated CPU: equivalent to a 486DX (with FPU). A setting can make it identify itself as a 586 (Pentium) (since v0.86-a59). v0.86-a87 brings the results of FPU calculations (precision control, NaN comparisons, remainders, and conversion to BCD and 16-bit integers) and of the BOUND instruction in line with real Intel CPUs
 - Tested on: Xperia XZ3 (Android 10), Pixel 9a (Android 17)
-- Latest version: v0.86-a91
+- Latest version: v0.86-a92
 - Display language: Japanese when the device language is Japanese, English otherwise (since v0.86-a86; Japanese only up to v0.86-a85). On Android 13 or later, you can also choose it under the app language in the device settings
 
 This document is a translation of the [Japanese README](README.md). PC-98 operating systems are mostly Japanese, so labels that appear on their screens are given in Japanese with an English gloss.
@@ -409,7 +409,7 @@ The PCI bus is always on while the CL-GD5446 is chosen. Since v0.86-a91, you can
 
 - It offers larger screens and more colors than the CL-GD5430. With Windows 2000, High Color (16-bit) at 800×600 and 1024×768 and 256 colors at 1280×1024 were confirmed on the XZ3.
 - Dragging windows is about as fast as with the CL-GD5430 (with Windows 2000 on the XZ3, the number of screen updates was the same or slightly higher, and CPU time was 3–4% longer).
-- At 800×600 in True Color (24-bit), small color glitches appear on scroll bars and similar parts (the same as in v0.86-a89). Choose another color depth.
+- True Color (24-bit) at 800×600 also works. Up to v0.86-a91, small color glitches appeared on scroll bars and similar parts (fixed in v0.86-a92).
 - Make a backup first if you want to try it with a Windows image you already use.
 
 For each OS:
