@@ -3,7 +3,7 @@
 **日本語** | [English](README.en.md)
 
 PC-9801/PC-9821 シリーズのエミュレーター **Neko Project II**のXへの移植（Xnp2 0.86）を Android に移植したものです。
-FDD・HDD・CD-ROM のイメージの処理には **NP2kai** のコードを、Windows NT/2000 用のホストドライブ、FD（FDC・DMA の一部）、Mate-X PCM（CS4231）、ウィンドウアクセラレータ（PC-9821Xe10 内蔵 CL-GD5430）、LAN ボード（MELCO LGY-98）には **Neko Project 21/W** のコードを取り込んでいます。LAN を外とつなぐのには **libslirp** を使っています。
+FDD・HDD・CD-ROM のイメージの処理には **NP2kai** のコードを、Windows NT/2000 用のホストドライブ、FD（FDC・DMA の一部）、Mate-X PCM（CS4231）、ウィンドウアクセラレータ（PC-9821Xe10 内蔵 CL-GD5430 と、PCI の CL-GD5446）、PCI バス、LAN ボード（MELCO LGY-98）には **Neko Project 21/W** のコードを取り込んでいます。LAN を外とつなぐのには **libslirp** を使っています。
 
 > これは非公式の移植です。Neko Project II（ねこさん開発ちーむ）、Xnp2、NP2kai、Neko Project 21/W の作者の方々とは関係がありません。
 > このアプリについての問い合わせは、元の作者の方々にはしないでください。
@@ -14,7 +14,7 @@ FDD・HDD・CD-ROM のイメージの処理には **NP2kai** のコードを、W
 - 対応: Android 7.0 以上（arm64-v8a・x86_64）
 - エミュレートする CPU: 486DX 相当（FPU 付き）。設定で 586（Pentium）と名乗らせることもできます（v0.86-a59 から）。v0.86-a87 で、FPU の計算（精度の指定、NaN の比較、余り、BCD や 16 ビットの整数への変換）と BOUND 命令の結果を、本物の Intel の CPU に合わせました
 - 動作確認: Xperia XZ3（Android 10）、Pixel 9a（Android 17）
-- 最新版: v0.86-a88
+- 最新版: v0.86-a89
 - 表示の言語: 端末の言語が日本語なら日本語、それ以外なら英語（v0.86-a86 から。v0.86-a85 までは日本語だけ）。Android 13 以降は、端末の設定の「アプリの言語」でも選べます
 
 ## 目次
@@ -357,7 +357,7 @@ v0.86-a35 までは、HDD から起動し直した後の「セットアップの
 
 ## 画面を大きくする（ウィンドウアクセラレータ）
 
-PC-9821Xe10 などに内蔵されていたウィンドウアクセラレータ（Cirrus Logic CL-GD5430）を使えます（v0.86-a33 から。800×600 以上の画面と 16 ビットカラーは v0.86-a34 から）。Windows 2000 にドライバを入れると、ウィンドウアクセラレータの画面で動きます。
+PC-9821Xe10 などに内蔵されていたウィンドウアクセラレータ（Cirrus Logic CL-GD5430）を使えます（v0.86-a33 から。800×600 以上の画面と 16 ビットカラーは v0.86-a34 から）。Windows 2000 にドライバを入れると、ウィンドウアクセラレータの画面で動きます。v0.86-a89 から、PCI のウィンドウアクセラレータ CL-GD5446 も選べます（[PCI の CL-GD5446 を使う](#pci-の-cl-gd5446-を使う)）。この節の説明は、特に書かなければ CL-GD5430 のものです。
 
 - 使える画面は、640×480（256 色・High Color（16 ビット）・True Color（24 ビット））、800×600（256 色・High Color（16 ビット））、1024×768（256 色）です。どれも XZ3 で確認しました。実機の PC-9821Xe10（VRAM 1MB）と同じく、1024×768 で選べる色は 256 色までです。
 - 800×600・16 ビットは、VRAM が実機と同じ 1MB なので、ドライバが塗りつぶしを CPU で行います。v0.86-a34 ではウィンドウのドラッグが遅くなりましたが、今の版ではほかの画面と同じくらいの速さです（XZ3 の Windows 2000 で確認）。
@@ -371,7 +371,7 @@ PC-9821Xe10 などに内蔵されていたウィンドウアクセラレータ�
 
 ### 設定の場所
 
-メニューの「設定」の「画面」で「ウィンドウアクセラレータ (PC-9821Xe10 内蔵 CL-GD5430)」をオンにします。リセットで反映されます。Windows 2000 が動いているときは、先に Windows をシャットダウンしてからリセットしてください。
+メニューの「設定」の「画面」の「ウィンドウアクセラレータ」で「CL-GD5430 (PC-9821Xe10 内蔵)」を選びます。リセットで反映されます。Windows 2000 が動いているときは、先に Windows をシャットダウンしてからリセットしてください。
 
 ### 始める前に
 
@@ -397,6 +397,22 @@ PC-9821Xe10 などに内蔵されていたウィンドウアクセラレータ�
 - Windows 2000 をシャットダウンしてから、設定でオフにしてリセットしてください。ドライバを入れたままでも、オフにすれば 98 の画面で起動します（XZ3 で確認）。
 - オンのときに保存したレジュームとステートは、オフでは読めません（逆に、オフのときのものはオンでも読めます）。オンのまま Windows を動かしてアプリを閉じ、オフにしてから開くと、「前回の続き (レジューム) は今の構成では読み込めないため、最初から起動しました」と出て、電源を入れたところから始まります。このとき Windows はシャットダウンしていないので、次の起動でディスクの検査をすることがあります。
 - オンのときのレジュームとステートは、ウィンドウアクセラレータの画面の中身を含むため、オフのときより約 4MB 大きくなります。v0.86-a32 以前の版では読めません。
+
+### PCI の CL-GD5446 を使う
+
+「設定」の「画面」の「ウィンドウアクセラレータ」で「CL-GD5446 (PCI)」を選ぶと、PCI バスのある PC-98 に CL-GD5446 のボード（VRAM 2MB）を挿した形になります（v0.86-a89 から。リセットで反映されます）。PCI バスは、CL-GD5446 を選んだときだけオンになります。Windows 2000・98・NT 4.0 で使えます。MS-DOS と Windows 95 では使えません。
+
+- CL-GD5430 より大きい画面と多い色を使えます。Windows 2000 では、800×600 と 1024×768 の High Color（16 ビット）、1280×1024 の 256 色を XZ3 で確認しました。
+- ウィンドウのドラッグの速さは、CL-GD5430 とほとんど同じです（XZ3 の Windows 2000 で、画面の更新の数は同じか少し多く、CPU の使用時間は 3〜4% 長い）。
+- 今使っている Windows のイメージで試すときは、先に控えを取っておいてください。
+
+OS ごとの使い方：
+
+- **Windows 2000**: CL-GD5446 を選んでリセットしてから、Windows 2000 を新しくセットアップしてください。CL-GD5446 と PCI バスはセットアップの中で認識され、ドライバを手で入れる必要はありません（XZ3 の 128 倍で、待ち時間を除いて約 48 分）。Windows 2000 は、PCI バスの有無をセットアップの後で変えると、起動の途中で青い画面（STOP 0x0000007B）で止まります。CL-GD5430 でセットアップしたものを CL-GD5446 で起動したときも、その逆でも止まりました。セットアップしたときの選択に戻してリセットすれば、元のとおり起動します。
+- **Windows 98**: 今あるイメージで使えます。「コントロール パネル」の「ハードウェアの追加」で「PCI バス」を足すと、CL-GD5446 が自動で見つかります。CL-GD5430 で使っていたイメージでは、古い「PC-9821 GD5430,GD5440 (Cirrus)」が競合することがあります。デバイス マネージャーで古いほうを削除して、再起動してください。
+- **Windows NT 4.0**: 今あるイメージで使えます。入っているドライバのままで、800×600・65536 色の画面が出ました（SP6a で確認）。
+
+レジュームとステートは、CL-GD5430 と CL-GD5446 の間では読めません。動画を画面に重ねて表示する機能（オーバーレイ）には対応していません。
 
 ## LAN（インターネットにつなぐ）
 
@@ -601,7 +617,7 @@ v0.86-a75 から、ディスクイメージを選んでいる間に Android が�
   - 拡張メモリ（0〜239MB。v0.86-a84 までは 63MB まで）と CPU 倍率は、内蔵メニューの設定と同じく np2.cfg に保存し、リセットで反映されます。変えて閉じると、今リセットするかを聞きます（「後で」を選ぶと、次にリセットするまで今のまま動きます）。ステートをロードしたときは、保存したときの拡張メモリと倍率で動きます。拡張メモリを大きくすると、ステートと自動保存のファイルも大きくなります（239MB で約 257MB）。起動時のメモリの数え上げは、v0.86-a86 から、選んだ拡張メモリの最後まで表示します（v0.86-a85 では約 129000KB で止まって見えましたが、OS が使えるメモリは正しい値でした）。
   - 「CPU を 586 (Pentium) にする」は、586 以上が要る OS（FreeBSD など）のためのスイッチです（v0.86-a59 から）。既定はオフ（486）で、リセットで反映されます。Windows や MS-DOS は、オフのままにすることを推奨します。オンのときに保存したステートは、v0.86-a58 までの版では読めません。
   - 「CD-ROM の位置」は、CD-ROM を HDD2 の場所に移すスイッチです（v0.86-a85 から、既定はオフ）。[CD-ROM](#cd-rom)を参照してください。
-  - 「画面」の「ウィンドウアクセラレータ (PC-9821Xe10 内蔵 CL-GD5430)」は既定でオフです。np2.cfg に NP21/W と同じ名前（USEGD5430）で保存し、リセットで反映されます。Windows 2000 にドライバを入れると、ウィンドウアクセラレータの画面で使えます。[画面を大きくする（ウィンドウアクセラレータ）](#画面を大きくするウィンドウアクセラレータ)を参照してください。
+  - 「画面」の「ウィンドウアクセラレータ」は、オフ（既定）・CL-GD5430 (PC-9821Xe10 内蔵)・CL-GD5446 (PCI) から選びます。np2.cfg に NP21/W と同じ名前（USEGD5430 と GD5430TYPE）で保存し、リセットで反映されます。Windows 2000 にドライバを入れると、ウィンドウアクセラレータの画面で使えます。[画面を大きくする（ウィンドウアクセラレータ）](#画面を大きくするウィンドウアクセラレータ)を参照してください。
   - 「LAN」の「LAN ボード (MELCO LGY-98)」は既定でオフです。IRQ も選べます（標準は 6）。np2.cfg に NP21/W と同じ名前（USELGY98・LGY98IRQ）で保存し、リセットで反映されます。[LAN（インターネットにつなぐ）](#lanインターネットにつなぐ)を参照してください。
   - 「I/O ポートを 16 ビットで見分ける (PC-9821)」は既定でオンです（NP21/W と同じ）。オフにすると古い PC-98 と同じく、本体の機器が I/O ポートの上位バイトを無視します。古いソフトで動かないものがあれば、オフにして試してください。切り替えたら、ゲストをリセットしてください。
 
@@ -643,6 +659,7 @@ Android 向けの変更点と、NP2kai・Neko Project 21/W から取り込んだ
 - [app/src/main/cpp/np2/font/README-ANDROID.txt](app/src/main/cpp/np2/font/README-ANDROID.txt)（漢字のフォント）
 - [app/src/main/cpp/np2/io/README-ANDROID.txt](app/src/main/cpp/np2/io/README-ANDROID.txt)（I/O ポートの振り分け、FDC・DMA）
 - [app/src/main/cpp/np2/wab/README-ANDROID.txt](app/src/main/cpp/np2/wab/README-ANDROID.txt)（ウィンドウアクセラレータ）
+- [app/src/main/cpp/np2/io/pci/README-ANDROID.txt](app/src/main/cpp/np2/io/pci/README-ANDROID.txt)（PCI バス）
 - [app/src/main/cpp/np2/network/README-ANDROID.txt](app/src/main/cpp/np2/network/README-ANDROID.txt)（LAN ボード）
 - [app/src/main/cpp/libslirp/README-ANDROID.txt](app/src/main/cpp/libslirp/README-ANDROID.txt)（LAN の NAT。libslirp の版と、変えたところ）
 
@@ -657,7 +674,7 @@ Android 版のために書いたコードは修正 BSD ライセンスです（[
 | FPU エミュレーション（NP2kai、NONAKA Kimihiro 氏・SimK 氏） | BSD ライセンス |
 | Berkeley SoftFloat 3e（The Regents of the University of California） | BSD ライセンス（3 条項） |
 | NP2kai（AZO234 氏ほか。IDE の BIOS I/O エミュレーション（bios/bios.c・bios1b.c・sxsibios.c の一部）を含む。この部分は NP2kai が Neko Project 21/W ver0.86 rev46 から取り込んだもの） | MIT ライセンス |
-| Neko Project 21/W の Windows NT 用ホストドライブと、そのゲスト用ドライバ hstdrvnt、FDC（io/fdc.c）と DMA の番地の上位 8 ビット（io/dmac.c の一部）、BIOS の機能フラグ 1 か所（bios/bios.c）、CS4231（sound/cs4231*.c・cbus/cs4231io.c）、ウィンドウアクセラレータの共通部分（wab/wab.c・wab.h）、LAN の送受信の宣言（network/net.h）、高分解能タイマー（io/upd4990.c・bios/bios1c.c・bios/bios.c の一部）、BIOS I/O エミュレーション（bios/bios.c・bios1b.c・sxsibios.c の一部。NP2kai 経由で取り込み）、V86 の I/O 許可ビットマップの判定（i386c/ia32/cpu_io.c の一部）（SimK 氏、NP2 developer team） | 修正 BSD ライセンス（3 条項） |
+| Neko Project 21/W の Windows NT 用ホストドライブと、そのゲスト用ドライバ hstdrvnt、FDC（io/fdc.c）と DMA の番地の上位 8 ビット（io/dmac.c の一部）、BIOS の機能フラグ 1 か所（bios/bios.c）、CS4231（sound/cs4231*.c・cbus/cs4231io.c）、ウィンドウアクセラレータの共通部分（wab/wab.c・wab.h）、LAN の送受信の宣言（network/net.h）、高分解能タイマー（io/upd4990.c・bios/bios1c.c・bios/bios.c の一部）、BIOS I/O エミュレーション（bios/bios.c・bios1b.c・sxsibios.c の一部。NP2kai 経由で取り込み）、PCI バス（io/pcidev.c・io/pci/・bios/bios1a.c の一部。NP2kai 経由で取り込み）、V86 の I/O 許可ビットマップの判定（i386c/ia32/cpu_io.c の一部）（SimK 氏、NP2 developer team） | 修正 BSD ライセンス（3 条項） |
 | Cirrus CL-GD54xx エミュレーション（wab/cirrus_vga*.c・*.h、vga_int.h。QEMU 由来、Fabrice Bellard 氏・Makoto Suzuki 氏。NP21/W から取り込み） | MIT ライセンス |
 | LAN ボード MELCO LGY-98 のエミュレーション（network/lgy98.c・lgy98.h・lgy98dev.h。QEMU の NE2000 由来、Fabrice Bellard 氏。SimK 氏が LGY-98 に作り変えたものを NP21/W から取り込み） | MIT ライセンス |
 | LAN を外とつなぐ所（network/net_android.c・netandroid.h。Android 版のために書いたもの） | 修正 BSD ライセンス |

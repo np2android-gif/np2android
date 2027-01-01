@@ -3,7 +3,7 @@
 [日本語](README.md) | **English**
 
 This is an Android port of the X port (Xnp2 0.86) of **Neko Project II**, an emulator for the PC-9801/PC-9821 series.
-FDD, HDD and CD-ROM image handling uses code from **NP2kai**. The host drive for Windows NT/2000, the floppy controller (FDC and part of the DMA), the Mate-X PCM (CS4231), the window accelerator (CL-GD5430 built into the PC-9821Xe10) and the LAN board (MELCO LGY-98) use code from **Neko Project 21/W**. **libslirp** connects the LAN to the outside.
+FDD, HDD and CD-ROM image handling uses code from **NP2kai**. The host drive for Windows NT/2000, the floppy controller (FDC and part of the DMA), the Mate-X PCM (CS4231), the window accelerators (the CL-GD5430 built into the PC-9821Xe10 and the PCI CL-GD5446), the PCI bus and the LAN board (MELCO LGY-98) use code from **Neko Project 21/W**. **libslirp** connects the LAN to the outside.
 
 > This is an unofficial port. It is not affiliated with the authors of Neko Project II (the Neko Project II development team, ねこさん開発ちーむ), Xnp2, NP2kai or Neko Project 21/W.
 > Please do not contact the original authors about this app.
@@ -14,7 +14,7 @@ It is signed with a different key, so if you have the old version installed, uni
 - Requirements: Android 7.0 or later (arm64-v8a, x86_64)
 - Emulated CPU: equivalent to a 486DX (with FPU). A setting can make it identify itself as a 586 (Pentium) (since v0.86-a59). v0.86-a87 brings the results of FPU calculations (precision control, NaN comparisons, remainders, and conversion to BCD and 16-bit integers) and of the BOUND instruction in line with real Intel CPUs
 - Tested on: Xperia XZ3 (Android 10), Pixel 9a (Android 17)
-- Latest version: v0.86-a88
+- Latest version: v0.86-a89
 - Display language: Japanese when the device language is Japanese, English otherwise (since v0.86-a86; Japanese only up to v0.86-a85). On Android 13 or later, you can also choose it under the app language in the device settings
 
 This document is a translation of the [Japanese README](README.md). PC-98 operating systems are mostly Japanese, so labels that appear on their screens are given in Japanese with an English gloss.
@@ -359,7 +359,7 @@ The method tested was installing to an .nhd of about 510 MB (HDD1).
 
 ## Larger screens (window accelerator)
 
-You can use the window accelerator (Cirrus Logic CL-GD5430) that was built into the PC-9821Xe10 and other models (since v0.86-a33; screens of 800×600 or larger and 16-bit color since v0.86-a34). With its driver installed, Windows 2000 runs on the window accelerator screen.
+You can use the window accelerator (Cirrus Logic CL-GD5430) that was built into the PC-9821Xe10 and other models (since v0.86-a33; screens of 800×600 or larger and 16-bit color since v0.86-a34). With its driver installed, Windows 2000 runs on the window accelerator screen. Since v0.86-a89, you can also choose the CL-GD5446, a PCI window accelerator (see [Using the PCI CL-GD5446](#using-the-pci-cl-gd5446)). Unless noted otherwise, this section describes the CL-GD5430.
 
 - Available modes are 640×480 (256 colors, High Color (16-bit), True Color (24-bit)), 800×600 (256 colors, High Color (16-bit)) and 1024×768 (256 colors). All were confirmed on the XZ3. As on a real PC-9821Xe10 (1 MB of VRAM), 1024×768 offers no more than 256 colors.
 - At 800×600 with 16-bit color, the driver fills areas with the CPU because there is only 1 MB of VRAM, as on the real machine. Dragging windows was slow in v0.86-a34, but in the current version it is about as fast as in the other modes (confirmed with Windows 2000 on the XZ3).
@@ -373,7 +373,7 @@ You can use the window accelerator (Cirrus Logic CL-GD5430) that was built into 
 
 ### Where the setting is
 
-Turn on "Window accelerator (CL-GD5430 built into the PC-9821Xe10)" under "Screen" in "Settings" from the menu. It takes effect after a reset. If Windows 2000 is running, shut it down before you reset.
+In "Settings" from the menu, choose "CL-GD5430 (built into the PC-9821Xe10)" for "Window accelerator" under "Screen". It takes effect after a reset. If Windows 2000 is running, shut it down before you reset.
 
 ### Before you begin
 
@@ -399,6 +399,22 @@ The driver is on the Windows 2000 CD.
 - Shut down Windows 2000, turn the setting off, and reset. Even with the driver still installed, Windows starts on the PC-98 screen when the setting is off (confirmed on the XZ3).
 - Resume data and states saved with it on can't be read with it off (those saved with it off can be read with it on). If you close the app with Windows running and the setting on, then turn it off before opening the session again, the previous session can't be loaded with the current configuration, and the PC starts from power-on. Windows was not shut down in this case, so it may check the disk at the next start.
 - Resume data and states saved with it on include the contents of the window accelerator screen, so they are about 4 MB larger than with it off. v0.86-a32 and earlier can't read them.
+
+### Using the PCI CL-GD5446
+
+If you choose "CL-GD5446 (PCI)" for "Window accelerator" under "Screen" in "Settings", the PC acts as a PC-98 with a PCI bus and a CL-GD5446 board (2 MB of VRAM) (since v0.86-a89; takes effect after a reset). The PCI bus is on only while the CL-GD5446 is chosen. It works with Windows 2000, 98 and NT 4.0, but not with MS-DOS or Windows 95.
+
+- It offers larger screens and more colors than the CL-GD5430. With Windows 2000, High Color (16-bit) at 800×600 and 1024×768 and 256 colors at 1280×1024 were confirmed on the XZ3.
+- Dragging windows is about as fast as with the CL-GD5430 (with Windows 2000 on the XZ3, the number of screen updates was the same or slightly higher, and CPU time was 3–4% longer).
+- Make a backup first if you want to try it with a Windows image you already use.
+
+For each OS:
+
+- **Windows 2000**: Choose the CL-GD5446, reset, and then set up Windows 2000 from scratch. The CL-GD5446 and the PCI bus are detected during setup, and you do not have to install the driver by hand (about 48 minutes at 128x on the XZ3, not counting the time spent waiting for input). If a PCI bus is added or removed after setup, Windows 2000 stops at a blue screen (STOP 0x0000007B) while starting. This happened both when an image set up with the CL-GD5430 was started with the CL-GD5446, and the other way around. Go back to the choice used for the setup and reset, and it starts as before.
+- **Windows 98**: You can use your existing image. Add "PCI バス" (PCI bus) with "ハードウェアの追加" (Add New Hardware) in Control Panel, and the CL-GD5446 is found automatically. On an image that was used with the CL-GD5430, the old "PC-9821 GD5430,GD5440 (Cirrus)" may conflict. Remove the old one in Device Manager and restart.
+- **Windows NT 4.0**: You can use your existing image. An 800×600 screen with 65536 colors appeared with the driver that was already installed (confirmed with SP6a).
+
+Resume data and states can't be shared between the CL-GD5430 and the CL-GD5446. Video overlay is not supported.
 
 ## LAN (connecting to the Internet)
 
@@ -603,7 +619,7 @@ A confirmation that shows what will change also appears when a disk can't be fou
   - Extended memory (0–239 MB; up to 63 MB until v0.86-a84) and the CPU multiplier are saved in np2.cfg, like the settings in the built-in menu, and take effect after a reset. If you change them and close the settings, you are asked whether to reset now (with "Later", the PC keeps running as it is until the next reset). When you load a state, it runs with the extended memory and multiplier at the time of saving. More extended memory makes the state and auto-save files larger (about 257 MB with 239 MB). Since v0.86-a86, the memory count at startup is shown up to the end of the selected extended memory (in v0.86-a85 it appeared to stop at about 129000KB, but the memory available to the OS was correct).
   - "Make the CPU a 586 (Pentium)" is a switch for operating systems that need a 586 or later (such as FreeBSD) (since v0.86-a59). It is off (486) by default and takes effect after a reset. For Windows and MS-DOS, leaving it off is recommended. States saved with it on can't be read by v0.86-a58 or earlier.
   - "CD-ROM position" is a switch that moves the CD-ROM to the HDD2 position (since v0.86-a85; off by default). See [CD-ROM](#cd-rom).
-  - "Window accelerator (CL-GD5430 built into the PC-9821Xe10)" under "Screen" is off by default. It is saved in np2.cfg under the same name as in NP21/W (USEGD5430) and takes effect after a reset. With the driver installed, Windows 2000 can use the window accelerator screen. See [Larger screens (window accelerator)](#larger-screens-window-accelerator).
+  - "Window accelerator" under "Screen" offers off (default), CL-GD5430 (built into the PC-9821Xe10) and CL-GD5446 (PCI). It is saved in np2.cfg under the same names as in NP21/W (USEGD5430 and GD5430TYPE) and takes effect after a reset. With the driver installed, Windows 2000 can use the window accelerator screen. See [Larger screens (window accelerator)](#larger-screens-window-accelerator).
   - "LAN board (MELCO LGY-98)" under "LAN" is off by default. You can also choose the IRQ (6 by default). They are saved in np2.cfg under the same names as in NP21/W (USELGY98, LGY98IRQ) and take effect after a reset. See [LAN (connecting to the Internet)](#lan-connecting-to-the-internet).
   - "Decode I/O ports with all 16 bits (PC-9821)" is on by default (the same as NP21/W). When off, the built-in devices ignore the upper byte of the I/O port, as on older PC-98 models. If some old software does not run, try turning it off. Reset the guest after changing it.
 
@@ -645,6 +661,7 @@ The changes for Android, and the parts taken from NP2kai and Neko Project 21/W, 
 - [app/src/main/cpp/np2/font/README-ANDROID.txt](app/src/main/cpp/np2/font/README-ANDROID.txt) (kanji font)
 - [app/src/main/cpp/np2/io/README-ANDROID.txt](app/src/main/cpp/np2/io/README-ANDROID.txt) (I/O port dispatch, FDC, DMA)
 - [app/src/main/cpp/np2/wab/README-ANDROID.txt](app/src/main/cpp/np2/wab/README-ANDROID.txt) (window accelerator)
+- [app/src/main/cpp/np2/io/pci/README-ANDROID.txt](app/src/main/cpp/np2/io/pci/README-ANDROID.txt) (PCI bus)
 - [app/src/main/cpp/np2/network/README-ANDROID.txt](app/src/main/cpp/np2/network/README-ANDROID.txt) (LAN board)
 - [app/src/main/cpp/libslirp/README-ANDROID.txt](app/src/main/cpp/libslirp/README-ANDROID.txt) (NAT for the LAN; the libslirp version and what was changed)
 
@@ -659,7 +676,7 @@ The code written for the Android version is under the modified BSD license ([LIC
 | FPU emulation (NP2kai; NONAKA Kimihiro and SimK) | BSD License |
 | Berkeley SoftFloat 3e (The Regents of the University of California) | BSD License (3-clause) |
 | NP2kai (AZO234 and others. Includes the IDE BIOS I/O emulation (parts of bios/bios.c, bios1b.c and sxsibios.c), which NP2kai took from Neko Project 21/W ver0.86 rev46) | MIT License |
-| From Neko Project 21/W: the host drive for Windows NT and its guest driver hstdrvnt, the FDC (io/fdc.c) and the upper 8 bits of the DMA address (part of io/dmac.c), one BIOS feature flag (bios/bios.c), the CS4231 (sound/cs4231*.c, cbus/cs4231io.c), the common part of the window accelerator (wab/wab.c, wab.h), the declarations for LAN sending and receiving (network/net.h), the high-resolution timer (parts of io/upd4990.c, bios/bios1c.c and bios/bios.c), the BIOS I/O emulation (parts of bios/bios.c, bios1b.c and sxsibios.c, by way of NP2kai), and the V86 I/O permission bitmap check (part of i386c/ia32/cpu_io.c) (SimK, NP2 developer team) | Modified BSD License (3-clause) |
+| From Neko Project 21/W: the host drive for Windows NT and its guest driver hstdrvnt, the FDC (io/fdc.c) and the upper 8 bits of the DMA address (part of io/dmac.c), one BIOS feature flag (bios/bios.c), the CS4231 (sound/cs4231*.c, cbus/cs4231io.c), the common part of the window accelerator (wab/wab.c, wab.h), the declarations for LAN sending and receiving (network/net.h), the high-resolution timer (parts of io/upd4990.c, bios/bios1c.c and bios/bios.c), the BIOS I/O emulation (parts of bios/bios.c, bios1b.c and sxsibios.c, by way of NP2kai), the PCI bus (io/pcidev.c, io/pci/ and part of bios/bios1a.c, by way of NP2kai), and the V86 I/O permission bitmap check (part of i386c/ia32/cpu_io.c) (SimK, NP2 developer team) | Modified BSD License (3-clause) |
 | Cirrus CL-GD54xx emulation (wab/cirrus_vga*.c and *.h, vga_int.h. From QEMU, by Fabrice Bellard and Makoto Suzuki; taken from NP21/W) | MIT License |
 | MELCO LGY-98 LAN board emulation (network/lgy98.c, lgy98.h, lgy98dev.h. From the QEMU NE2000, by Fabrice Bellard; adapted to the LGY-98 by SimK and taken from NP21/W) | MIT License |
 | The part that connects the LAN to the outside (network/net_android.c, netandroid.h; written for the Android version) | Modified BSD License |

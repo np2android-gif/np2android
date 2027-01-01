@@ -141,8 +141,8 @@
     <string name="screen_wab_off">オフ</string>
     <string name="screen_wab_gd5430">CL-GD5430 (PC-9821Xe10 内蔵)</string>
     <string name="screen_wab_gd5446">CL-GD5446 (PCI)</string>
-    <string name="screen_wab_pci_note">CL-GD5446 を選ぶと、PCI バスも一緒にオンになります。PCI がオフのときにセットアップした Windows 2000 は、起動の途中で青い画面で止まることがあります。そのときは、元の選択に戻してリセットしてください。Windows 2000 で CL-GD5446 を使うには、これを選んだ状態で Windows 2000 をセットアップしてください。MS-DOS と Windows 95 では使えません。</string>
-    <string name="screen_wab_note">リセットで反映されます。Windows 2000 にドライバを入れると、ウィンドウアクセラレータの画面 (1024×768 まで) で使えます。オンのときは、少し遅くなります。</string>
+    <string name="screen_wab_pci_note">CL-GD5446 を選ぶと、PCI バスも一緒にオンになります。Windows 2000 は、ほかの選択でセットアップしたものを CL-GD5446 で、CL-GD5446 でセットアップしたものをほかの選択で起動すると、青い画面で止まります。そのときは、セットアップしたときの選択に戻してリセットしてください。MS-DOS と Windows 95 では使えません。</string>
+    <string name="screen_wab_note">リセットで反映されます。Windows 2000 にドライバを入れると、ウィンドウアクセラレータの画面 (CL-GD5430 は 1024×768、CL-GD5446 は 1280×1024 まで) で使えます。オンのときは、少し遅くなります。</string>
     <!-- ANDROID-LAN: LAN (MELCO LGY-98) -->
     <string name="settings_reset_lan">LAN</string>
     <string name="cdpos_title">CD-ROM の位置</string>
