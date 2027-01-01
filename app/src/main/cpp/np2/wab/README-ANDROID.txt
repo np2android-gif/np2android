@@ -81,6 +81,19 @@ cirrus_vga.c・cirrus_vga.h・cirrus_vga_extern.h
   - 「cirrusvga_updated も palette も vramoffs も変わっていなければ描かない」の行は、NP21/W rev107 では
     生きている (コメントにしているのは NP2kai)。元のままにしてある。
 
+変わった行だけを描く (印 ANDROID-ROWS。cirrus_vga.c・wab.c・wab.h・sdl2/scrnmng.c)
+  - VRAM に書く所 (リニアの窓・A0000h の窓・BitBLT・TLB の近道 pc98_cirrus_vga_hostptr) は、書いた 4KB の
+    ページに印を付ける (cirrus_vram_dirty)。描くときは、印のページにかかる行だけを pBuffer に変換し、その行だけを
+    テクスチャに送る (scrnmng.c の wab_upload。近い行はまとめ、送るのは 1 画面で 4 回まで)。
+  - cirrusvga_updated は、ビット 0 が「どこが変わったか分からないので全部描く」、ビット 1 が「印のページ・カーソル・
+    レジスタだけ」。VRAM に書く所を足すときは、cirrus_vram_dirty を呼ぶか、cirrusvga_updated = 1 にする。
+    忘れると、その行が古いまま残る。
+  - 大きさ・色数・1 行の長さ・表示の開始位置・パレットが変わったとき、描き直しを頼まれたとき、リセットと
+    ステートの読み込みの後は、全部の行を描く。
+  - ハードウェアカーソルは、位置・形・色が前と違えば、前と今のカーソルの行を変換し直して重ねる。反転の色が
+    あるので、変換し直した行だけに重ねる。
+  - 見える所が何も変わっていなければ、画面に出さない。
+
 画面への表示 (sdl2/scrnmng.c・vram/scrndraw.c・pccore.c・port/taskmng.c)
   - リレーがウィンドウアクセラレータ側の間は、pccore.c の drawscreen が 98 の画面を作らず、毎フレーム
     scrndraw_draw を呼ぶ (NP21/W と同じ)。scrndraw_draw は np2wab_drawframe を呼んで戻る。

@@ -468,6 +468,29 @@ typedef void (*cirrus_fill_t)(struct CirrusVGAState *s,
 
 static int cirrusvga_updated = 1;
 
+/* ANDROID-ROWS: 画面のうち、VRAM が変わった行だけを変換して送るための印。
+ * cirrusvga_updated は、1 (どこが変わったか分からない。全部描く) か 2 (変わったのは下の印のページと、カーソルだけ) の
+ * ビットの組み合わせにする。1 を入れるだけの元からの行は、今までどおり全部描く。
+ * VRAM に書く所を足すときは、cirrus_vram_dirty を呼ぶか、cirrusvga_updated = 1 にすること */
+#define CIRRUS_DIRTY_SHIFT	12
+#define CIRRUS_DIRTY_PAGES	((CIRRUS_VRAM_SIZE * 2) >> CIRRUS_DIRTY_SHIFT)
+static uint8_t cirrus_dirty[CIRRUS_DIRTY_PAGES];
+
+/* VRAM の先頭から first～last バイト目 (last を含む) が変わった */
+static void cirrus_vram_dirty(int64_t first, int64_t last)
+{
+	if (first < 0) first = 0;
+	if (last >= CIRRUS_VRAM_SIZE * 2) last = CIRRUS_VRAM_SIZE * 2 - 1;
+	if (first <= last) {
+		first >>= CIRRUS_DIRTY_SHIFT;
+		last >>= CIRRUS_DIRTY_SHIFT;
+		memset(cirrus_dirty + first, 1, (size_t)(last - first + 1));
+	}
+	cirrusvga_updated |= 2;
+}
+/* 1～8 バイトの書き込み用 */
+#define CIRRUS_VRAM_DIRTY_AT(off)	do { cirrus_dirty[((uint32_t)(off) & (CIRRUS_VRAM_SIZE * 2 - 1)) >> CIRRUS_DIRTY_SHIFT] = 1; cirrusvga_updated |= 2; } while (0)
+
 typedef struct CirrusVGAState {
     VGA_STATE_COMMON
 
@@ -668,7 +691,7 @@ UINT8 *pc98_cirrus_vga_hostptr(UINT32 address, int write)
 	address &= s->cirrus_addr_mask;
 	if ((s->sr[0x17] & 0x44) == 0x44 &&
 		((address | 0xf00) & s->linear_mmio_mask) == s->linear_mmio_mask) return NULL;	/* MMIO (最後の 256 バイト) のページ */
-	if (write) cirrusvga_updated = 1;
+	if (write) CIRRUS_VRAM_DIRTY_AT(address);
 	return s->vram_ptr + address;
 }
 
@@ -1226,25 +1249,22 @@ static void cirrus_bitblt_bgcol(CirrusVGAState *s)
     }
 }
 
+/* ANDROID-ROWS: BitBLT で書いた範囲 (初めの行から終わりの行まで) を印す。逆向きの BitBLT は off_begin から前に書くので、
+ * 前後に 1 行分と余裕を足す */
 static void cirrus_invalidate_region(CirrusVGAState * s, int off_begin,
 				     int off_pitch, int bytesperline,
 				     int lines)
 {
-    int y;
-    int off_cur;
-    int off_cur_end;
+	int64_t first = off_begin & s->cirrus_addr_mask;
+	int64_t last = first + (int64_t)off_pitch * (lines - 1);
+	int64_t t;
 
-    for (y = 0; y < lines; y++) {
-		off_cur = off_begin;
-		off_cur_end = (off_cur + bytesperline) & s->cirrus_addr_mask;
-		off_cur &= TARGET_PAGE_MASK;
-		while (off_cur < off_cur_end) {
-			cpu_physical_memory_set_dirty(s->vram_offset + off_cur);
-			off_cur += TARGET_PAGE_SIZE;
-		}
-		off_begin += off_pitch;
-    }
-	cirrusvga_updated = 1;
+	if (last < first) {
+		t = first;
+		first = last;
+		last = t;
+	}
+	cirrus_vram_dirty(first - bytesperline - 64, last + bytesperline + 64);
 }
 
 static int cirrus_bitblt_common_patterncopy(CirrusVGAState * s,
@@ -1264,7 +1284,6 @@ static int cirrus_bitblt_common_patterncopy(CirrusVGAState * s,
     cirrus_invalidate_region(s, s->cirrus_blt_dstaddr,
                              s->cirrus_blt_dstpitch, s->cirrus_blt_width,
                              s->cirrus_blt_height);
-	cirrusvga_updated = 1;
     return 1;
 }
 
@@ -1286,7 +1305,6 @@ static int cirrus_bitblt_solidfill(CirrusVGAState *s, int blt_rop)
 			     s->cirrus_blt_dstpitch, s->cirrus_blt_width,
 			     s->cirrus_blt_height);
     cirrus_bitblt_reset(s);
-	cirrusvga_updated = 1;
     return 1;
 }
 
@@ -1363,7 +1381,6 @@ do_blt:
 		      (s->cirrus_blt_srcaddr & s->cirrus_addr_mask),
 		      s->cirrus_blt_dstpitch, s->cirrus_blt_srcpitch,
 		      s->cirrus_blt_width, s->cirrus_blt_height);
-	cirrusvga_updated = 1;
 
     if (notify){
 		qemu_console_copy(s->ds,
@@ -1378,7 +1395,6 @@ do_blt:
     cirrus_invalidate_region(s, s->cirrus_blt_dstaddr,
 				s->cirrus_blt_dstpitch, s->cirrus_blt_width,
 				s->cirrus_blt_height);
-	cirrusvga_updated = 1;
 }
 
 static int cirrus_bitblt_videotovideo_copy(CirrusVGAState * s)
@@ -1449,7 +1465,6 @@ static void cirrus_bitblt_cputovideo_next(CirrusVGAState * s)
 				}
             } while (s->cirrus_srcptr >= s->cirrus_srcptr_end);
         }
-		cirrusvga_updated = 1;
     }
 }
 
@@ -1484,7 +1499,6 @@ static void cirrus_bitblt_videotocpu_next(CirrusVGAState * s)
 				s->cirrus_srcptr_end = s->cirrus_bltbuf + sizeof(s->cirrus_bltbuf);
 			}
         }
-		cirrusvga_updated = 1;
     }
 }
 
@@ -1596,7 +1610,6 @@ static int cirrus_bitblt_videotocpu(CirrusVGAState * s)
 	(*s->cirrus_rop)(s, s->cirrus_bltbuf, s->vram_ptr +
                     (s->cirrus_blt_srcaddr & s->cirrus_addr_mask),
                     0, 0, s->cirrus_blt_width, 1);
-	cirrusvga_updated = 1;
     return 1;
 }
 
@@ -2099,7 +2112,7 @@ cirrus_hook_write_sr(CirrusVGAState * s, unsigned reg_index, int reg_value)
     case 0xf0:			// Graphics Cursor X
 		s->sr[0x10] = reg_value;
 		s->hw_cursor_x = (reg_value << 3) | (reg_index >> 5);
-		cirrusvga_updated = 1;
+		cirrusvga_updated |= 2;
 	break;
     case 0x11:
     case 0x31:
@@ -2111,7 +2124,7 @@ cirrus_hook_write_sr(CirrusVGAState * s, unsigned reg_index, int reg_value)
     case 0xf1:			// Graphics Cursor Y
 		s->sr[0x11] = reg_value;
 		s->hw_cursor_y = (reg_value << 3) | (reg_index >> 5);
-		cirrusvga_updated = 1;
+		cirrusvga_updated |= 2;
 	break;
 	case 0x07:			// Extended Sequencer Mode
 //		cirrus_update_memory_access(s);
@@ -2220,7 +2233,7 @@ static int cirrus_hook_write_palette(CirrusVGAState* s, int reg_value)
 		/* XXX update cursor */
 		s->dac_sub_index = 0;
 		s->dac_write_index++;
-		cirrusvga_updated = 1;
+		cirrusvga_updated |= 2;
 	}
 	return CIRRUS_HOOK_HANDLED;
 }
@@ -2843,7 +2856,7 @@ static void cirrus_mem_writeb_mode4and5_8bpp(CirrusVGAState * s,
     }
     cpu_physical_memory_set_dirty(s->vram_offset + offset);
     cpu_physical_memory_set_dirty(s->vram_offset + offset + 7);
-	cirrusvga_updated = 1;
+	cirrus_vram_dirty(offset, offset + 7);
 }
 
 static void cirrus_mem_writeb_mode4and5_16bpp(CirrusVGAState * s,
@@ -2882,7 +2895,7 @@ static void cirrus_mem_writeb_mode4and5_16bpp(CirrusVGAState * s,
     }
     cpu_physical_memory_set_dirty(s->vram_offset + offset);
     cpu_physical_memory_set_dirty(s->vram_offset + offset + 15);
-	cirrusvga_updated = 1;
+	cirrus_vram_dirty(offset, offset + 15);
 }
 
 /***************************************
@@ -3072,14 +3085,14 @@ void cirrus_vga_mem_writeb(void *opaque, target_phys_addr_t addr,
 					val = ((val & 0xff) << 24) | ((val & 0xff00) << 8) | ((val & 0xff0000) >> 8) | ((val & 0xff000000) >> 24);
 					((uint32_t_ *)s->vram_ptr)[bank_offset] = (((uint32_t_ *)s->vram_ptr)[bank_offset] & ~write_mask) | (val & write_mask);
 					cpu_physical_memory_set_dirty(s->vram_offset + (bank_offset << 2));
-					cirrusvga_updated = 1;
+					CIRRUS_VRAM_DIRTY_AT(bank_offset << 2);
 					return;
 				}
 				if (mode < 4 || mode > 5 || ((s->gr[0x0B] & 0x4) == 0)) {
 					*(s->vram_ptr + bank_offset) = mem_value;
 					cpu_physical_memory_set_dirty(s->vram_offset +
 								  bank_offset);
-					cirrusvga_updated = 1;
+					CIRRUS_VRAM_DIRTY_AT(bank_offset);
 				} else {
 					if ((s->gr[0x0B] & 0x14) != 0x14) {
 						cirrus_mem_writeb_mode4and5_8bpp(s, mode,
@@ -3235,7 +3248,7 @@ static void cirrus_cursor_invalidate(VGAState *s1)
         /* compute the real cursor min and max y */
         cirrus_cursor_compute_yrange(s);
         invalidate_cursor1(s);
-		cirrusvga_updated = 1;
+		cirrusvga_updated |= 2;
     }
 }
 
@@ -3381,7 +3394,7 @@ void cirrus_linear_mmio_update(void *opaque)
 		//}
 	}
 #endif
-	cirrusvga_updated = 1;
+	cirrusvga_updated |= 2;	/* ANDROID-ROWS: 窓の形だけで、絵は変わらない */
 }
 
 uint32_t_ cirrus_linear_readb(void *opaque, target_phys_addr_t addr)
@@ -3555,14 +3568,14 @@ void cirrus_linear_writeb(void *opaque, target_phys_addr_t addr,
 
 			((uint32_t_ *)s->vram_ptr)[addr] = (((uint32_t_ *)s->vram_ptr)[addr] & ~write_mask) | (val & write_mask);
 			cpu_physical_memory_set_dirty(s->vram_offset + (addr << 2));
-			cirrusvga_updated = 1;
+			CIRRUS_VRAM_DIRTY_AT(addr << 2);
 			return;
 		}
 		
 		if (mode < 4 || mode > 5 || ((s->gr[0x0B] & 0x4) == 0)) {
 			*(s->vram_ptr + addr) = (uint8_t) val;
 			cpu_physical_memory_set_dirty(s->vram_offset + addr);
-			cirrusvga_updated = 1;
+			CIRRUS_VRAM_DIRTY_AT(addr);
 		} else {
 			if ((s->gr[0x0B] & 0x14) != 0x14) {
 				cirrus_mem_writeb_mode4and5_8bpp(s, mode, addr, val);
@@ -3655,7 +3668,7 @@ void cirrus_linear_mem_writeb(void *opaque, target_phys_addr_t addr,
     addr &= s->cirrus_addr_mask;
     *(s->vram_ptr + addr) = val;
     cpu_physical_memory_set_dirty(s->vram_offset + addr);
-	cirrusvga_updated = 1;
+	CIRRUS_VRAM_DIRTY_AT(addr);
 }
 
 void cirrus_linear_mem_writew(void *opaque, target_phys_addr_t addr,
@@ -3666,7 +3679,8 @@ void cirrus_linear_mem_writew(void *opaque, target_phys_addr_t addr,
     addr &= s->cirrus_addr_mask;
     cpu_to_le16w((uint16_t_ *)(s->vram_ptr + addr), val);
     cpu_physical_memory_set_dirty(s->vram_offset + addr);
-	cirrusvga_updated = 1;
+	CIRRUS_VRAM_DIRTY_AT(addr);
+	CIRRUS_VRAM_DIRTY_AT(addr + 3);
 }
 
 void cirrus_linear_mem_writel(void *opaque, target_phys_addr_t addr,
@@ -3677,7 +3691,8 @@ void cirrus_linear_mem_writel(void *opaque, target_phys_addr_t addr,
     addr &= s->cirrus_addr_mask;
     cpu_to_le32w((uint32_t_ *)(s->vram_ptr + addr), val);
     cpu_physical_memory_set_dirty(s->vram_offset + addr);
-	cirrusvga_updated = 1;
+	CIRRUS_VRAM_DIRTY_AT(addr);
+	CIRRUS_VRAM_DIRTY_AT(addr + 3);
 }
 
 /***************************************
@@ -4749,7 +4764,7 @@ static void vga_ioport_write(void *opaque, uint32_t_ addr, uint32_t_ val)
     case 0x3d5:
 		if (cirrus_hook_write_cr(s, s->cr_index, val))
 		{
-			cirrusvga_updated = 1;
+			cirrusvga_updated |= 2;
 			break;
 		}
 #ifdef DEBUG_VGA_REG
@@ -4760,7 +4775,7 @@ static void vga_ioport_write(void *opaque, uint32_t_ addr, uint32_t_ val)
 			/* can always write bit 4 of CR7 */
 			if (s->cr_index == 7)
 			s->cr[7] = (s->cr[7] & ~0x10) | (val & 0x10);
-			cirrusvga_updated = 1;
+			cirrusvga_updated |= 2;
 			return;
 		}
 		switch (s->cr_index) {
@@ -4815,7 +4830,7 @@ static void vga_ioport_write(void *opaque, uint32_t_ addr, uint32_t_ val)
 		//		break;
 		//	}
 		//}
-		cirrusvga_updated = 1;
+		cirrusvga_updated |= 2;	/* ANDROID-ROWS: 大きさや表示の位置が変わったかは、描くときに比べる */
 		break;
     case 0x3ba:
     case 0x3da:
@@ -5670,6 +5685,23 @@ static HPALETTE cirrusvga_oldPalette = NULL;
 static UINT32 cirrusvga_android_pal[256];
 static int cirrusvga_android_lastbpp = 0;
 
+/* ANDROID-ROWS: 前に pBuffer に描いたときの様子。どれかが違えば全部の行を変換する */
+typedef struct {
+	const uint8_t *vram_ptr;
+	const UINT32 *buf;
+	int width, height, realHeight, bpp, scanW;
+} CIRRUSVGA_ANDROID_VIEW;
+/* ANDROID-ROWS: 重ねたカーソル。違えば、前のカーソルと今のカーソルの行を変換し直す */
+typedef struct {
+	int show, size, x, y;
+	UINT32 color0, color1;
+	uint8_t pattern[1024];
+} CIRRUSVGA_ANDROID_CURSOR;
+static CIRRUSVGA_ANDROID_VIEW cirrusvga_android_view;
+static CIRRUSVGA_ANDROID_CURSOR cirrusvga_android_cursor;
+static int cirrusvga_android_valid = 0;	/* pBuffer は上の 2 つのとおりに描けている */
+static uint8_t cirrusvga_android_rows[WAB_MAX_HEIGHT];	/* 今回変換する行 */
+
 static void cirrusvga_android_makepal(void)
 {
 	int i;
@@ -5680,7 +5712,74 @@ static void cirrusvga_android_makepal(void)
 	}
 }
 
-/* VRAM (1 ラインは scanW バイト) を pBuffer に変換する。srcbpp は 8/15/16/24/32 */
+/* ANDROID-ROWS: カーソルの今の様子を読む */
+static void cirrusvga_android_getcursor(CIRRUSVGA_ANDROID_CURSOR *c, int x, int y)
+{
+	const uint8_t *base, *palette;
+
+	memset(c, 0, sizeof(*c));
+	if (!(cirrusvga->sr[0x12] & CIRRUS_CURSOR_SHOW)) {
+		return;
+	}
+	c->show = 1;
+	c->size = (cirrusvga->sr[0x12] & CIRRUS_CURSOR_LARGE) ? 64 : 32;
+	c->x = x;
+	c->y = y;
+	if(np2clvga.gd54xxtype == CIRRUS_98ID_PCI){
+		base = cirrusvga->vram_ptr + cirrusvga->real_vram_size - 16 * 1024;
+	}else if(np2clvga.gd54xxtype <= 0xff){
+		base = cirrusvga->vram_ptr + 1024 * 1024 - 16 * 1024;
+	}else{
+		base = cirrusvga->vram_ptr + cirrusvga->real_vram_size - 16 * 1024;
+	}
+	if (c->size == 64) {
+		memcpy(c->pattern, base + (cirrusvga->sr[0x13] & 0x3c) * 256, 1024);
+	} else {
+		memcpy(c->pattern, base + (cirrusvga->sr[0x13] & 0x3f) * 256, 256);
+	}
+	palette = cirrusvga->cirrus_hidden_palette;
+	c->color0 = rgb_to_pixel32(c6_to_8(palette[0x0 * 3]), c6_to_8(palette[0x0 * 3 + 1]), c6_to_8(palette[0x0 * 3 + 2]));
+	c->color1 = rgb_to_pixel32(c6_to_8(palette[0xf * 3]), c6_to_8(palette[0xf * 3 + 1]), c6_to_8(palette[0xf * 3 + 2]));
+}
+
+static void cirrusvga_android_markcursor(const CIRRUSVGA_ANDROID_CURSOR *c, int height)
+{
+	int y;
+
+	if (c->show) {
+		for (y = MAX(c->y, 0); y < c->y + c->size && y < height; y++) {
+			cirrusvga_android_rows[y] = 1;
+		}
+	}
+}
+
+/* ANDROID-ROWS: 変換する行を cirrusvga_android_rows に入れ、印を消す。full が 0 でなければ全部の行 */
+static void cirrusvga_android_makerows(const CIRRUSVGA_ANDROID_VIEW *v, int full)
+{
+	size_t off, first, last;
+	int linebytes, y;
+
+	memset(cirrusvga_android_rows, full ? 1 : 0, sizeof(cirrusvga_android_rows));
+	if (!full) {
+		linebytes = v->width * ((v->bpp + 7) / 8);
+		off = v->vram_ptr - vramptr;
+		for (y = 0; y < v->height; y++) {
+			first = off >> CIRRUS_DIRTY_SHIFT;
+			last = (off + linebytes - 1) >> CIRRUS_DIRTY_SHIFT;
+			if (last >= CIRRUS_DIRTY_PAGES) {
+				break;
+			}
+			do {
+				cirrusvga_android_rows[y] |= cirrus_dirty[first];
+			} while (++first <= last);
+			off += MAX(v->scanW, linebytes);
+		}
+	}
+	memset(cirrus_dirty, 0, sizeof(cirrus_dirty));
+}
+
+/* VRAM (1 ラインは scanW バイト) を pBuffer に変換する。srcbpp は 8/15/16/24/32
+ * (ANDROID-ROWS: cirrusvga_android_rows の行だけ) */
 static int cirrusvga_android_draw(const uint8_t *vram_ptr, int width, int height, int srcbpp, int scanW)
 {
 	const uint8_t *vramend = vramptr + CIRRUS_VRAM_SIZE * 2;
@@ -5712,6 +5811,10 @@ static int cirrusvga_android_draw(const uint8_t *vram_ptr, int width, int height
 	}
 	dst = np2wabwnd.pBuffer;
 	for (y = 0; y < height; y++) {
+		if (!cirrusvga_android_rows[y]) {
+			dst += width;
+			continue;
+		}
 		src = vram_ptr + (size_t)scanW * y;
 		switch (srcbpp) {
 		case 8:
@@ -5751,48 +5854,43 @@ static int cirrusvga_android_draw(const uint8_t *vram_ptr, int width, int height
 		dst += width;
 	}
 	/* 読めなかった下の部分は黒 */
-	if (y < np2wab.realHeight) {
-		memset(dst, 0, (size_t)width * (np2wab.realHeight - y) * sizeof(UINT32));
+	for (; y < np2wab.realHeight; y++) {
+		if (cirrusvga_android_rows[y]) {
+			memset(dst, 0, (size_t)width * sizeof(UINT32));
+		}
+		dst += width;
 	}
 	return 1;
 }
 
-/* ハードウェアカーソル (32x32 / 64x64、2 プレーン) を pBuffer に重ねる */
-static void cirrusvga_android_drawcursor(int width, int height, int hwcur_x, int hwcur_y)
+/* ハードウェアカーソル (32x32 / 64x64、2 プレーン) を pBuffer に重ねる
+ * (ANDROID-ROWS: 反転の色があるので、今回変換し直した行だけに重ねる) */
+static void cirrusvga_android_drawcursor(const CIRRUSVGA_ANDROID_CURSOR *c, int width, int height)
 {
-	const uint8_t *base, *src, *palette;
-	UINT32 color0, color1;
+	const uint8_t *src;
 	UINT32 *dst;
-	int cursize, poffset;
+	int poffset;
 	int x, y, px, py;
 	int b0, b1;
 
-	cursize = (cirrusvga->sr[0x12] & CIRRUS_CURSOR_LARGE) ? 64 : 32;
-	if(np2clvga.gd54xxtype == CIRRUS_98ID_PCI){
-		base = cirrusvga->vram_ptr + cirrusvga->real_vram_size - 16 * 1024;
-	}else if(np2clvga.gd54xxtype <= 0xff){
-		base = cirrusvga->vram_ptr + 1024 * 1024 - 16 * 1024;
-	}else{
-		base = cirrusvga->vram_ptr + cirrusvga->real_vram_size - 16 * 1024;
+	if (!c->show) {
+		return;
 	}
-	palette = cirrusvga->cirrus_hidden_palette;
-	color0 = rgb_to_pixel32(c6_to_8(palette[0x0 * 3]), c6_to_8(palette[0x0 * 3 + 1]), c6_to_8(palette[0x0 * 3 + 2]));
-	color1 = rgb_to_pixel32(c6_to_8(palette[0xf * 3]), c6_to_8(palette[0xf * 3 + 1]), c6_to_8(palette[0xf * 3 + 2]));
-	for (y = 0; y < cursize; y++) {
-		py = hwcur_y + y;
-		if (py < 0 || py >= height) {
+	for (y = 0; y < c->size; y++) {
+		py = c->y + y;
+		if (py < 0 || py >= height || !cirrusvga_android_rows[py]) {
 			continue;
 		}
-		if (cursize == 64) {
-			src = base + (cirrusvga->sr[0x13] & 0x3c) * 256 + y * 16;
+		if (c->size == 64) {
+			src = c->pattern + y * 16;
 			poffset = 8;
 		} else {
-			src = base + (cirrusvga->sr[0x13] & 0x3f) * 256 + y * 4;
+			src = c->pattern + y * 4;
 			poffset = 128;
 		}
 		dst = np2wabwnd.pBuffer + (size_t)py * width;
-		for (x = 0; x < cursize; x++) {
-			px = hwcur_x + x;
+		for (x = 0; x < c->size; x++) {
+			px = c->x + x;
 			if (px < 0 || px >= width) {
 				continue;
 			}
@@ -5803,16 +5901,62 @@ static void cirrusvga_android_drawcursor(int width, int height, int hwcur_x, int
 				dst[px] ^= 0xffffff;
 				break;
 			case 2:
-				dst[px] = color0;
+				dst[px] = c->color0;
 				break;
 			case 3:
-				dst[px] = color1;
+				dst[px] = c->color1;
 				break;
 			default:
 				break;
 			}
 		}
 	}
+}
+
+/* ANDROID-ROWS: 変わった行だけを pBuffer に描き直し、np2wab_setrows で scrnmng_bltwab に知らせる。
+ * 画面に出すものが無ければ 0 を返す */
+static int cirrusvga_android_render(const uint8_t *vram_ptr, int width, int height, int srcbpp, int scanW, int curx, int cury, int full)
+{
+	static CIRRUSVGA_ANDROID_CURSOR cur;
+	CIRRUSVGA_ANDROID_VIEW v;
+
+	if (width <= 0 || height <= 0 || width > WAB_MAX_WIDTH || height > WAB_MAX_HEIGHT || np2wab.realHeight > WAB_MAX_HEIGHT) {
+		cirrusvga_android_valid = 0;
+		return 0;
+	}
+	memset(&v, 0, sizeof(v));
+	v.vram_ptr = vram_ptr;
+	v.buf = np2wabwnd.pBuffer;
+	v.width = width;
+	v.height = height;
+	v.realHeight = np2wab.realHeight;
+	v.bpp = srcbpp;
+	v.scanW = scanW;
+	if (!cirrusvga_android_valid || memcmp(&v, &cirrusvga_android_view, sizeof(v)) != 0) {
+		full = 1;
+	}
+	cirrusvga_android_valid = 0;
+	cirrusvga_android_makerows(&v, full);
+	cirrusvga_android_getcursor(&cur, curx, cury);
+	if (!full && memcmp(&cur, &cirrusvga_android_cursor, sizeof(cur)) != 0) {
+		cirrusvga_android_markcursor(&cirrusvga_android_cursor, height);
+		cirrusvga_android_markcursor(&cur, height);
+	}
+	if (!full && np2wabwnd.shown && memchr(cirrusvga_android_rows, 1, height) == NULL) {
+		cirrusvga_android_cursor = cur;
+		cirrusvga_android_valid = 1;
+		return 0;
+	}
+	if (!cirrusvga_android_draw(vram_ptr, width, height, srcbpp, scanW)) {
+		return 0;
+	}
+	cirrusvga_android_drawcursor(&cur, width, height);
+	v.buf = np2wabwnd.pBuffer;	/* 大きさが変わると取り直される */
+	cirrusvga_android_view = v;
+	cirrusvga_android_cursor = cur;
+	cirrusvga_android_valid = 1;
+	np2wab_setrows(full ? NULL : cirrusvga_android_rows);
+	return 1;
 }
 #endif	/* __ANDROID__ */
 
@@ -5853,6 +5997,7 @@ int cirrusvga_drawGraphic(){
 	int realHeight = 0;
 #if defined(__ANDROID__)
 	int srcbpp;	/* ANDROID-WAB */
+	int full;	/* ANDROID-ROWS: 全部の行を変換し直す */
 #endif
 
 	static int lastvramoffs = -1;
@@ -5875,6 +6020,10 @@ int cirrusvga_drawGraphic(){
 #endif
 
 	if (!cirrusvga_updated && !np2wab.paletteChanged && lastvramoffs == np2wab.vramoffs) return 0;
+#if defined(__ANDROID__)
+	full = (cirrusvga_updated & 1) || np2wab.paletteChanged;
+	if (full) cirrusvga_android_valid = 0;	/* 途中で戻ったら、次に全部の行を描く */
+#endif
 	cirrusvga_updated = 0;
 #if defined(IA32_TLB_HOSTPTR)
 	tlb_protect_vram();	/* ANDROID-VRAM: 次に書いたとき、また印が立つようにする */
@@ -6067,13 +6216,8 @@ int cirrusvga_drawGraphic(){
 		cirrusvga_android_lastbpp = srcbpp;
 		np2wab.paletteChanged = 0;
 	}
-	if (!cirrusvga_android_draw(vram_ptr, width, height, srcbpp, scanW)) {
-		return 0;
-	}
-	if ((cirrusvga->sr[0x12] & CIRRUS_CURSOR_SHOW)) {
-		cirrusvga_android_drawcursor(width, height, cirrusvga->hw_cursor_x + cursot_ofs_x, cirrusvga->hw_cursor_y + cursot_ofs_y);
-	}
-	return 1;
+	return cirrusvga_android_render(vram_ptr, width, height, srcbpp, scanW,
+			cirrusvga->hw_cursor_x + cursot_ofs_x, cirrusvga->hw_cursor_y + cursot_ofs_y, full);
 #endif
     
 #if defined(_WIN32)

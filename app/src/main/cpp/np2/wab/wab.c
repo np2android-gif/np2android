@@ -122,6 +122,14 @@ void np2wab_setScreenSizeMT(int width, int height)
 }
 
 /**
+ * ANDROID-ROWS: 描画関数が、pBuffer の変わった行を知らせる (NULL なら全部)
+ */
+void np2wab_setrows(const UINT8 *rows)
+{
+	np2wabwnd.rows = rows;
+}
+
+/**
  * 同期描画
  */
 void np2wab_drawframe(void)

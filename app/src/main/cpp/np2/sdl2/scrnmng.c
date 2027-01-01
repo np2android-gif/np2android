@@ -517,10 +517,55 @@ void scrnmng_leavemenu(void) {
 }
 
 #if defined(SUPPORT_WAB)
+/* ANDROID-ROWS: np2wabwnd.pBuffer の変わった行 (rows が NULL なら全部) をテクスチャに送る。
+   近いかたまりはまとめ、SDL_UpdateTexture は 1 画面で WAB_MAXBANDS 回まで */
+#define	WAB_BANDGAP		32
+#define	WAB_MAXBANDS	4
+
+static BOOL	s_wabstale;			/* 送れなかった行がある。次は全部送る */
+
+static void wab_upload(int w, int h, const UINT8 *rows) {
+
+	SDL_Rect	r;
+	int			n;
+	int			y;
+	int			top;
+	int			end;
+
+	if (rows == NULL) {
+		SDL_UpdateTexture(s_wabtex, NULL, np2wabwnd.pBuffer, w * 4);
+		return;
+	}
+	n = 0;
+	y = 0;
+	while ((y < h) && (!rows[y])) {
+		y++;
+	}
+	while (y < h) {
+		top = y;
+		end = y + 1;
+		for (y++; (y < h) && ((n == WAB_MAXBANDS - 1) || (y - end < WAB_BANDGAP)); y++) {
+			if (rows[y]) {
+				end = y + 1;
+			}
+		}
+		r.x = 0;
+		r.y = top;
+		r.w = w;
+		r.h = end - top;
+		SDL_UpdateTexture(s_wabtex, &r, np2wabwnd.pBuffer + ((size_t)top * w), w * 4);
+		n++;
+		while ((y < h) && (!rows[y])) {
+			y++;
+		}
+	}
+}
+
 /* ANDROID-WAB: アクセラレータの画面が変わったとき (wab/wab.c の np2wab_drawframe から) に、
    np2wabwnd.pBuffer をテクスチャに送って出す。メニューを開いている間は送るだけにする */
 void scrnmng_bltwab(void) {
 
+const UINT8	*rows;
 	int		w;
 	int		h;
 
@@ -528,7 +573,13 @@ void scrnmng_bltwab(void) {
 	h = np2wab.realHeight;
 	if ((!scrnmng.enable) || (s_renderer == NULL) || (np2wabwnd.pBuffer == NULL) ||
 		(w <= 0) || (h <= 0) || (w > np2wabwnd.curWidth) || (h > np2wabwnd.curHeight)) {
+		s_wabstale = 1;
 		return;
+	}
+	rows = np2wabwnd.rows;
+	if (s_wabstale) {
+		s_wabstale = 0;
+		rows = NULL;
 	}
 	if ((s_wabtex == NULL) || (w != s_wabtexw) || (h != s_wabtexh)) {
 		if (s_wabtex != NULL) {
@@ -542,13 +593,14 @@ void scrnmng_bltwab(void) {
 			s_wabtexh = 0;
 			return;
 		}
+		rows = NULL;
 		/* ANDROID-WAB: 800x600 や 1024x768 を画面の枠に合わせると倍率が整数にならず、最近傍では
 		   線の太さがそろわない。アクセラレータの画面だけ線形で拡大縮小する */
 		SDL_SetTextureScaleMode(s_wabtex, SDL_ScaleModeLinear);
 		s_wabtexw = w;
 		s_wabtexh = h;
 	}
-	SDL_UpdateTexture(s_wabtex, NULL, np2wabwnd.pBuffer, w * 4);
+	wab_upload(w, h, rows);
 	s_wabw = w;
 	s_wabh = h;
 	np2wabwnd.shown = 1;

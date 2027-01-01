@@ -51,12 +51,14 @@ typedef struct {
 	int curWidth; // 実際に確保済み領域サイズ(幅)
 	int curHeight; // 実際に確保済み領域サイズ(高さ)
 	int shown; // ANDROID-WAB: 画面にアクセラレータの画面を出しているか (scrnmng が書く)
+	const UINT8 *rows; // ANDROID-ROWS: 変わった行 (1 行 1 バイト)。NULL なら全部
 } NP2WABWND;
 
 void np2wab_init(void);
 void np2wab_reset(const NP2CFG *pConfig);
 void np2wab_bind(void);
 void np2wab_drawframe(void);
+void np2wab_setrows(const UINT8 *rows);	/* ANDROID-ROWS */
 void np2wab_shutdown(void);
 
 void np2wab_setRelayState(REG8 state);
