@@ -376,7 +376,7 @@ MOV_CdRd(void)
 			break;
 
 		default:
-			ia32_panic("MOV_CdRd: CR reg index (%d)", idx);
+			EXCEPTION(UD_EXCEPTION, 0);	/* ANDROID-CPU: 元は ia32_panic (リセット) */
 			/*NOTREACHED*/
 			break;
 		}
@@ -421,7 +421,7 @@ MOV_RdCd(void)
 			break;
 
 		default:
-			ia32_panic("MOV_RdCd: CR reg index (%d)", idx);
+			EXCEPTION(UD_EXCEPTION, 0);
 			/*NOTREACHED*/
 			break;
 		}
@@ -868,6 +868,15 @@ MOV_DdRd(void)
 			EXCEPTION(GP_EXCEPTION, 0);
 		}
 
+		idx = (op >> 3) & 7;
+		if ((idx & ~1) == 4) {
+			/* ANDROID-CPU: DR4・DR5 は DR6・DR7 と同じ。CR4.DE が 1 なら #UD */
+			if (CPU_CR4 & CPU_CR4_DE) {
+				EXCEPTION(UD_EXCEPTION, 0);
+			}
+			idx += 2;
+		}
+
 		if (CPU_DR7 & CPU_DR7_GD) {
 			CPU_DR6 |= CPU_DR6_BD;
 			CPU_DR7 &= ~CPU_DR7_GD;
@@ -875,7 +884,6 @@ MOV_DdRd(void)
 		}
 
 		src = *(reg32_b20[op]);
-		idx = (op >> 3) & 7;
 
 		CPU_DR(idx) = src;
 		switch (idx) {
@@ -896,7 +904,7 @@ MOV_DdRd(void)
 			break;
 
 		default:
-			ia32_panic("MOV_DdRd: DR reg index (%d)", idx);
+			EXCEPTION(UD_EXCEPTION, 0);
 			/*NOTREACHED*/
 			break;
 		}
@@ -921,6 +929,15 @@ MOV_RdDd(void)
 			EXCEPTION(GP_EXCEPTION, 0);
 		}
 
+		idx = (op >> 3) & 7;
+		if ((idx & ~1) == 4) {
+			/* ANDROID-CPU: DR4・DR5 は DR6・DR7 と同じ。CR4.DE が 1 なら #UD */
+			if (CPU_CR4 & CPU_CR4_DE) {
+				EXCEPTION(UD_EXCEPTION, 0);
+			}
+			idx += 2;
+		}
+
 		if (CPU_DR7 & CPU_DR7_GD) {
 			CPU_DR6 |= CPU_DR6_BD;
 			CPU_DR7 &= ~CPU_DR7_GD;
@@ -928,7 +945,6 @@ MOV_RdDd(void)
 		}
 
 		out = reg32_b20[op];
-		idx = (op >> 3) & 7;
 
 		switch (idx) {
 		case 0:
@@ -938,7 +954,6 @@ MOV_RdDd(void)
 			*out = CPU_DR(idx);
 			break;
 
-		case 4:
 		case 6:
 			*out = (CPU_DR6 & 0x0000f00f) | 0xffff0ff0;
 			break;
@@ -948,7 +963,7 @@ MOV_RdDd(void)
 			break;
 
 		default:
-			ia32_panic("MOV_RdDd: DR reg index (%d)", idx);
+			EXCEPTION(UD_EXCEPTION, 0);
 			/*NOTREACHED*/
 			break;
 		}
@@ -1047,7 +1062,8 @@ void
 RSM(void)
 {
 
-	ia32_panic("RSM: not implemented yet!");
+	/* ANDROID-CPU: SMM の外では #UD */
+	EXCEPTION(UD_EXCEPTION, 0);
 }
 
 void
@@ -1124,12 +1140,13 @@ void
 MOV_TdRd(void)
 {
 
-	ia32_panic("MOV_TdRd: not implemented yet!");
+	/* ANDROID-CPU: テストレジスタは 586 に無い。486 の TR3-TR7 も作っていないので #UD */
+	EXCEPTION(UD_EXCEPTION, 0);
 }
 
 void
 MOV_RdTd(void)
 {
 
-	ia32_panic("MOV_RdTd: not implemented yet!");
+	EXCEPTION(UD_EXCEPTION, 0);
 }

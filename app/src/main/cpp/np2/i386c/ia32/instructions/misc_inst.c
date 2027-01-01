@@ -134,7 +134,8 @@ void
 LOADALL286(void)
 {
 
-	ia32_panic("LOADALL286: not implemented yet.");
+	/* ANDROID-CPU: 486・586 には無い命令 */
+	EXCEPTION(UD_EXCEPTION, 0);
 }
 
 /* undoc 386 */
@@ -142,7 +143,7 @@ void
 LOADALL(void)
 {
 
-	ia32_panic("LOADALL: not implemented yet.");
+	EXCEPTION(UD_EXCEPTION, 0);
 }
 
 void
