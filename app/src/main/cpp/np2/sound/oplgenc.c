@@ -28,6 +28,8 @@ static const SINT32 nulltable[] = {
 					0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 					0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
 
+static const UINT8 ksltable[4] = {31, 1, 2, 0};
+
 #define DV(db) (UINT32)((db) / (0.1875 / 2.0))
 static const UINT32 ksl_tab[8 * 16]=
 {
@@ -195,7 +197,8 @@ static void set_ksl_tl(OPLSLOT *slot, REG8 value)
 	REG8 ksl;
 
 	ksl = value >> 6;
-	slot->keyscalelevel = (ksl) ? (3 - ksl) : 31;
+	/* ANDROID-OPL: 0 = なし, 1 = 3dB, 2 = 1.5dB, 3 = 6dB/oct (1 と 2 が逆だった) */
+	slot->keyscalelevel = ksltable[ksl];
 
 #if (EVC_BITS >= 7)
 	slot->totallevel = (0x7f - (value & 0x3f)) << (EVC_BITS - 7);
@@ -210,7 +213,7 @@ static void set_ar_dr(OPLSLOT *slot, REG8 value)
 	UINT decay1;
 
 	attack = value >> 4;
-	slot->attack = (value) ? (attacktable + (attack << 2)) : nulltable;
+	slot->attack = (attack) ? (attacktable + (attack << 2)) : nulltable;
 	slot->env_inc_attack = slot->attack[slot->envratio];
 	if (slot->env_mode == EM_ATTACK)
 	{
@@ -261,7 +264,7 @@ static void set_fnumberl(OPLCH *ch, REG8 value)
 	blk = ch->blkfnum >> 10;
 	fn = ch->blkfnum & 0x3ff;
 	ch->kcode = ch->blkfnum >> 9;
-	ch->keynote = (fn << blk) << (FREQ_BITS - 20);
+	ch->keynote = (fn << blk) << (FREQ_BITS - 20 + oplcfg.ratebit);	/* ANDROID-OPL: 22050Hz 以下 */
 	ch->kslbase = ksl_tab[ch->blkfnum >> 6] << 1;
 }
 
@@ -275,7 +278,7 @@ static void set_kon_block_fnumh(OPLCH *ch, REG8 value)
 	blk = ch->blkfnum >> 10;
 	fn = ch->blkfnum & 0x3ff;
 	ch->kcode = ch->blkfnum >> 9;
-	ch->keynote = (fn << blk) << (FREQ_BITS - 20);
+	ch->keynote = (fn << blk) << (FREQ_BITS - 20 + oplcfg.ratebit);	/* ANDROID-OPL: 22050Hz 以下 */
 	ch->kslbase = ksl_tab[ch->blkfnum >> 6] << 1;
 }
 
