@@ -14,7 +14,7 @@ It is signed with a different key, so if you have the old version installed, uni
 - Requirements: Android 7.0 or later (arm64-v8a, x86_64)
 - Emulated CPU: equivalent to a 486DX (with FPU). A setting can make it identify itself as a 586 (Pentium) (since v0.86-a59). v0.86-a87 brings the results of FPU calculations (precision control, NaN comparisons, remainders, and conversion to BCD and 16-bit integers) and of the BOUND instruction in line with real Intel CPUs
 - Tested on: Xperia XZ3 (Android 10), Pixel 9a (Android 17)
-- Latest version: v0.86-a89
+- Latest version: v0.86-a90
 - Display language: Japanese when the device language is Japanese, English otherwise (since v0.86-a86; Japanese only up to v0.86-a85). On Android 13 or later, you can also choose it under the app language in the device settings
 
 This document is a translation of the [Japanese README](README.md). PC-98 operating systems are mostly Japanese, so labels that appear on their screens are given in Japanese with an English gloss.
@@ -364,6 +364,7 @@ You can use the window accelerator (Cirrus Logic CL-GD5430) that was built into 
 - Available modes are 640×480 (256 colors, High Color (16-bit), True Color (24-bit)), 800×600 (256 colors, High Color (16-bit)) and 1024×768 (256 colors). All were confirmed on the XZ3. As on a real PC-9821Xe10 (1 MB of VRAM), 1024×768 offers no more than 256 colors.
 - At 800×600 with 16-bit color, the driver fills areas with the CPU because there is only 1 MB of VRAM, as on the real machine. Dragging windows was slow in v0.86-a34, but in the current version it is about as fast as in the other modes (confirmed with Windows 2000 on the XZ3).
 - v0.86-a88 speeds up software that draws directly to VRAM. In a test program on the XZ3, fills and copies ran about 80 times as fast as in v0.86-a87, and pixel-by-pixel drawing about 13 times as fast. The speed of dragging windows in Windows 2000 is almost unchanged.
+- Since v0.86-a90, only the screen rows that changed are converted and sent to the display. With Windows 2000 on the XZ3, the time spent on showing the screen is 6–23% shorter than in v0.86-a89 (16–23% while dragging windows). This is expected mainly to reduce battery use and heat; everyday speed stays about the same.
 - While the menu is open, the window accelerator screen is reduced to 640×480 and shown below the menu.
 - The window accelerator screen is scaled smoothly so that the strokes of characters have an even width (the PC-98 screen is shown as before).
 - At power-on, the PC starts with the PC-98 screen, and switches to the window accelerator screen when the Windows 2000 driver starts. When you exit Windows, it returns to the PC-98 screen.
@@ -406,6 +407,7 @@ If you choose "CL-GD5446 (PCI)" for "Window accelerator" under "Screen" in "Sett
 
 - It offers larger screens and more colors than the CL-GD5430. With Windows 2000, High Color (16-bit) at 800×600 and 1024×768 and 256 colors at 1280×1024 were confirmed on the XZ3.
 - Dragging windows is about as fast as with the CL-GD5430 (with Windows 2000 on the XZ3, the number of screen updates was the same or slightly higher, and CPU time was 3–4% longer).
+- At 800×600 in True Color (24-bit), small color glitches appear on scroll bars and similar parts (the same as in v0.86-a89). Choose another color depth.
 - Make a backup first if you want to try it with a Windows image you already use.
 
 For each OS:
