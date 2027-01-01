@@ -1,5 +1,5 @@
 /*
- * ANDROID-PCI: PC-9821 の PCI - C バスブリッジ (NP2kai の io/pci/cbusbridge.c から。値は同じ)。
+ * ANDROID-PCI: PC-9821 の PCI - C バスブリッジ (NP2kai の io/pci/cbusbridge.c から。60h〜63h のほかは値も同じ)。
  * コンフィギュレーションレジスタが見えるだけで、書いても動きは変わらない
  */
 
@@ -23,7 +23,7 @@ void pcidev_cbusbridge_bind(void) {
 				0xfe, 0xff, 0xfe, 0xff, 0xff, 0xff, 0x00, 0x00,
 				0x00, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00,		/* 50h */
 				0x00, 0x09, 0x0a, 0x0b, 0x00, 0x0d, 0x00, 0x00,
-				0x03, 0x05, 0x06, 0x0c};							/* 60h: INT#A〜D の IRQ */
+				0x80, 0x80, 0x80, 0x80};							/* 60h: INT#A〜D の IRQ (80h = 使わない) */
 
 	dev = pcidev.devices + PCIDEV_CBUSBRIDGE;
 	ZeroMemory(dev, sizeof(*dev));

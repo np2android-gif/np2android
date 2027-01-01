@@ -24,6 +24,9 @@ PCI バスと PCI の CL-GD5446 (印は ANDROID-PCI)
   - VRAM の近道 (i386c/README-ANDROID.txt の ANDROID-VRAM) は、CL-GD5446 の窓の初めの 16MB でも使う。
 
 NP2kai と違うところ
+  - PCI - C バスブリッジの 60h〜63h (INT#A〜D の IRQ) の初めの値を 80h (使わない) にした。NP2kai は 3・5・6・12 で、
+    Windows 98 の「PCI ステアリング用 IRQ ホルダ」が空いている番号を押さえ、Mate-X PCM と競合した。割り込みを使う PCI の
+    デバイスは無い。Windows 2000 は、起動のときに自分で 80h を書く。
   - BIOS32 と、実機の PCI BIOS のファイル (pci.rom など) を読む部分は入れていない。ホストブリッジは 82434LX だけ。
   - NP2kai は構造体のずれで、割り込みの線・ピンが 3Ch・3Dh でなく 40h・41h にあり、ゲストには 3Ch・3Dh がいつも 0 に
     見えていた。ここでは構造体を規格どおりにして、中の値を 0 にした (ゲストから見える値は NP2kai と同じ)。
