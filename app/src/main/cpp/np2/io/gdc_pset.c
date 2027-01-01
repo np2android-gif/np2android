@@ -48,6 +48,12 @@ static void MEMCALL _set(GDCPSET pset, UINT addr, UINT bit) {
 
 // ---- grcg
 
+/*
+ * ANDROID-GDC: GRCG を通した GDC の描画 (PC-9821Xe10 の実機の記録と同じ動き)
+ *   モードレジスタの bit0-3 が 1 のプレーンには書かない
+ *   RMW のときの消去 (CLEAR) は何も書かない。TDW のときは、どの描き方でもタイルを書く
+ */
+
 static void MEMCALL withtdw(GDCPSET pset, UINT addr, UINT bit) {
 
 	UINT8	*ptr;
@@ -55,10 +61,18 @@ static void MEMCALL withtdw(GDCPSET pset, UINT addr, UINT bit) {
 	addr &= ~1;
 	*(UINT16 *)(vramupdate + addr) |= pset->update.w;
 	ptr = pset->base.ptr + addr;
-	*(UINT16 *)(ptr + VRAM_B) = grcg.tile[0].w;
-	*(UINT16 *)(ptr + VRAM_R) = grcg.tile[1].w;
-	*(UINT16 *)(ptr + VRAM_G) = grcg.tile[2].w;
-	*(UINT16 *)(ptr + VRAM_E) = grcg.tile[3].w;
+	if (!(grcg.modereg & 1)) {
+		*(UINT16 *)(ptr + VRAM_B) = grcg.tile[0].w;
+	}
+	if (!(grcg.modereg & 2)) {
+		*(UINT16 *)(ptr + VRAM_R) = grcg.tile[1].w;
+	}
+	if (!(grcg.modereg & 4)) {
+		*(UINT16 *)(ptr + VRAM_G) = grcg.tile[2].w;
+	}
+	if (!(grcg.modereg & 8)) {
+		*(UINT16 *)(ptr + VRAM_E) = grcg.tile[3].w;
+	}
 	(void)bit;
 }
 
@@ -72,14 +86,22 @@ static void MEMCALL withrmw(GDCPSET pset, UINT addr, UINT bit) {
 	ptr = pset->base.ptr + addr;
 	data = (0x80 >> bit);
 	mask = ~data;
-	ptr[VRAM_B] &= mask;
-	ptr[VRAM_B] |= data & grcg.tile[0].b[0];
-	ptr[VRAM_R] &= mask;
-	ptr[VRAM_R] |= data & grcg.tile[1].b[0];
-	ptr[VRAM_G] &= mask;
-	ptr[VRAM_G] |= data & grcg.tile[2].b[0];
-	ptr[VRAM_E] &= mask;
-	ptr[VRAM_E] |= data & grcg.tile[3].b[0];
+	if (!(grcg.modereg & 1)) {
+		ptr[VRAM_B] &= mask;
+		ptr[VRAM_B] |= data & grcg.tile[0].b[0];
+	}
+	if (!(grcg.modereg & 2)) {
+		ptr[VRAM_R] &= mask;
+		ptr[VRAM_R] |= data & grcg.tile[1].b[0];
+	}
+	if (!(grcg.modereg & 4)) {
+		ptr[VRAM_G] &= mask;
+		ptr[VRAM_G] |= data & grcg.tile[2].b[0];
+	}
+	if (!(grcg.modereg & 8)) {
+		ptr[VRAM_E] &= mask;
+		ptr[VRAM_E] |= data & grcg.tile[3].b[0];
+	}
 }
 
 
@@ -134,7 +156,12 @@ void MEMCALL gdcpset_prepare(GDCPSET pset, UINT32 csrw, REG16 pat, REG8 op) {
 		}
 		else {
 			pset->func[0] = _nop;
-			pset->func[1] = (grcg.gdcwithgrcg & 0x4)?withrmw:withtdw;
+			if (!(grcg.gdcwithgrcg & 0x4)) {
+				pset->func[1] = withtdw;
+			}
+			else {
+				pset->func[1] = (op == 2)?_nop:withrmw;
+			}
 			pset->base.ptr = base;
 		}
 		gdcs.grphdisp |= update;

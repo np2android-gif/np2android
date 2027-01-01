@@ -552,6 +552,40 @@ const VECTDIR	*dir;
 
 // ----
 
+/*
+ * ANDROID-GDC: GRCG を通した WRITE。プレーンの指定によらず、GRCG で止めていない全部のプレーンに書く。
+ * TDW はワードの全部にタイルを書き、RMW は data が 1 の点だけにタイルを書く
+ */
+static void gdcsub_writegrcg(UINT32 adrs, UINT leng, UINT16 data, UINT16 updatebit) {
+
+static const UINT32 plane[4] = {VRAM_B, VRAM_R, VRAM_G, VRAM_E};
+	UINT8	*base;
+	UINT8	*ptr;
+	UINT	i;
+
+	if (!(grcg.gdcwithgrcg & 0x4)) {
+		data = 0xffff;
+	}
+	else if (!data) {
+		return;
+	}
+	base = mem;
+	if (gdcs.access) {
+		base += VRAM_STEP;
+	}
+	do {
+		for (i=0; i<4; i++) {
+			if (!(grcg.modereg & (1 << i))) {
+				ptr = base + plane[i] + adrs;
+				*(UINT16 *)ptr &= ~data;
+				*(UINT16 *)ptr |= data & grcg.tile[i].w;
+			}
+		}
+		*(UINT16 *)(vramupdate + adrs) |= updatebit;
+		adrs = (adrs + 2) & 0x7ffe;
+	} while(--leng);
+}
+
 void gdcsub_write(void) {
 
 	UINT16	mask;
@@ -630,6 +664,15 @@ void gdcsub_write(void) {
 	ptr += gdcplaneseg[(adrs >> 14) & 3];
 	adrs = (adrs & 0x3fff) << 1;
 	calc_gdcslavewait(leng);
+
+	if ((grcg.gdcwithgrcg & 0x8) && !(vramop.operate & (1 << VOPBIT_EGC))) {
+		data &= mask;
+		if ((gdc.s.cmd & 0x03) == 0x02) {
+			data = 0;				/* 消去は、RMW なら何も書かない */
+		}
+		gdcsub_writegrcg(adrs, leng, data, updatebit);
+		return;
+	}
 
 	switch(gdc.s.cmd & 0x03) {
 		case 0x00:					// replace
