@@ -6,6 +6,8 @@
 #include	"ini.h"
 #include	"pccore.h"
 #include	"safesave.h"
+#include	"cpucore.h"
+#include	"iocore.h"
 #if defined(SUPPORT_CL_GD5430)
 #include	"wab/cirrus_vga_extern.h"
 #endif
@@ -403,6 +405,7 @@ static const INITBL iniitem[] = {
 #endif
 	{"USE_I586", INITYPE_BOOL,		&np2cfg.cpu586,			0},		/* ANDROID-CPU586 */
 	{"CD_PSLAVE", INITYPE_BOOL,		&np2cfg.cdpslave,		0},		/* ANDROID-CDPOS */
+	{"USE98PCI", INITYPE_BOOL,		&np2cfg.usepci,			0},		/* ANDROID-PCI: NP2kai と同じ名前 */
 
 	{"volume_F", INITYPE_UINT8,		&np2cfg.vol_fm,			0},
 	{"volume_S", INITYPE_UINT8,		&np2cfg.vol_ssg,		0},
@@ -459,6 +462,14 @@ void initload(void) {
 		np2cfg.gd5430type = CIRRUS_98ID_Xe10;
 	}
 #endif
+	/* ANDROID-PCI: USE98PCI の無い np2.cfg (0.86-a90 まで) は、CL-GD5446 を選んでいたときだけオンから始める */
+	if (np2cfg.usepci == 0xff) {
+#if defined(SUPPORT_PCI)
+		np2cfg.usepci = (UINT8)pcidev_cfgenable(&np2cfg);
+#else
+		np2cfg.usepci = 0;
+#endif
+	}
 }
 
 void initsave(void) {

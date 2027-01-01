@@ -174,7 +174,7 @@ struct tagNP2Config
 #if defined(SUPPORT_CL_GD5430)
 	/* ANDROID-WAB: ウィンドウアクセラレータ。NP21/W と同じ名前 (USEGD5430・GD5430TYPE ほか)。
 	 * usegd5430 は使うか (リセットで反映される、既定は 0)、gd5430type は機種 (0x5B = PC-9821Xe10 内蔵、
-	 * ANDROID-PCI: 0xA0 = PCI の CL-GD5446。このときだけ PCI バスもオンになる) */
+	 * ANDROID-PCI: 0xA0 = PCI の CL-GD5446。このときは usepci に関係なく PCI バスもオンになる) */
 	UINT8	usegd5430;
 	UINT16	gd5430type;
 	UINT8	gd5430fakecur;
@@ -194,6 +194,7 @@ struct tagNP2Config
 
 	UINT8	cpu586;			/* ANDROID-CPU586: 586 (Pentium) と名乗る (np2.cfg の USE_I586。リセットで反映される、既定は 0) */
 	UINT8	cdpslave;		/* ANDROID-CDPOS: CD-ROM を IDE のプライマリ・スレーブに置く (np2.cfg の CD_PSLAVE。HDD2 が空のときだけ。リセットで反映される、既定は 0) */
+	UINT8	usepci;			/* ANDROID-PCI: PCI バスを使う (np2.cfg の USE98PCI。リセットで反映される、既定は 0)。0xff は項目がまだ無い (initload) */
 };
 typedef struct tagNP2Config  NP2CFG;		/*!< The define of config */
 

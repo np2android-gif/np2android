@@ -7341,7 +7341,7 @@ void pc98_cirrus_vga_updatePCIaddr(){
 		return;
 	}
 #if defined(SUPPORT_PCI)
-	if(!pcidev.enable) return;	/* ANDROID-PCI: 内蔵の CL-GD5430 では何もしない (SUPPORT_PCI が無いときと同じ) */
+	if(!pcidev.devices[pcidev_cirrus_deviceid].enable) return;	/* ANDROID-PCI: 内蔵の CL-GD5430 では、PCI バスがオンでも何もしない */
 	if((pcidev.devices[pcidev_cirrus_deviceid].header.baseaddrregs[0] & 0xfffffff0) != ~pcidev.devices[pcidev_cirrus_deviceid].headerrom.baseaddrregs[0]){
 		np2clvga.pciLFB_Addr = pcidev.devices[pcidev_cirrus_deviceid].header.baseaddrregs[0] & 0xfffffff0;
 		np2clvga.pciLFB_Mask = ~pcidev.devices[pcidev_cirrus_deviceid].headerrom.baseaddrregs[0];

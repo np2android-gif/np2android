@@ -21,6 +21,7 @@
 #include "android_safio.h"
 #include "sysmng.h"
 #include "cpucore.h"
+#include "iocore.h"					/* ANDROID-PCI */
 #include "np2.h"
 
 #include "fdd/fddfile.h"
@@ -568,8 +569,10 @@ static void setcdpos(int pslave)
 /*
  * ANDROID-WAB: アプリの「設定」の「画面」。machine と同じく、設定の正は np2.cfg (np2cfg.usegd5430) で、
  * NP21/W と同じ USEGD5430 の名前で保存する。
- * ANDROID-PCI: 機種は GD5430TYPE。CL-GD5446 を選ぶと PCI バスもオンになる (io/pcidev.c の pcidev_reset)。
- * 戻り値は {設定のウィンドウアクセラレータ, 今動いているもの, このビルドで使えるか (0/1)}。
+ * ANDROID-PCI: 機種は GD5430TYPE、PCI バスは USE98PCI (NP2kai と同じ名前)。CL-GD5446 を選んでいる間は、USE98PCI に
+ * 関係なく PCI バスもオンになる (io/pcidev.c の pcidev_cfgenable)。USE98PCI の値は変えないので、選び直すと元に戻る。
+ * 戻り値は {設定のウィンドウアクセラレータ, 今動いているもの, このビルドで使えるか (0/1), 設定の USE98PCI (0/1),
+ * 今 PCI バスがオンか (0/1)}。
  * ウィンドウアクセラレータは 0: なし、1: PC-9821Xe10 内蔵 CL-GD5430、2: PCI の CL-GD5446
  */
 #if defined(SUPPORT_CL_GD5430)
@@ -584,7 +587,7 @@ static int screenmode(BOOL enabled, UINT type)
 
 JNIEXPORT jintArray JNICALL Java_jp_sawada_np2android_Np2Native_getScreenCfg(JNIEnv *env, jclass cls)
 {
-	jint v[3];
+	jint v[5];
 	jintArray ret;
 
 #if defined(SUPPORT_CL_GD5430)
@@ -596,17 +599,24 @@ JNIEXPORT jintArray JNICALL Java_jp_sawada_np2android_Np2Native_getScreenCfg(JNI
 	v[1] = 0;
 	v[2] = 0;
 #endif
-	ret = (*env)->NewIntArray(env, 3);
+#if defined(SUPPORT_PCI)
+	v[3] = (np2cfg.usepci == 1) ? 1 : 0;
+	v[4] = (pcidev.enable) ? 1 : 0;
+#else
+	v[3] = 0;
+	v[4] = 0;
+#endif
+	ret = (*env)->NewIntArray(env, 5);
 	if (ret != NULL) {
-		(*env)->SetIntArrayRegion(env, ret, 0, 3, v);
+		(*env)->SetIntArrayRegion(env, ret, 0, 5, v);
 	}
 	return ret;
 }
 
 /* 値を np2cfg に入れるのはエミュレータのスレッドで行う。次のリセットで反映される */
-NP2JNI(setScreenCfg)(JNIEnv *env, jclass cls, jint wab)
+NP2JNI(setScreenCfg)(JNIEnv *env, jclass cls, jint wab, jboolean pci)
 {
-	push(NP2CMD_SETSCREEN, wab, 0);
+	push(NP2CMD_SETSCREEN, wab, (pci) ? 1 : 0);
 }
 
 /*
@@ -697,21 +707,24 @@ NP2JNI(setDnsServers)(JNIEnv *env, jclass cls, jbyteArray addrs)
 #endif
 }
 
-static void setscreen(int wab)
+static void setscreen(int wab, int pci)
 {
 #if defined(SUPPORT_CL_GD5430)
 	UINT8 v = (wab) ? 1 : 0;
+	UINT8 usepci = (pci) ? 1 : 0;
 	UINT16 type = (wab == 2) ? CIRRUS_98ID_PCI : CIRRUS_98ID_Xe10;
 
-	if ((np2cfg.usegd5430 != v) || (np2cfg.gd5430type != type)) {
+	if ((np2cfg.usegd5430 != v) || (np2cfg.gd5430type != type) || (np2cfg.usepci != usepci)) {
 		np2cfg.usegd5430 = v;
 		np2cfg.gd5430type = type;
+		np2cfg.usepci = usepci;
 		sysmng_update(SYS_UPDATECFG);		/* np2.cfg を書く */
 	}
-	__android_log_print(ANDROID_LOG_INFO, LOG_TAG, "screen cfg: usegd5430=%u type=%02x (running %u, %02x)",
-						(UINT)np2cfg.usegd5430, (UINT)np2cfg.gd5430type, (UINT)np2clvga.enabled, (UINT)np2clvga.defgd54xxtype);
+	__android_log_print(ANDROID_LOG_INFO, LOG_TAG, "screen cfg: usegd5430=%u type=%02x pci=%u (running %u, %02x)",
+						(UINT)np2cfg.usegd5430, (UINT)np2cfg.gd5430type, (UINT)np2cfg.usepci, (UINT)np2clvga.enabled, (UINT)np2clvga.defgd54xxtype);
 #else
 	(void)wab;
+	(void)pci;
 #endif
 }
 
@@ -1780,7 +1793,7 @@ BOOL np2bridge_handle(const SDL_Event *e)
 			break;
 
 		case NP2CMD_SETSCREEN:		/* ANDROID-WAB */
-			setscreen((int)(intptr_t)u->data1);
+			setscreen((int)(intptr_t)u->data1, (int)(intptr_t)u->data2);
 			break;
 
 		case NP2CMD_SETLAN:			/* ANDROID-LAN */

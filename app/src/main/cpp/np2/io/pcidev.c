@@ -334,11 +334,20 @@ UINT32 IOOUTCALL pcidev_r32(UINT port) {
 	return(ret);
 }
 
+#if defined(SUPPORT_PCI)
+BOOL pcidev_cfgenable(const NP2CFG *pConfig) {
+
+	/* usepci の 0xff は「項目がまだ無い」(initload) */
+	return((pConfig->usepci == 1) ||
+			((pConfig->usegd5430) && (pConfig->gd5430type == CIRRUS_98ID_PCI)));
+}
+#endif
+
 void pcidev_reset(const NP2CFG *pConfig) {
 
 	ZeroMemory(&pcidev, sizeof(pcidev));
 #if defined(SUPPORT_PCI)
-	pcidev.enable = ((pConfig->usegd5430) && (pConfig->gd5430type == CIRRUS_98ID_PCI)) ? 1 : 0;
+	pcidev.enable = (UINT8)pcidev_cfgenable(pConfig);
 	if (pcidev.enable) {
 		pcidev_basereset();
 		pcidev_pcmc_reset();
@@ -360,7 +369,7 @@ void pcidev_bind(void) {
 			iocore_attachout(0x0cfc + i, pci_ocfc);
 			iocore_attachinp(0x0cfc + i, pci_icfc);
 		}
-		/* CL-GD5446 は cirrus_vga.c が、この後 (cbuscore_bind) で足す */
+		/* CL-GD5446 を選んでいれば、cirrus_vga.c がこの後 (cbuscore_bind) で足す */
 		pcidev_cbusbridge_bind();
 		pcidev_98graphbridge_bind();
 		pcidev_updateRoutingTable();

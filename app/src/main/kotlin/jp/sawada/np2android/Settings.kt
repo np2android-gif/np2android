@@ -339,9 +339,12 @@ object SettingsDialog {
             SoundSection(context, root, dp, sound, soundEdit).build()
         }
 
-        // ---- 画面 (np2.cfg の USEGD5430・GD5430TYPE。リセットで反映される) -----
+        // ---- 画面 (np2.cfg の USEGD5430・GD5430TYPE・USE98PCI。リセットで反映される) -----
         val screen = Np2Native.screenCfg()?.takeIf { it.supported }
         var wab = screen?.wab ?: Np2Native.WAB_OFF
+        var pci = screen?.pci ?: false
+        // CL-GD5446 を選んでいる間は、保存した値 (pci) に関係なく PCI バスがオンになる
+        fun pciOn(w: Int, p: Boolean) = p || w == Np2Native.WAB_GD5446
         if (screen != null) {
             root.addView(TextView(context).apply {
                 setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Medium)
@@ -355,17 +358,26 @@ object SettingsDialog {
                 setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small)
                 text = context.getString(R.string.screen_wab_pci_note)
             }
+            val pciSwitch = Switch(context).apply {
+                text = context.getString(R.string.screen_pci)
+                gravity = Gravity.CENTER_VERTICAL
+            }
             val choices = listOf(
                 Np2Native.WAB_OFF to R.string.screen_wab_off,
                 Np2Native.WAB_GD5430 to R.string.screen_wab_gd5430,
                 Np2Native.WAB_GD5446 to R.string.screen_wab_gd5446,
             )
             fun updatePending() {
-                val differs = wab != screen.runningWab
-                pending.text = if (!differs) "" else context.getString(R.string.machine_pending,
-                    context.getString(choices.first { it.first == screen.runningWab }.second))
+                val differs = wab != screen.runningWab || pciOn(wab, pci) != screen.runningPci
+                pending.text = if (!differs) "" else context.getString(R.string.machine_pending, context.getString(
+                    if (screen.runningPci) R.string.screen_running_pci_on else R.string.screen_running_pci_off,
+                    context.getString(choices.first { it.first == screen.runningWab }.second)))
                 pending.visibility = if (differs) View.VISIBLE else View.GONE
                 pciNote.visibility = if (wab == Np2Native.WAB_GD5446) View.VISIBLE else View.GONE
+            }
+            fun showPci() {
+                pciSwitch.isChecked = pciOn(wab, pci)
+                pciSwitch.isEnabled = wab != Np2Native.WAB_GD5446
             }
             root.addView(TextView(context).apply {
                 text = context.getString(R.string.screen_wab)
@@ -378,7 +390,8 @@ object SettingsDialog {
                         isChecked = wab == value
                         setOnClickListener {
                             wab = value
-                            Np2Native.setScreenCfg(value)
+                            Np2Native.setScreenCfg(wab, pci)
+                            showPci()
                             updatePending()
                         }
                     })
@@ -389,6 +402,20 @@ object SettingsDialog {
                 text = context.getString(R.string.screen_wab_note)
             })
             root.addView(pciNote)
+            showPci()
+            pciSwitch.setOnCheckedChangeListener { _, b ->
+                // CL-GD5446 を選んで表示だけオンになったとき (と、そこから戻したとき) は、保存した値を変えない
+                if (b != pciOn(wab, pci)) {
+                    pci = b
+                    Np2Native.setScreenCfg(wab, pci)
+                    updatePending()
+                }
+            }
+            root.addView(pciSwitch)
+            root.addView(TextView(context).apply {
+                setTextAppearance(android.R.style.TextAppearance_DeviceDefault_Small)
+                text = context.getString(R.string.screen_pci_note)
+            })
             updatePending()
             root.addView(pending)
         }
@@ -630,8 +657,11 @@ object SettingsDialog {
             if (sound != null && soundEdit != null && soundEdit.changedFrom(sound)) {
                 parts += context.getString(R.string.settings_reset_sound)
             }
-            if (screen != null && wab != screen.wab && wab != screen.runningWab) {
-                parts += context.getString(R.string.settings_reset_screen)
+            if (screen != null) {
+                val pciNow = pciOn(wab, pci)
+                val changed = wab != screen.wab || pciNow != pciOn(screen.wab, screen.pci)
+                val differs = wab != screen.runningWab || pciNow != screen.runningPci
+                if (changed && differs) parts += context.getString(R.string.settings_reset_screen)
             }
             if (cdPos != null && cdSlave != cdPos.primarySlave && cdDiffers(cdPos)) {
                 parts += context.getString(R.string.settings_reset_cdpos)

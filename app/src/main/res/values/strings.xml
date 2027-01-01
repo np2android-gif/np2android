@@ -144,8 +144,12 @@
     <string name="screen_wab_off">Off</string>
     <string name="screen_wab_gd5430">CL-GD5430 (built into the PC-9821Xe10)</string>
     <string name="screen_wab_gd5446">CL-GD5446 (PCI)</string>
-    <string name="screen_wab_pci_note">Choosing CL-GD5446 also turns on the PCI bus. Windows 2000 stops at a blue screen if it was set up with another choice and is started with CL-GD5446, or the other way around. If that happens, go back to the choice used for its setup and reset. It can\'t be used with MS-DOS or Windows 95.</string>
+    <string name="screen_wab_pci_note">The CL-GD5446 can\'t be used with MS-DOS or Windows 95.</string>
     <string name="screen_wab_note">Takes effect after a reset. With its driver installed, Windows 2000 can use the window accelerator screen (up to 1024×768 with CL-GD5430, 1280×1024 with CL-GD5446). Emulation is slightly slower when this is on.</string>
+    <string name="screen_pci">Use the PCI bus</string>
+    <string name="screen_pci_note">Takes effect after a reset. It is always on while CL-GD5446 is chosen. Windows 2000 stops at a blue screen if this differs from when it was set up. If that happens, change it back and reset. Windows 2000 set up with CL-GD5446 also starts with CL-GD5430 as long as this stays on.</string>
+    <string name="screen_running_pci_on">%1$s, PCI bus on</string>
+    <string name="screen_running_pci_off">%1$s, PCI bus off</string>
     <!-- ANDROID-LAN: LAN (MELCO LGY-98) -->
     <string name="settings_reset_lan">LAN</string>
     <string name="cdpos_title">CD-ROM position</string>

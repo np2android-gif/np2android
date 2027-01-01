@@ -860,7 +860,7 @@ static int flagcheck_wab(STFLAGH sfh, const SFENTRY *tbl) {
 // ---- ANDROID-PCI: PCI bus
 
 /*
- * ANDROID-PCI: PCI がオン (CL-GD5446) のときだけ "PCI" の節を書く。中身はコンフィギュレーションレジスタだけで、
+ * ANDROID-PCI: PCI がオンのときだけ "PCI" の節を書く。中身はコンフィギュレーションレジスタだけで、
  * 読み出し専用のビットや関数の番地は、リセットで作り直したものを使う。オフの今は読まない (WAB の節と同じ)。
  * 読んだ中身は、I/O を付け直した後 (statsave_load の終わり) に戻す。CL-GD5446 の窓の番地もここにある
  */
@@ -887,7 +887,7 @@ static int flagload_pci(STFLAGH sfh, const SFENTRY *tbl) {
 
 static int flagcheck_pci(STFLAGH sfh, const SFENTRY *tbl) {
 
-	if ((!np2cfg.usegd5430) || (np2cfg.gd5430type != CIRRUS_98ID_PCI)) {
+	if (!pcidev_cfgenable(&np2cfg)) {
 		return(STATFLAG_WARNING);
 	}
 	return(flagcheck_veronly(sfh, tbl));
@@ -1626,6 +1626,10 @@ int statsave_check(const OEMCHAR *filename, OEMCHAR *buf, int size) {
 	SFFILEH		sffh;
 	int			ret;
 	BOOL		done;
+#if defined(SUPPORT_PCI)
+	BOOL		haspci;
+	BOOL		haswab;
+#endif
 const SFENTRY	*tbl;
 const SFENTRY	*tblterm;
 
@@ -1635,6 +1639,10 @@ const SFENTRY	*tblterm;
 	}
 
 	done = FALSE;
+#if defined(SUPPORT_PCI)
+	haspci = FALSE;
+	haswab = FALSE;
+#endif
 	ret = STATFLAG_SUCCESS;
 	while((!done) && (ret != STATFLAG_FAILURE)) {
 		ret |= statflag_readsection(sffh);
@@ -1678,11 +1686,15 @@ const SFENTRY	*tblterm;
 
 #if defined(SUPPORT_CL_GD5430)
 				case STATFLAG_WAB:			/* ANDROID-WAB */
+#if defined(SUPPORT_PCI)
+					haswab = TRUE;
+#endif
 					ret |= flagcheck_wab(&sffh->sfh, tbl);
 					break;
 #endif
 #if defined(SUPPORT_PCI)
 				case STATFLAG_PCI:			/* ANDROID-PCI */
+					haspci = TRUE;
 					ret |= flagcheck_pci(&sffh->sfh, tbl);
 					break;
 #endif
@@ -1709,6 +1721,16 @@ const SFENTRY	*tblterm;
 			ret |= STATFLAG_WARNING;
 		}
 	}
+#if defined(SUPPORT_PCI)
+	/* ANDROID-PCI: PCI がオフのときのステートは、オンの今は読まない (Windows から見ると、急に PCI バスが現れるため) */
+	if ((!haspci) && (pcidev_cfgenable(&np2cfg))) {
+		ret |= STATFLAG_WARNING;
+	}
+	/* ウィンドウアクセラレータがオフ・PCI バスがオンのときのステートには、CL-GD5446 のレジスタが無い */
+	if ((!haswab) && (np2cfg.usegd5430) && (np2cfg.gd5430type == CIRRUS_98ID_PCI)) {
+		ret |= STATFLAG_WARNING;
+	}
+#endif
 	statflag_close(sffh);
 	return(ret);
 }

@@ -8,9 +8,12 @@ PCI バスと PCI の CL-GD5446 (印は ANDROID-PCI)
   - CL-GD5446 の本体は、もともと wab/cirrus_vga.c の SUPPORT_PCI の中にある (wab/README-ANDROID.txt)。
 
 いつ動くか
-  - 「設定」の「画面」で CL-GD5446 を選んだとき (np2.cfg の USEGD5430=true・GD5430TYPE=160) だけ、リセットで
-    pcidev.enable が 1 になる。PCI だけのスイッチは無い。
-  - pcidev.enable が 0 のとき (オフと CL-GD5430) は、I/O CFCh〜CFFh・PCI BIOS・ステートとも今までと同じに動く。
+  - 「設定」の「画面」の「PCI バスを使う」(np2.cfg の USE98PCI、NP2kai と同じ名前) がオンのときと、CL-GD5446 を選んだとき
+    (USEGD5430=true・GD5430TYPE=160) に、リセットで pcidev.enable が 1 になる (pcidev_cfgenable)。CL-GD5446 を
+    選んでも USE98PCI の値は変えない。USE98PCI の無い np2.cfg は、CL-GD5446 を選んでいたときだけオンから始める。
+  - オンで CL-GD5430 かオフのときは、デバイス 10 (CL-GD5446) だけが無い。Windows 2000 の STOP 0x7B は PCI バスの有無で
+    決まるので、オンのままなら、ウィンドウアクセラレータを替えても起動する。
+  - pcidev.enable が 0 のとき、I/O CFCh〜CFFh・PCI BIOS・ステートは PCI を取り込む前と同じに動く。
 
 作り
   - I/O CF8h (32 ビット) に番地、CFCh〜CFFh で読み書き (Configuration Mechanism #1)。バスは 0 だけ。
@@ -20,7 +23,7 @@ PCI バスと PCI の CL-GD5446 (印は ANDROID-PCI)
     F2000000h から 4KB (MMIO)。ゲストが動かせる。割り込みは使わない。
   - PCI BIOS は INT 1Ah AH=B1h (B4h は Plug and Play) と INT 1Fh AH=CCh。
   - ステートは "PCI" の節に、コンフィギュレーションレジスタだけを書く (statsave.c)。関数の番地は書かない。
-    選んでいる機種が違うステートは読まない。
+    選んでいる機種や PCI バスのオン・オフが違うステートは読まない (statsave_check)。
   - VRAM の近道 (i386c/README-ANDROID.txt の ANDROID-VRAM) は、CL-GD5446 の窓の初めの 16MB でも使う。
 
 NP2kai と違うところ

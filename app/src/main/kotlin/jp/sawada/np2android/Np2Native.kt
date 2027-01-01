@@ -182,17 +182,17 @@ object Np2Native {
     fun cdPosCfg(): CdPosCfg? = getCdPosCfg()?.takeIf { it.size >= 3 }?.let { CdPosCfg(it) }
 
     /**
-     * 画面の設定 (np2.cfg の USEGD5430・GD5430TYPE。NP21/W と同じ名前)。[ScreenCfg] の順の配列を返す。UI スレッドから呼んでよい
+     * 画面の設定 (np2.cfg の USEGD5430・GD5430TYPE・USE98PCI。NP21/W・NP2kai と同じ名前)。[ScreenCfg] の順の配列を返す。UI スレッドから呼んでよい
      */
     @JvmStatic external fun getScreenCfg(): IntArray?
-    /** ウィンドウアクセラレータ ([WAB_OFF] など) を np2.cfg に保存する。次のリセットで反映される */
-    @JvmStatic external fun setScreenCfg(wab: Int)
+    /** ウィンドウアクセラレータ ([WAB_OFF] など) と PCI バスを np2.cfg に保存する。次のリセットで反映される */
+    @JvmStatic external fun setScreenCfg(wab: Int, pci: Boolean)
 
     /** ウィンドウアクセラレータを使わない */
     const val WAB_OFF = 0
     /** PC-9821Xe10 内蔵の CL-GD5430 */
     const val WAB_GD5430 = 1
-    /** PCI の CL-GD5446 (PCI バスも一緒にオンになる) */
+    /** PCI の CL-GD5446 (選んでいる間は、PCI バスもいつもオンになる) */
     const val WAB_GD5446 = 2
 
     /** [getScreenCfg] の中身 */
@@ -203,9 +203,13 @@ object Np2Native {
         val runningWab = a[1]
         /** このビルドで使えるか (IA-32 版だけ) */
         val supported = a[2] != 0
+        /** np2.cfg の PCI バスの値。[WAB_GD5446] のときは、この値に関係なくオンになる */
+        val pci = a[3] != 0
+        /** 今 PCI バスがオンか (リセットかステートロードのときに決まる) */
+        val runningPci = a[4] != 0
     }
 
-    fun screenCfg(): ScreenCfg? = getScreenCfg()?.takeIf { it.size >= 3 }?.let { ScreenCfg(it) }
+    fun screenCfg(): ScreenCfg? = getScreenCfg()?.takeIf { it.size >= 5 }?.let { ScreenCfg(it) }
 
     /**
      * ANDROID-LAN: LAN (MELCO LGY-98) の設定 (np2.cfg の USELGY98・LGY98IRQ。NP21/W と同じ名前)。[LanCfg] の順の配列を返す。

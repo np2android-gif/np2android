@@ -6,7 +6,7 @@
 #if defined(SUPPORT_PCI)
 /*
  * ANDROID-PCI: PCI バス。NP2kai (NP21/W 由来) の io/pcidev.h から、バス 0 の Configuration Mechanism #1 だけを取り込んだ。
- * オンになるのは、ウィンドウアクセラレータに PCI の CL-GD5446 を選んだときだけ (pcidev.enable)。
+ * オンになるのは、np2cfg.usepci がオンのときと、ウィンドウアクセラレータに PCI の CL-GD5446 を選んだとき (pcidev.enable)。
  * オフのときは、下の base・membankd0 だけの元の動きのまま (説明は io/pci/README-ANDROID.txt)
  */
 #define	PCI_DEVICES_MAX		32
@@ -104,6 +104,7 @@ void pcidev_reset(const NP2CFG *pConfig);
 void pcidev_bind(void);
 
 #if defined(SUPPORT_PCI)
+BOOL pcidev_cfgenable(const NP2CFG *pConfig);		/* 設定では PCI バスがオンか (1/0) */
 void pcidev_cfgwrite(UINT devfunc, UINT ofs, UINT size, UINT32 value);
 UINT32 pcidev_cfgread(UINT devfunc, UINT ofs, UINT size);
 void pcidev_basereset(void);
