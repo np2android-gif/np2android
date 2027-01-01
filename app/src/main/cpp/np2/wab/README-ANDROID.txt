@@ -94,6 +94,12 @@ cirrus_vga.c・cirrus_vga.h・cirrus_vga_extern.h
     あるので、変換し直した行だけに重ねる。
   - 見える所が何も変わっていなければ、画面に出さない。
 
+24 ビットの BitBLT の左端の読み飛ばし (印 ANDROID-PCI。cirrus_vga_rop2.h)
+  - GR2F の下 5 ビットは、24 ビットのときだけ画素の数ではなくバイト数 (1 画素 3)。元のソース (NP21/W・QEMU) は、
+    色の模様の塗りでバイト数を画素の番号として使い、白黒の展開 (背景も描く形) では下 3 ビットを画素の数として
+    使っていた。Windows 2000 の 800×600・24 ビットで、スクロールバーなどに色の点の線が出た。
+    どちらもバイト数として扱う (背景を描かない形は元から正しい)。
+
 画面への表示 (sdl2/scrnmng.c・vram/scrndraw.c・pccore.c・port/taskmng.c)
   - リレーがウィンドウアクセラレータ側の間は、pccore.c の drawscreen が 98 の画面を作らず、毎フレーム
     scrndraw_draw を呼ぶ (NP21/W と同じ)。scrndraw_draw は np2wab_drawframe を呼んで戻る。

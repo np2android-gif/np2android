@@ -62,7 +62,11 @@ glue(glue(glue(cirrus_patternfill_, ROP_NAME), _),DEPTH)
 #endif
     pattern_y = s->cirrus_blt_srcaddr & 7;
     for(y = 0; y < bltheight; y++) {
+#if DEPTH == 24
+        pattern_x = (skipleft / 3) & 7;	/* ANDROID-PCI: 24 ビットの skipleft はバイト数、pattern_x は画素の番号 */
+#else
         pattern_x = skipleft;
+#endif
         d = dst + skipleft;
         src1 = src + pattern_y * pattern_pitch;
         for (x = skipleft; x < bltwidth; x += (DEPTH / 8)) {
@@ -153,8 +157,13 @@ glue(glue(glue(cirrus_colorexpand_, ROP_NAME), _),DEPTH)
     unsigned bits;
     unsigned int col;
     unsigned bitmask;
+#if DEPTH == 24
+    int dstskipleft = s->gr[0x2f] & 0x1f;	/* ANDROID-PCI: 24 ビットの GR2F はバイト数 */
+    int srcskipleft = dstskipleft / 3;
+#else
     int srcskipleft = s->gr[0x2f] & 0x07;
     int dstskipleft = srcskipleft * (DEPTH / 8);
+#endif
 
     colors[0] = s->cirrus_blt_bgcol;
     colors[1] = s->cirrus_blt_fgcol;
@@ -243,8 +252,13 @@ glue(glue(glue(cirrus_colorexpand_pattern_, ROP_NAME), _),DEPTH)
     int x, y, bitpos, pattern_y;
     unsigned int bits;
     unsigned int col;
+#if DEPTH == 24
+    int dstskipleft = s->gr[0x2f] & 0x1f;	/* ANDROID-PCI: 24 ビットの GR2F はバイト数 */
+    int srcskipleft = dstskipleft / 3;
+#else
     int srcskipleft = s->gr[0x2f] & 0x07;
     int dstskipleft = srcskipleft * (DEPTH / 8);
+#endif
 
     colors[0] = s->cirrus_blt_bgcol;
     colors[1] = s->cirrus_blt_fgcol;
